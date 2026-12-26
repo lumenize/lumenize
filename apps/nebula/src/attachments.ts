@@ -34,7 +34,7 @@ export const ATTACHMENT_TEXT_LIMIT = 64 * 1024;
 export const ATTACHMENT_PICTURE_LIMIT = 3.75 * 1024 * 1024;
 
 /**
- * The most bytes of pictures one turn is shown, its post's and those it opens together, since every
+ * The most bytes of pictures one turn is shown, its posts' and those it opens together, since every
  * request of a turn carries all of them. Workers AI refuses a request past 20 MiB, which ends the
  * turn (measured 2026-12-22, over REST and the deployed binding alike: 19.8 MiB passed, 20.1 was
  * refused). 12 MiB is 16 once base64-encoded, and the 4 left hold about as much text as the model's
@@ -180,7 +180,7 @@ export async function promptAttachments(files: readonly _File[], read: ReadFile,
   const items: string[] = [];
   const pictures: StoredImagePart[] = [];
   const lines: string[] = [];
-  // A text file whose bytes cannot be read gets a line, so the turn still runs and answers its post.
+  // A text file whose bytes cannot be read gets a line, so the turn still runs and answers the post.
   const unread = (file: _File) => {
     const named: NamedFile = { id: file.id, name: file.name, type: file.type };
     return { file: named, unreadable: `${attachmentLabel(named)}: its bytes could not be read.` };

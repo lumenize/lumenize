@@ -146,7 +146,7 @@ It answers the turn's rounds in order, shortened here. The model looked for a li
 ]
 ```
 
-- **A call that was refused has an `error` in place of a `result`,** in the words the model read.
-- **How a turn ended is in its last round or in the post.** A call stopped for repeating says so in its round. A turn that ran out of time, or could not call its model, says so in the agent's post.
+- **A call that was refused, or that a restart cut off, has an `error` in place of a `result`,** in the words the model read. One refused before it ran, or cut off, has no `messageSnapshot` and no `claims`.
+- **How a turn ended is in the agent's post.** A turn that ran out of time, or could not call its model, says so there.
 - **To try a change, ask again as a persona.** Post in the persona's own chat from their tab, with `client.chats.open([])` and a `create` of a `_ChatMessage`. In the same run, look every second or two for the reply, whose `answers` hold your post's id. A turn takes some seconds, and a run ends after 20, so look again in a second run if none has come. Then read its rounds as above.
 - **It reads the `.dev` workspace alone.** Somebody who collaborates on the app sees nothing of a workspace that people use. An admin of the app can open that workspace's page, and may read every chat there.

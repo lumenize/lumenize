@@ -155,8 +155,8 @@ function refusalLine(id: string, op: WireOperationDescriptor | undefined, error:
  * types alone. A create keyed `new:list` gets a random id, since a model cannot write one
  * (ADR-010), and `new:list` anywhere in the call's values stands for that id.
  *
- * It writes no post: one written under Sally's claims would count as a new post of hers and start
- * another turn. No Client may write a round, which the plane's own check holds the tool to.
+ * It writes no post: one written under Sally's claims would count as a new post of hers, which the
+ * agent then answers. No Client may write a round, which the plane's own check holds the tool to.
  *
  * @throws an Error whose message the model reads, for a refused transaction as for a bad argument.
  */

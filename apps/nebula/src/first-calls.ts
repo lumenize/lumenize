@@ -1,14 +1,14 @@
 /**
- * The calls to other mesh nodes that a turn waits for in memory: the ones it makes before it asks
- * its model anything, and those a tool cannot answer without, such as an edit of the agent's notes.
+ * The calls to other mesh nodes that a turn waits for in memory: the ones it makes ahead of what it
+ * sends its model, and those a tool cannot answer without, such as an edit of the agent's notes.
  * The daily run that looks for quiet chats waits for the settings here too, before any turn.
  * Whoever asked may keep what an answer brings, so a turn has the last one when a node gives none.
  *
  * **Each answer comes from the other node's own storage, so it is quick.** A node that restarts
  * after it takes a call never answers it, so {@link FirstCalls.make} waits a few seconds and no
  * longer. A host that restarts while it waits loses the wait, and its start takes the turn up
- * again: from the beginning before the model was asked, and otherwise with the tool's call marked
- * as cut off. A daily run that is lost this way comes again the next day.
+ * again: from the beginning before the model was asked, with the tool's call marked as cut off where
+ * a tool was waiting, and otherwise from the last round. A daily run that is lost this way comes again the next day.
  */
 import { debug } from '@lumenize/debug';
 

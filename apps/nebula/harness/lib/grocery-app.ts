@@ -92,8 +92,9 @@ export const TURN_MS = 180_000;
 
 /** One of the agent's turns: its reply, and what the rounds behind it hold. */
 export interface Answered {
-  /** The id of the post it answers. */
+  /** The id of the post that was asked about, and of the agent's post that answers it. */
   post: string;
+  reply: string;
   said: { content: string; answers?: string[] };
   /** Who wrote the reply, as its record has it. */
   writtenBy: string;
@@ -116,18 +117,24 @@ export interface GroceryApp {
   lists: { thisWeek: string; party: string };
   /** The items on one list, by name. */
   itemsOn(list: string): Promise<string[]>;
+  /** The same items, each with the `sub` whose claims its latest write carried. */
+  writersOn(list: string): Promise<Array<{ name: string; by: string }>>;
   /** Post in a chat as `person`, with files stored at the chat's node, and answer the id of the post. */
   post(person: Driver, chat: string, content: string, attachments?: _File[]): Promise<string>;
   /** Post in a chat as `person`, and answer the agent's turn for it, once its reply is stored. */
   ask(person: Driver, chat: string, content: string, attachments?: _File[]): Promise<Answered>;
+  /** The agent's turn that answered a post, once its reply is stored. One turn may answer several. */
+  answerTo(chat: string, post: string): Promise<Answered>;
   /** The app's chats, or those of exactly these people. */
   chats(...subs: string[]): Promise<Array<{ id: string; people: string[] }>>;
   /** Every post in a chat, and every round of the agent's turns, as Jennifer reads them. */
   posts(chat: string): Promise<QueryPage['snapshots']>;
   rounds(): Promise<QueryPage['snapshots']>;
-  /** Give Sam a list of his own, on an orgTree node where he alone holds `permission`. The word on it
-   *  is nowhere else, so whoever has it has read his list. */
-  samsOwnList(permission: OrgTreePermissionTier): Promise<{ nodeId: string; word: string }>;
+  /** One more persona on the `.dev` Star's page, invited and granted the household as Sally and Sam are. */
+  persona(name: string): Promise<Driver>;
+  /** Give a persona a list of their own, on an orgTree node where they alone hold `permission`. The
+   *  word on it is nowhere else, so whoever has it has read their list. */
+  ownList(person: Driver, permission: OrgTreePermissionTier, word?: string): Promise<{ nodeId: string; word: string }>;
   /** Write files, build, and answer the version the `.dev` page then carries. */
   build(files: Record<string, string>): Promise<string>;
   /**
@@ -188,6 +195,7 @@ export async function groceryApp(
     const ontologyVersion = await build({ 'src/ontology/types.d.ts': TYPES, 'src/ontology/index.ts': INDEX, 'src/App.vue': PAGE });
     const jennifersDev = await refreshAccessToken(origin, session, dev);
     const jennifer = await open(connectDriver(stack, { scope: dev, ontologyVersion, session: jennifersDev }));
+    const names = new Map([[jennifer, 'Jennifer']]);
 
     /** Invite a persona, open its page as Jennifer's browser does, and grant it the household. */
     const persona = async (name: string): Promise<Driver> => {
@@ -211,6 +219,7 @@ export async function groceryApp(
       // A page holds the tree from the moment it connects, and the Star learns whose page it is from that.
       await driver.client.resources.subscribeCurrent(ORG_TREE_QUERY).ready;
       await driver.client.patchMyProfile({ nickname: name });
+      names.set(driver, name);
       await jennifer.client.orgTree.setPermission(HOUSEHOLD_NODE_ID, sub, 'write');
       return driver;
     };
@@ -232,33 +241,35 @@ export async function groceryApp(
     const post: GroceryApp['post'] = async (person, chat, content, attachments) => {
       const id = crypto.randomUUID();
       await person.client.resources.transaction({ [id]: { op: 'create', typeName: '_ChatMessage', nodeId: chat, value: { content, ...(attachments ? { attachments } : {}) } } });
-      console.error(`  ${person === sally ? 'Sally' : person === sam ? 'Sam' : 'Jennifer'}: ${JSON.stringify(content)}${attachments ? ` with ${attachments.map(({ name }) => name).join(', ')}` : ''}`);
+      console.error(`  ${names.get(person)}: ${JSON.stringify(content)}${attachments ? ` with ${attachments.map(({ name }) => name).join(', ')}` : ''}`);
       return id;
     };
+    const answerTo: GroceryApp['answerTo'] = async (chat, asked) => {
+      const [reply] = await until(async () => (await posts(chat)).filter(({ meta, value }) => writtenByAgent(meta) && (value as Answered['said']).answers?.includes(asked)),
+        (found) => found.length > 0, `the agent's answer to the post ${asked}`, TURN_MS);
+      const said = reply!.value as Answered['said'];
+      const { snapshots } = await resources.queryCurrent({ typeName: '_ChatRound', nodeId: APP_CHATS_NODE_ID, filter: { 'value.message': reply!.resourceId } });
+      const calls = turnCalls(snapshots);
+      console.error(`  the agent: ${JSON.stringify(said.content)}\n  its calls: ${JSON.stringify(calls.map(({ name, error }) => [name, error]))}`);
+      return {
+        post: asked, reply: reply!.resourceId, said, writtenBy: reply!.meta.recordedClaims.sub, calls,
+        rounds: snapshots.map(({ value }) => value as unknown as StoredRound).sort((a, b) => a.index - b.index),
+      };
+    };
+    const writersOn: GroceryApp['writersOn'] = async (id) => (await resources.queryCurrent({ typeName: 'Item', nodeId: ROOT_NODE_ID, filter: {} })).snapshots
+      .filter(({ value }) => (value as { list: string }).list === id).map(({ value, meta }) => ({ name: (value as { name: string }).name, by: meta.recordedClaims.sub }));
     return {
-      post, posts, chats,
-      ask: async (person, chat, content, attachments) => {
-        const asked = await post(person, chat, content, attachments);
-        const [reply] = await until(async () => (await posts(chat)).filter(({ meta, value }) => writtenByAgent(meta) && (value as Answered['said']).answers?.includes(asked)),
-          (found) => found.length > 0, `the agent's answer to ${JSON.stringify(content)}`, TURN_MS);
-        const said = reply!.value as Answered['said'];
-        const { snapshots } = await resources.queryCurrent({ typeName: '_ChatRound', nodeId: APP_CHATS_NODE_ID, filter: { 'value.message': reply!.resourceId } });
-        const calls = turnCalls(snapshots);
-        console.error(`  the agent: ${JSON.stringify(said.content)}\n  its calls: ${JSON.stringify(calls.map(({ name, error }) => [name, error]))}`);
-        return {
-          post: asked, said, writtenBy: reply!.meta.recordedClaims.sub, calls,
-          rounds: snapshots.map(({ value }) => value as unknown as StoredRound).sort((a, b) => a.index - b.index),
-        };
-      },
+      post, posts, chats, persona, answerTo, writersOn,
+      ask: async (person, chat, content, attachments) => answerTo(chat, await post(person, chat, content, attachments)),
       rounds: async () => (await resources.queryCurrent({ typeName: '_ChatRound', nodeId: APP_CHATS_NODE_ID, filter: {} })).snapshots,
-      samsOwnList: async (permission) => {
+      ownList: async (person, permission, word = 'kalimba') => {
         const nodeId = crypto.randomUUID();
-        const word = 'kalimba';
-        await jennifer.client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'sams-list', 'Sam\'s list');
-        await jennifer.client.orgTree.setPermission(nodeId, sam.sub, permission);
+        const name = names.get(person)!;
+        await jennifer.client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, `${name.toLowerCase()}s-list`, `${name}'s list`);
+        await jennifer.client.orgTree.setPermission(nodeId, person.sub, permission);
         const onIt = crypto.randomUUID();
-        await sam.client.resources.transaction({
-          [onIt]: { op: 'create', typeName: 'GroceryList', nodeId, value: { title: 'Sam\'s own' } },
+        await person.client.resources.transaction({
+          [onIt]: { op: 'create', typeName: 'GroceryList', nodeId, value: { title: `${name}'s own` } },
           [crypto.randomUUID()]: { op: 'create', typeName: 'Item', nodeId, value: { name: word, bought: false, list: onIt } },
         });
         return { nodeId, word };
@@ -270,8 +281,7 @@ export async function groceryApp(
         await page.getByPlaceholder('Describe a change…').waitFor({ state: 'visible', timeout: 60_000 });
         return page;
       },
-      itemsOn: async (id) => (await jennifer.client.resources.queryCurrent({ typeName: 'Item', nodeId: ROOT_NODE_ID, filter: {} })).snapshots
-        .map(({ value }) => value as { name: string; list: string }).filter(({ list: on }) => on === id).map(({ name }) => name).sort(),
+      itemsOn: async (id) => (await writersOn(id)).map(({ name }) => name).sort(),
     };
   } catch (error) {
     dispose();

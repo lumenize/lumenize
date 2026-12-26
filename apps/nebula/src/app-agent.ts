@@ -7,7 +7,7 @@ import type { Continuation, LmzApi } from '@lumenize/mesh';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
-import { AGENT_SETTINGS_ID, ANYONE, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, ANYONE, byMoment, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
 import type { GrantedPerson, OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
 import { actForPost, Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
 import { openChat, peopleIn, postAsAgent } from './app-chats';
@@ -247,11 +247,11 @@ export interface AppAgentResults {
 export interface AppAgentNode { readonly agentResults: AppAgentResults }
 
 /**
- * What an app's agent asks other mesh nodes for as each turn starts, and what the Star keeps of each
+ * What an app's agent asks other mesh nodes for ahead of a prompt, and what the Star keeps of each
  * answer: the app's settings and files from its Galaxy, and people's names from their Profiles. The
  * daily run that looks for quiet chats asks for the settings too.
  * It also reads and edits the agent's notes about a person. Nothing here stores those, and the turn
- * they are read for keeps them in its record, inside the prompt, until it ends.
+ * they are read for keeps them in its record, inside what its model is sent, until it ends.
  */
 export class AppAgentSources {
   /** The app's Galaxy, such as `acme.groceries`. */
@@ -489,19 +489,34 @@ async function notesAbout({ plane, sources, agent, posts, thread }: AppPromptTur
   return notes.flatMap(({ sub, text }) => (text ? [{ sub, text }] : []));
 }
 
-/** What a message says of the posts in `thread` that the agent is to answer: the notes about who wrote
- *  them, which ones they are, and the files they hold. `lead` begins the list, and `shownBytes` is the
- *  size of the pictures the turn has been shown already. */
-async function whatToAnswer({ posts, thread, fileBytes }: AppPromptTurn, { notes, nameOf, lead, shownBytes }: {
-  notes: Awaited<ReturnType<typeof notesAbout>>; nameOf: (sub: string) => string; lead: string; shownBytes: number;
+/**
+ * What a message says of the posts in `thread` that the agent is to answer: the notes about who wrote
+ * them, which ones they are, and the files they hold. `lead` begins the list, `others` says why the rest
+ * are not on it, and `shownBytes` is the size of the pictures the turn has been shown already.
+ *
+ * It also sets apart what the agent wrote after one of the turn's posts, beside that post's words, and
+ * each later message says so again. A model left to work that out from their times takes Sam's "sure"
+ * to one thing for a yes to what it asked him a moment later. So does one told of it only as the turn
+ * began, once Sally's next post asks for the answer.
+ */
+async function whatToAnswer({ plane, chat, posts, thread, fileBytes }: AppPromptTurn, { notes, nameOf, lead, others, shownBytes }: {
+  notes: Awaited<ReturnType<typeof notesAbout>>; nameOf: (sub: string) => string; lead: string; others: string; shownBytes: number;
 }): Promise<{ parts: string[]; pictures: StoredImagePart[] }> {
   const asked = thread.filter(({ id }) => posts.some((post) => post.id === id));
   const { text: files, pictures } = await promptAttachments(asked.flatMap(({ value }) => value.attachments ?? []), fileBytes, shownBytes);
   const list = asked.map(({ id, meta }) => `- the post \`${id}\`, from ${nameOf(meta.recordedClaims.sub)}`).join('\n');
+  const notYetRead = postsIn(plane, chat, posts[0]).filter(({ meta }) => writtenByAgent(meta)).flatMap((own) => {
+    const before = posts.filter((post) => byMoment(post, own) < 0).map(({ id }) => {
+      const { value, meta } = plane.doRead(id)!;
+      return `- ${nameOf(meta.recordedClaims.sub)}, in the post \`${id}\`: ${JSON.stringify(withFileNames(value as Post['value']))}`;
+    });
+    return before.length > 0 ? [`# Posts written before one of yours\n\nYou posted this:\n\n${JSON.stringify(own.value.content)}\n\nWhoever wrote the posts below had not read it. So a yes in one of them is to something you asked earlier, and is no answer to this:\n\n${before.join('\n')}`] : [];
+  });
   return {
     parts: [
       ...notes.map(({ sub, text }) => `# Your notes about ${nameOf(sub)}\n\n${text}`),
-      `# What to answer\n\n${asked.length > 0 ? `${lead}\n\n${list}\n\nThe other posts are answered already, or are for someone else.` : 'None of those posts is for you.'}`,
+      `# What to answer\n\n${asked.length > 0 ? `${lead}\n\n${list}\n\n${others}` : 'None of those posts is for you.'}`,
+      ...notYetRead,
       ...(files ? [files] : []),
     ],
     pictures,
@@ -526,7 +541,7 @@ export async function appAgentMessages(turn: AppPromptTurn & { draw: number }): 
   const { own, nameOf } = names;
   const { openingLine, suggestionChance = 0, tags } = sources.settings();
   const { parts, pictures } = posts.length > 0
-    ? await whatToAnswer(turn, { notes, nameOf, lead: 'Your reply answers:', shownBytes: 0 }) : { parts: [SPEAK_FIRST], pictures: [] };
+    ? await whatToAnswer(turn, { notes, nameOf, lead: 'Your reply answers:', others: 'The other posts are answered already, or are for someone else.', shownBytes: 0 }) : { parts: [SPEAK_FIRST], pictures: [] };
 
   const lines = thread.map((post) => lineOf(post, names));
   // The first post to answer and what came after it are always sent, and so many of the ones before it.
@@ -568,7 +583,7 @@ export async function appAgentLaterMessages(turn: AppPromptTurn & { shownBytes: 
   const { plane, sources, agent, chat, thread, shownBytes } = turn;
   const notes = await notesAbout(turn);
   const names = namesIn(peopleIn(plane, chat), sources, agent);
-  const { parts, pictures } = await whatToAnswer(turn, { notes, nameOf: names.nameOf, lead: 'Your reply answers these too:', shownBytes });
+  const { parts, pictures } = await whatToAnswer(turn, { notes, nameOf: names.nameOf, lead: 'Your reply answers these too:', others: 'Any other new post is for someone else.', shownBytes });
   return [{
     role: 'user',
     content: withPictures([

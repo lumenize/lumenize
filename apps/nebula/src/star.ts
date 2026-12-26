@@ -12,8 +12,8 @@
  * members derive the caller's own address and check each op; the Star has no per-op
  * entries of its own. `@mesh() get chats` opens a chat of the app's.
  *
- * **It runs the app's agent.** Each post in a chat is answered by a turn of the agent's, which the
- * Star starts as the post commits (`agent-turn.ts`, `app-agent.ts`). Once a day it has the agent speak
+ * **It runs the app's agent.** A post in a chat is answered by a turn of the agent's, which the Star
+ * starts as the post commits, or by the one already in progress there (`agent-turn.ts`, `app-agent.ts`). Once a day it has the agent speak
  * first in the chats that have gone quiet, where the app asks for that (`quiet-chats.ts`).
  */
 
@@ -112,8 +112,9 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
   /** A number from 0 up to 1, drawn for each reply. `protected`, so a test's Star can choose it. */
   protected drawForSuggestion(): number { return Math.random() }
 
-  /** After each commit: a new post in one of the app's chats gets a turn. A page may create a post
-   *  on any orgTree node its person may write, and one on a node that is no chat gets none. */
+  /** After each commit: a new post in one of the app's chats begins a turn, unless one is in progress
+   *  there. A page may create a post on any orgTree node its person may write, and one on a node that
+   *  is no chat begins none. */
   #takeUpPosts(mutations: Map<string, Snapshot>): void {
     const nodes = new Set([...mutations.values()]
       .filter(({ meta }) => meta.typeName === '_ChatMessage' && !meta.deleted).map(({ meta }) => meta.nodeId));

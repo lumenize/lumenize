@@ -7,15 +7,13 @@
  * Registry that fails or for one that never answers. The invites are real, and the `/live` scenario
  * `app-agent-sees-and-invites` drives the mail and the real model.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { CHAT_LABEL, ORG_TREE_QUERY, type OrgNodeValue } from '@lumenize/resources';
 import type { InviteSummary } from '@lumenize/mesh/auth';
 import { scriptedStar, watchLogs } from './scripted-star';
 import type { ModelStep } from './index';
 
 const { logged, untilHeld, untilLogged } = watchLogs();
-// The answer is another object's round trip, which can take longer than `poll`'s 1 s on a busy machine.
-const REGISTRY_ANSWERS = { timeout: 15_000 };
 const untilWaiting = (count = 1): Promise<void> => untilLogged('nebula.Star.turn', 'turn waits for an answer', count);
 
 /** {@link scriptedStar}, with Sally in a chat of her own and an address nobody has. */
@@ -29,6 +27,11 @@ async function alone() {
     sue: `sue-${crypto.randomUUID().slice(0, 8)}@example.com`,
     chats: async () => (await orgTree()).filter(({ label }) => label === CHAT_LABEL),
     invite: (...emails: string[]): ModelStep[] => emails.map((email) => ({ tool: 'invite', args: { email } })),
+    /** Wait until the Registry has answered `count` invites. A test that restarts the Star MUST wait
+     *  first: a restart while an invite is in flight loses its answer for good. */
+    untilAnswered: (count = 1): Promise<void> => vi.waitFor(async () => {
+      expect((await app.star().keptInvitesForTest()).length).toBe(count);
+    }, { timeout: 15_000 }),
   };
 }
 
@@ -43,9 +46,8 @@ describe('an invite by the agent', { timeout: 60_000 }, () => {
     await app.script(app.invite(app.sue));
     const post = await app.post(app.sally, app.chat, `add my sister, ${app.sue}`);
     await untilWaiting();
+    await app.untilAnswered();
     await app.restart();
-    // The Registry's answer comes on its own, before the restart or after it.
-    await expect.poll(async () => (await app.star().keptInvitesForTest()).length, REGISTRY_ANSWERS).toBe(1);
     const kept = await app.star().keptInvitesForTest();
     const { sub, profileId, outcome } = kept[0]!.answer.results[0]!;
     expect(outcome).toBe('invited');
@@ -102,7 +104,7 @@ describe('an invite by the agent', { timeout: 60_000 }, () => {
       await app.script(app.invite(app.sue), [{ text: 'I couldn\'t invite her.' }]);
       const asked = app.ask(app.sally, app.chat, 'add my sister');
       await untilWaiting(i + 1);
-      await expect.poll(async () => (await app.star().keptInvitesForTest()).length, REGISTRY_ANSWERS).toBe(1);
+      await app.untilAnswered();
       await app.star().deliverInviteForTest(instead);
       const { said, calls: [call, ...more] } = await asked;
       expect(said).toBe('I couldn\'t invite her.');
@@ -124,6 +126,7 @@ describe('an invite by the agent', { timeout: 60_000 }, () => {
     const next = await app.post(app.sally, app.chat, 'and what is on the list?');
     await app.script([{ text: 'I heard nothing back. The list has milk.' }], app.invite(app.sue), [{ text: 'She is in.' }]);
     if (restarts) {
+      await app.untilAnswered();
       await app.star().setWaitForTest(1_500);
       await app.restart();
     }
@@ -135,7 +138,7 @@ describe('an invite by the agent', { timeout: 60_000 }, () => {
     await app.star().setWaitForTest(60_000);
     const later = await app.post(app.sally, app.chat, 'try my sister again');
     await untilWaiting(2);
-    await expect.poll(async () => (await app.star().keptInvitesForTest()).length, REGISTRY_ANSWERS).toBe(2);
+    await app.untilAnswered(2);
     await app.star().deliverInviteForTest();
     await untilLogged('nebula.Star.turn', 'an answer came after its turn had gone on');
     expect((await app.record(app.chat))?.turn?.waiting).toBeDefined();

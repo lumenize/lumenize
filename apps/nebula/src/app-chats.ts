@@ -32,8 +32,8 @@ export function peopleIn(plane: Resources, chat: string): GrantedPerson[] {
  * that open one chat at once are answered one node. The agent creates it, so the node's own record
  * names the agent alone, and the log line here is what says who asked (ADR-016).
  *
- * The caller is whoever the claims in hand name: a page's own, or the ones on the post that an agent
- * is answering.
+ * The caller is whoever the claims in hand name: a page's own, or the ones on the post that an agent's
+ * call is for.
  *
  * @throws InvalidArgumentError when anyone named, the caller included, is no person: `anyone`, an
  *   agent or a mesh node would be in the chat and never read it.

@@ -826,9 +826,9 @@ class MeshNodeResources {
    * renders the durable content, never a duplicate. No pending-Promise dependency.
    */
   #streamingMessages = new Map<string, { text: string; replyTo?: string }>();
-  /** `replyTo` is the id of the USER message whose turn is streaming — the chunk rides a
-   *  broadcast to the whole chat, so a consumer must compare it against its own last post
-   *  before reading the chunk as liveness for its own turn. */
+  /** `replyTo` is the id of the USER message whose turn is streaming, and the first of them for a
+   *  turn that answers several. The chunk rides a broadcast to the whole chat, so a consumer that
+   *  wants its own turn alone has to compare it against the posts that turn answers. */
   readonly #streamHooks = new Set<(messageId: string, progress: string, replyTo?: string) => void>();
 
   constructor(

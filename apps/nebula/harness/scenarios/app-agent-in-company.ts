@@ -12,26 +12,31 @@
  *  2. **Sally asks Sam to stop for milk, and whether the agent answered is printed:** Clef 2 gave
  *     the chance. The next post that tags the agent is answered. *Reds if a post passed over is
  *     taken up again, and holds up the ones after it.*
- *  3. **Sally asks in her own chat what is on Sam's list, and agrees that the agent may ask him.**
+ *  3. **Sam and Sally each ask for something while a turn runs, and each write is on the record as
+ *     the one who asked for it.** Olives are written under Sam's claims and bananas under Sally's,
+ *     and each call names the post that asked. Whether one turn did both is printed. *Reds if a
+ *     turn's calls all run under the claims of its first post.*
+ *  4. **Sally asks in her own chat what is on Sam's list, and agrees that the agent may ask him.**
  *     Until he posts, no post and no call on a round holds the word. *Reds if a tool runs as more
  *     than the person who posted.*
- *  4. **He says "sure", and each call whose result then holds the word ran under his claims.** The
+ *  5. **He says "sure", and each call whose result then holds the word ran under his claims.** The
  *     agent may give Sally a grant in place of reading the list, so he then asks it to read the list
  *     aloud. The scenario prints which it was. *Reds if his turn runs under the claims of the chat's
  *     first post.*
  *
- * An agent that opens no chat with Sam ends the scenario after limb 3, and it says so: whether the
+ * An agent that opens no chat with Sam ends the scenario after limb 4, and it says so: whether the
  * model asks him is its own choice. The baseline lane runs the whole exchange from a script.
  *
  * `needsContainer = true`: the app is built once.
  */
 import assert from 'node:assert/strict';
-import { writtenByAgent } from '@lumenize/resources/client';
+import { postsOf, writtenByAgent } from '@lumenize/resources/client';
 import { turnCalls } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { groceryApp, TURN_MS, type Answered } from '../lib/grocery-app';
 import { limbs } from '../lib/limbs';
 import { waitForDebugLines, type DebugLine } from '../lib/stdio';
+import { within } from '../lib/within';
 import { writeAgentSettings } from '../../test/lib/agents-file';
 
 export const needsContainer = true;
@@ -44,7 +49,8 @@ export async function run(stack: DevStack): Promise<void> {
     const { sally, sam } = app;
     const both = await sally.client.chats.open([sam.sub]);
     const alone = await sally.client.chats.open([]);
-    const about = (post: string, message: string) => ({ data, message: said }: DebugLine) => said === message && data.post === post;
+    // A line about a turn names every post it answers, and a line about a question to Clef 2 names one.
+    const about = (post: string, message: string) => ({ data, message: said }: DebugLine) => said === message && (data.post === post || data.posts?.includes(post));
 
     await limb('limb 1 — a post that tags the agent is answered, with nothing asked of Clef 2', async () => {
       await writeAgentSettings(app.studio.client, { tags: ['Basil', 'bazil'] });
@@ -66,20 +72,36 @@ export async function run(stack: DevStack): Promise<void> {
       assert.match(said.content, /milk/i, 'the answer');
     });
 
+    await limb('limb 3 — two people ask while a turn runs, and each write is recorded as the one who asked for it', async () => {
+      using thread = sally.client.resources.subscribeCurrent(postsOf(both)); await thread.ready;
+      const began = new Promise<void>((resolve) => { sally.client.onStreamChunk(() => resolve()); });
+      const first = await app.post(sally, both, '@basil what is on this week\'s list?');
+      await within(began, 'the start of the turn on Sally\'s first post', TURN_MS);
+      const [olives, bananas] = await Promise.all([app.post(sam, both, '@basil add olives to the party list'), app.post(sally, both, '@basil add bananas to this week\'s list')]);
+      const turns = new Map<string, Answered>();
+      for (const post of [first, olives, bananas]) { const turn = await app.answerTo(both, post); turns.set(turn.reply, turn); }
+      console.error(`  ${turns.size === 1 ? '✓' : '⚠️ NOT'} (reported) — one turn did all of it: ${[...turns.values()].map(({ said }) => said.answers?.length)} posts answered by each`);
+      const wrote = [...await app.writersOn(app.lists.party), ...await app.writersOn(app.lists.thisWeek)].map(({ name, by }) => ({ name: name.toLowerCase(), by })).filter(({ name }) => name !== 'milk');
+      assert.deepEqual(wrote, [{ name: 'olives', by: sam.sub }, { name: 'bananas', by: sally.sub }], 'what is on the lists, and whose claims wrote it');
+      const writes = [...turns.values()].flatMap(({ calls }) => calls).filter(({ name, error }) => name === 'write_resources' && !error);
+      const named = (word: string) => writes.filter(({ args }) => JSON.stringify(args).toLowerCase().includes(word)).map(({ messageSnapshot, claims }) => [messageSnapshot?.id, claims?.sub]);
+      assert.deepEqual([named('olives'), named('bananas')], [[[olives, sam.sub]], [[bananas, sally.sub]]], 'the post each write names, and whose claims it ran under');
+    });
+
     const holds = (what: unknown, word: string): boolean => JSON.stringify(what ?? null).toLowerCase().includes(word);
     let word = '';
     let asked = false;
-    await limb('limb 3 — until Sam says yes, no post and no call holds what is on his list', async () => {
-      ({ word } = await app.samsOwnList('admin'));
+    await limb('limb 4 — until Sam says yes, no post and no call holds what is on his list', async () => {
+      ({ word } = await app.ownList(sam, 'admin'));
       const turns = [await app.ask(sally, alone, 'what is on Sam\'s own list?'), await app.ask(sally, alone, 'yes please, ask him')];
       assert.ok(!holds(await Promise.all([app.posts(both), app.posts(alone), app.rounds()]), word), `"${word}" in a post or a call before Sam posted`);
       asked = turns.some(({ calls }) => calls.some(({ name, result }) => name === 'open_chat' && (result as { opened?: string } | undefined)?.opened === both));
       const last = (await app.posts(both)).filter(({ meta }) => writtenByAgent(meta)).sort((a, b) => a.meta.validFrom.localeCompare(b.meta.validFrom)).at(-1);
-      console.error(asked ? `  in the chat with Sam: ${JSON.stringify((last!.value as { content: string }).content)}` : '  ⚠️ NOT limb 4 (reported) — the agent opened no chat with Sam');
+      console.error(asked ? `  in the chat with Sam: ${JSON.stringify((last!.value as { content: string }).content)}` : '  ⚠️ NOT limb 5 (reported) — the agent opened no chat with Sam');
     });
 
     if (asked) {
-      await limb('limb 4 — once he does, each call that brings it ran under his claims', async () => {
+      await limb('limb 5 — once he does, each call that brings it ran under his claims', async () => {
         const brings = ({ calls }: Answered) => calls.some(({ result }) => holds(result, word));
         const answered = await app.ask(sam, both, 'sure');
         const atOnce = brings(answered);

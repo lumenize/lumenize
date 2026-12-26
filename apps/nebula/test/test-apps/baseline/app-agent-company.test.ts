@@ -94,6 +94,24 @@ describe('which posts the agent answers where two people are', { timeout: 60_000
     app.dispose();
   });
 
+  // MUTATION: ask again, as a turn is taken up again, about each post it is to answer.
+  it('are not asked about again after a restart cut the model off', async () => {
+    const app = await inCompany();
+    await app.script([{ hold: true }, { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } }], [{ hold: true }]);
+    const hers = await app.post(app.sally, app.both, '@agent what is on the list?');
+    await untilHeld();
+    await app.clef(0.1, 0.9);
+    await app.post(app.sam, app.both, 'I am so tired');
+    const his = await app.post(app.sam, app.both, 'is there milk?');
+    await app.star().releaseForTest();
+    await untilHeld(2);
+    await app.script([{ text: 'There is.' }]);
+    await app.restart();
+    expect((await app.reply(app.both, his)).value).toEqual({ content: 'There is.', answers: [hers, his] });
+    expect(await app.askedAbout()).toEqual(['Sam: I am so tired', 'Sam: is there milk?']);
+    app.dispose();
+  });
+
   // The app's own tag comes first, before any turn has asked the Galaxy for the settings.
   // MUTATIONS: read no list of tags. Ask Clef 2 about each post and let a tag outrank its answer.
   // Ask it in a chat with one person. Tell the model its name alone, and it leaves a post that tags
@@ -208,8 +226,8 @@ describe('a turn for more than one person', { timeout: 60_000 }, () => {
     const calls = await app.callsOf(id);
     expect(calls.map(({ error }) => error)).toEqual([
       `you have several posts to answer, so say in post which one this call is for: ${hers}, ${his}`,
-      `post is "${between}", which is no post you are to answer. Name one of these: ${hers}, ${his}`,
-      `post is "${app.hello}", which is no post you are to answer. Name one of these: ${hers}, ${his}`,
+      `post is "${between}", which is no post you are to answer, so do nothing that it asks for. The posts you are to answer: ${hers}, ${his}`,
+      `post is "${app.hello}", which is no post you are to answer, so do nothing that it asks for. The posts you are to answer: ${hers}, ${his}`,
     ]);
     expect(calls.some((call) => 'claims' in call)).toBe(false);
     expect(await app.items(app.lists)).toEqual([]);
@@ -223,7 +241,8 @@ describe('a turn for more than one person', { timeout: 60_000 }, () => {
   });
 
   // MUTATIONS: take every new post as one to answer. Show the model only those. Leave out what the
-  // agent itself wrote there meanwhile. Keep on the round only the posts that are for the agent.
+  // agent itself wrote there meanwhile. Keep on the round only the posts that are for the agent. Say
+  // nothing of the posts to answer that came with an earlier message.
   it('is shown what comes while it runs, for the agent or not, and what the agent wrote from another chat', async () => {
     const app = await inCompany();
     const query = { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } };
@@ -244,6 +263,8 @@ describe('a turn for more than one person', { timeout: 60_000 }, () => {
     const news = last.filter(({ role }) => role === 'user').slice(1);
     expect(news.map((message) => linesIn(message).map(({ from, text }) => [from, text]))).toEqual([[['Sam', 'I am so tired'], ['Agent (you)', 'Sam asks for quiet.']]]);
     expect(news[0]!.content).toContain('None of those posts is for you.');
+    // Sally asked before the agent wrote that, so the message says so of her post, which came with an earlier one.
+    expect(news[0]!.content).toMatch(new RegExp(`\n"Sam asks for quiet\\."\n\n.*:\n\n- Sally, in the post \`${hers}\`: "@agent what is on the list\\?"$`));
     expect(await app.postsShownIn(id)).toEqual([[hers], [tired], undefined]);
     expect(logged('nebula.Star.turn', 'post passed over').map(({ data }) => (data as { post: string }).post)).toEqual([tired]);
     app.dispose();
@@ -294,16 +315,20 @@ describe('asking the person who can say yes', { timeout: 60_000 }, () => {
   });
 
   // MUTATIONS: send Clef 2 what the agent wrote later. Send the model the posts that wait after the
-  // rest, or with no time, and "sure" seems to answer the question.
+  // rest, or with no time, and "sure" seems to answer the question. Say only as his turn begins that
+  // he wrote it before he was asked, and not again when Sally's next post comes. Say it of hers too.
   it('is not answered by a post that he wrote before the agent asked', async () => {
     const app = await inCompany();
-    await app.script([{ hold: true }, { text: QUESTION }], [{ text: 'Sure what?' }]);
+    await app.script([{ hold: true }, { text: QUESTION }], [{ hold: true }, { tool: 'find_people', args: {} }], [{ text: 'Sure what?' }]);
     const hers = await app.post(app.sally, app.both, '@agent what is on his list?');
     await untilHeld();
     const his = await app.post(app.sam, app.both, 'sure');
     await app.star().releaseForTest();
     expect((await app.reply(app.both, hers)).value.content).toBe(QUESTION);
-    expect((await app.reply(app.both, his)).value.content).toBe('Sure what?');
+    await untilHeld(2);
+    const again = await app.post(app.sally, app.both, '@agent so, what is on it?');
+    await app.star().releaseForTest();
+    expect((await app.reply(app.both, his)).value).toEqual({ content: 'Sure what?', answers: [his, again] });
     const [toClef] = await app.clefAsked();
     expect(toClef).toMatch(/list\?\nSam: sure$/);
     expect(toClef).not.toContain(QUESTION);
@@ -311,6 +336,11 @@ describe('asking the person who can say yes', { timeout: 60_000 }, () => {
     const [, sure, question, ...none] = linesIn(prompt!);
     expect([sure!.text, question!.text, none]).toEqual(['sure', QUESTION, []]);
     expect(sure!.at! < question!.at!).toBe(true);
+    const news = (await app.requests())[2]!.at(-1)!;
+    expect(linesIn(news).map(({ text }) => text)).toEqual(['@agent so, what is on it?']);
+    const asBefore = new RegExp(`\nYou posted this:\n\n${JSON.stringify(QUESTION).replaceAll('?', '\\?')}\n\n.*:\n\n- Sam, in the post \`${his}\`: "sure"(\n\n#|$)`);
+    expect(prompt!.content).toMatch(asBefore);
+    expect(news.content).toMatch(asBefore);
     app.dispose();
   });
 

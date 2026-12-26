@@ -21,7 +21,8 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
   // MUTATIONS: start a turn without reading the chat's record, and two turns run at once. Never look
   // for new posts, or look only as a turn starts. Look for them after its last call too. Count the
   // posts to answer as the call runs, and a call that names none is refused. Send the page's progress
-  // for the newest post.
+  // for the newest post. Say nothing of the posts that came before the agent's reply. Say with the new
+  // posts that the others are answered already.
   it('are every post that waits: one turn answers them, and is shown each new one before its next call', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([]);
@@ -52,11 +53,15 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     expect(again.slice(asked.length).map(({ role }) => role)).toEqual(['assistant', 'tool', 'user']);
     expect(linesIn(again.at(-1)).map(({ id, text }) => [id, text])).toEqual([[second, 'And what did I buy?'], [third, 'And what is left?']]);
     expect(toAnswer(again).map(({ id }) => id)).toEqual([first, second, third]);
+    // The first is not answered yet, so only a prompt may say that the others are.
+    expect(asked[1].content).toContain('answered already');
+    expect(again.at(-1).content).not.toContain('answered already');
     // Each has its id and its time, in the order they were written, the agent's own reply among them.
     expect(linesIn(last[1]).slice(1).map(({ id }) => id)).toEqual([first, second, third, fourth, fifth, one.id]);
     const times = linesIn(last[1]).slice(1).map(({ at }) => at!);
     expect(times).toEqual([...times].sort());
     expect(toAnswer(last).map(({ id }) => id)).toEqual([fourth, fifth]);
+    expect(last[1].content).toMatch(new RegExp(`\n"All of it\\."\n\n.*:\n\n- .*, in the post \`${fourth}\`: "Any eggs\\?"\n- .*, in the post \`${fifth}\`: "Any flour\\?"\n\n#`));
     expect((await app.requests()).length).toBe(3);
 
     expect(await app.postsShownIn(one.id)).toEqual([[first], [second, third]]);
@@ -84,6 +89,8 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     const prompt = (await app.requests())[3]![1]!;
     expect(prompt.content).toContain('Older ones are left out.');
     expect(linesIn(prompt).map(({ text }) => text.split(' ')[0])).toEqual(['One.', 'second', 'Two.', 'third', 'fourth', 'fifth', 'Three.']);
+    // Both came before "Three.", and after what the agent wrote before that.
+    expect((prompt.content as string).match(/# Posts written before one of yours\n\nYou posted this:\n\n.*/g)).toEqual(['# Posts written before one of yours\n\nYou posted this:\n\n"Three."']);
     app.dispose();
   });
 
@@ -480,11 +487,13 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
     await app.script([{ hold: true }, add(mine), add(earlier), add(elsewhere), add(7)], [{ text: 'None of those.' }]);
     const asked = await app.post(app.sally, chat, 'Add eggs.');
     await untilHeld();
-    for (const args of Object.values(await app.star().toolsOfferedForTest())) expect(args[0]).toBe('post');
+    const offered = Object.values(await app.star().toolsOfferedForTest());
+    expect(offered.length).toBeGreaterThan(5);
+    for (const args of offered) expect(args[0]).toBe('post');
     await app.star().releaseForTest();
     const refused = await app.callsOf((await app.reply(chat, asked)).id);
     expect(refused.map(({ error }) => error)).toEqual([mine, earlier, elsewhere, 7]
-      .map((named) => `post is ${JSON.stringify(named)}, which is no post you are to answer. Name one of these: ${asked}`));
+      .map((named) => `post is ${JSON.stringify(named)}, which is no post you are to answer, so do nothing that it asks for. The posts you are to answer: ${asked}`));
     expect(refused.every((call) => !('claims' in call))).toBe(true);
     expect(await app.items(app.lists)).toEqual([]);
     await app.settled(chat, asked);
@@ -786,8 +795,12 @@ describe('what a page is sent while a turn runs', { timeout: 60_000 }, () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([]);
     const pieces = await hear(app.sally, chat);
-    await app.script([{ text: 'Milk.' }], [{ text: 'Bread.' }]);
-    const posts = [await app.post(app.sally, chat, 'What first?'), await app.post(app.sally, chat, 'And then?')];
+    await app.script([{ hold: true }, { text: 'Milk.' }], [{ text: 'Bread.' }]);
+    const posts = [await app.post(app.sally, chat, 'What first?')];
+    await untilHeld();
+    // It comes during the first turn's last call, so it gets a turn and a stream of its own.
+    posts.push(await app.post(app.sally, chat, 'And then?'));
+    await app.star().releaseForTest();
     for (const post of posts) await app.reply(chat, post);
     const kept = () => posts.map((post) => app.sally.client.streamingProgress(pieces.find(({ replyTo }) => replyTo === post)!.stream));
     await vi.waitFor(() => { expect(kept()).toEqual(['Milk.', 'Bread.']); });
