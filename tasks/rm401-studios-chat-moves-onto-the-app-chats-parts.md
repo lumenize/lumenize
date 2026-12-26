@@ -361,13 +361,17 @@ Only the first of these changes how the chat is stored, so it is the only one th
 
 This task makes sentences of an ADR, a few vision docs, a few rules and a skill untrue. The build puts in the words below, in the phase named. It uses only words that Larry has approved. If any are still *proposed* when a phase needs them, the build asks him.
 
-- **ADR-006** (phase 1, *proposed*). Its examples are `Message.chat`, and an edit to a message. From "`Message.chat` names its chat" to "the call says it acted on." becomes:
+- **ADR-006** (phase 1). Larry has approved these words (2026-12-26). Its examples are `Message.chat`, and an edit to a message. From "`Message.chat` names its chat" to "the call says it acted on." becomes:
 
   > `TurnSummary.message` names the agent's reply by id, since a summary belongs to its reply whatever happens to either. A turn's tool call names the person's post it acted for as `messageSnapshot: { id, validFrom }`, since the claims it ran under are the ones stored with that version.
 
 - **`docs/vision/_ai-security.md`,** on what is recorded of a turn (phase 1, *proposed*):
   - In the table: "a turn's `TurnSummary` and its `_ChatRound`s" takes the place of "the agent `Message`'s `codegen` value object, and its turn's `Round`s".
-  - Under "What the model actually did": "each turn has a `TurnSummary` Resource holding the model id, how many rounds it took, the stop reason, the last build's result and the source commit the turn read, and each round of the turn is a `_ChatRound` Resource holding", and the rest of the sentence stays.
+  - In the header table's *Audience* row: "chat/Message Resources" becomes "its chat's Resources".
+  - Under "What the model actually did", from "the agent `Message` carries" to "the claims it ran under." becomes the words below, and the colon before it a full stop:
+
+    > Each turn has a `TurnSummary` Resource. It holds the model id, how many rounds the turn took, why it stopped, what its last build found and the source commit the turn started from. Each round of the turn is a `_ChatRound` Resource. It holds the model's reply, the reasoning that never surfaced in the message, and each tool call actually dispatched. Each call keeps what it came to and the claims it ran under.
+
   - § *One primitive, two payoffs*: "The agent `Message`'s `codegen` object references its scaffold by id" becomes "A turn's `TurnSummary` would name its scaffold by id". Nothing names a scaffold today.
   - On guidance as files: "with the agent's post and its turn's `_ChatRound`s as the record", and "in full a join through the turn's rounds".
   - "the advice arrives as a Message" becomes "the advice arrives as a post".
