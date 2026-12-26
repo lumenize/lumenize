@@ -10,7 +10,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { CHAT_LABEL, ORG_TREE_QUERY, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
 import type { StoredRound } from '../../../src/model-reply';
-import { hear, linesIn, scriptedStar, toAnswer, watchLogs } from './scripted-star';
+import { hear, linesIn, partSince, quoted, scriptedStar, toAnswer, watchLogs, writtenSince } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest } from './index';
 
 const { logged, untilHeld } = watchLogs();
@@ -226,11 +226,12 @@ describe('a turn for more than one person', { timeout: 60_000 }, () => {
     const calls = await app.callsOf(id);
     expect(calls.map(({ error }) => error)).toEqual([
       `you have several posts to answer, so say in post which one this call is for: ${hers}, ${his}`,
-      `post is "${between}", which is no post you are to answer, so do nothing that it asks for. The posts you are to answer: ${hers}, ${his}`,
-      `post is "${app.hello}", which is no post you are to answer, so do nothing that it asks for. The posts you are to answer: ${hers}, ${his}`,
+      `post is "${between}", which is no post you are to answer, so make this call only if one of these asks for it, and name that one: ${hers}, ${his}`,
+      `post is "${app.hello}", which is no post you are to answer, so make this call only if one of these asks for it, and name that one: ${hers}, ${his}`,
     ]);
     expect(calls.some((call) => 'claims' in call)).toBe(false);
     expect(await app.items(app.lists)).toEqual([]);
+    expect(logged('nebula.Star.turn', 'a call named no post it may be for').map(({ data }) => (data as { post?: string }).post)).toEqual([undefined, between, app.hello]);
 
     // The model is shown the one that is for somebody else, in its place, and its round keeps it too.
     const request = (await app.requests())[1]!;
@@ -263,8 +264,8 @@ describe('a turn for more than one person', { timeout: 60_000 }, () => {
     const news = last.filter(({ role }) => role === 'user').slice(1);
     expect(news.map((message) => linesIn(message).map(({ from, text }) => [from, text]))).toEqual([[['Sam', 'I am so tired'], ['Agent (you)', 'Sam asks for quiet.']]]);
     expect(news[0]!.content).toContain('None of those posts is for you.');
-    // Sally asked before the agent wrote that, so the message says so of her post, which came with an earlier one.
-    expect(news[0]!.content).toMatch(new RegExp(`\n"Sam asks for quiet\\."\n\n.*:\n\n- Sally, in the post \`${hers}\`: "@agent what is on the list\\?"$`));
+    // Sally asked before the agent wrote that. Sam's post is for nobody here, so nothing is said of him.
+    expect([last[1]!, news[0]!].map(partSince)).toEqual([undefined, writtenSince(['Sam asks for quiet.', ['Sally']])]);
     expect(await app.postsShownIn(id)).toEqual([[hers], [tired], undefined]);
     expect(logged('nebula.Star.turn', 'post passed over').map(({ data }) => (data as { post: string }).post)).toEqual([tired]);
     app.dispose();
@@ -316,7 +317,8 @@ describe('asking the person who can say yes', { timeout: 60_000 }, () => {
 
   // MUTATIONS: send Clef 2 what the agent wrote later. Send the model the posts that wait after the
   // rest, or with no time, and "sure" seems to answer the question. Say only as his turn begins that
-  // he wrote it before he was asked, and not again when Sally's next post comes. Say it of hers too.
+  // he has written nothing since he was asked, and not again when Sally's next post comes. Leave out who
+  // reads the reply.
   it('is not answered by a post that he wrote before the agent asked', async () => {
     const app = await inCompany();
     await app.script([{ hold: true }, { text: QUESTION }], [{ hold: true }, { tool: 'find_people', args: {} }], [{ text: 'Sure what?' }]);
@@ -338,9 +340,86 @@ describe('asking the person who can say yes', { timeout: 60_000 }, () => {
     expect(sure!.at! < question!.at!).toBe(true);
     const news = (await app.requests())[2]!.at(-1)!;
     expect(linesIn(news).map(({ text }) => text)).toEqual(['@agent so, what is on it?']);
-    const asBefore = new RegExp(`\nYou posted this:\n\n${JSON.stringify(QUESTION).replaceAll('?', '\\?')}\n\n.*:\n\n- Sam, in the post \`${his}\`: "sure"(\n\n#|$)`);
-    expect(prompt!.content).toMatch(asBefore);
-    expect(news.content).toMatch(asBefore);
+    // Each message says who reads the reply, and Sally is told of once this turn answers something for her.
+    for (const { content } of [prompt!, news]) expect(content).toMatch(/\n\n# Who reads your reply\n\n(Sally, Sam|Sam, Sally)\. What you tell one of them, you tell them all\./);
+    expect([prompt!, news].map(partSince)).toEqual([writtenSince([QUESTION, ['Sam']]), writtenSince([QUESTION, ['Sam'], ['Sally', [again, '@agent so, what is on it?']]])]);
+    app.dispose();
+  });
+
+  // A post since is no yes for being later, so its words are shown, and that it was for someone else.
+  // MUTATIONS: name only the posts that this turn is to answer. Name anybody's, or name people whom this
+  // turn answers nothing for. Say of a post that was for someone else that a turn answers it. Say of one
+  // that another turn answered that it was for someone else. Read `answers` without asking who wrote the
+  // post, and Sally's takes the words from beside his.
+  it('nor is it by one that asks for something else, and what he wrote since is quoted', async () => {
+    const app = await inCompany();
+    await app.script([{ hold: true }, { text: QUESTION }], [{ text: 'Sure what?' }], [{ hold: true }, { tool: 'find_people', args: {} }], [{ text: 'Sam has yet to say.' }]);
+    await app.post(app.sally, app.both, '@agent what is on his list?');
+    await untilHeld();
+    const his = await app.post(app.sam, app.both, 'sure');
+    await app.star().releaseForTest();
+    await app.reply(app.both, his);
+    await app.clef(0.1);
+    const tired = await app.post(app.sam, app.both, 'I am so tired');
+    await app.settled(app.both, tired);
+    const milk = await app.post(app.sam, app.both, '@agent add milk');
+    await untilHeld(2);
+    const again = await app.post(app.sally, app.both, '@agent so, what is on it?', { answers: [tired] });
+    await app.star().releaseForTest();
+    expect((await app.reply(app.both, milk)).value.answers).toEqual([milk, again]);
+    const last = (await app.requests()).at(-1)!;
+    const sam: [string, ...Array<[string, string, true?]>] = ['Sam', [tired, 'I am so tired', true], [milk, '@agent add milk']];
+    const sally: [string, [string, string]] = ['Sally', [again, '@agent so, what is on it?']];
+    expect([last[1]!, last.at(-1)!].map(partSince)).toEqual([
+      writtenSince([QUESTION, sam], ['Sure what?', sam]), writtenSince([QUESTION, sam, sally], ['Sure what?', sam, sally]),
+    ]);
+    app.dispose();
+  });
+
+  // MUTATION: tell of every post there is, and the prompt names one that nobody has yet said is for whom.
+  it('and one that comes while Clef 2 is asked is told of with the next message', async () => {
+    const app = await inCompany();
+    await app.script([{ text: QUESTION }], [{ text: 'Added.' }]);
+    await app.reply(app.both, await app.post(app.sally, app.both, '@agent what is on his list?'));
+    await app.clef({ hold: 0.9 }, 0.1);
+    const milk = await app.post(app.sam, app.both, 'add milk');
+    await untilHeld();
+    const kids = await app.post(app.sam, app.both, 'sure, I will get the kids');
+    await app.star().releaseForTest();
+    await app.reply(app.both, milk);
+    const last = (await app.requests()).at(-1)!;
+    expect([last[1]!, last.at(-1)!].map(partSince)).toEqual([
+      writtenSince([QUESTION, ['Sam', [milk, 'add milk']]]), writtenSince([QUESTION, ['Sam', [milk, 'add milk'], [kids, 'sure, I will get the kids', true]]]),
+    ]);
+    app.dispose();
+  });
+
+  // MUTATIONS: quote every post of the agent's, or the oldest few. Quote each post whole, or the wrong
+  // end of it. Name every post that came since, or the oldest of them. Say that those are all there are.
+  it('is told of the agent\'s last few posts, and of the last few that came since each', async () => {
+    const app = await inCompany();
+    const chat = await app.sally.client.chats.open([]);
+    const [long, reply] = [`more ${'-'.repeat(1_000)}`, `${'-'.repeat(2_000)} which?`];
+    const asked: Array<[string, string]> = [];
+    const ask = async (): Promise<string> => {
+      const text = `${asked.length} ${long}`;
+      const id = await app.post(app.sally, chat, text);
+      asked.push([id, `${text.slice(0, 200)}…`]);
+      return id;
+    };
+    await app.script(...[1, 2, 3, 4, 5, 6].map((i) => [{ text: `${reply} ${i}` }]), [{ hold: true }, { tool: 'find_people', args: {} }], [{ text: 'Done.' }]);
+    for (let i = 1; i <= 6; i++) await app.reply(chat, await ask());
+    const first = await ask();
+    await untilHeld();
+    for (let i = 1; i <= 7; i++) await ask();
+    await app.star().releaseForTest();
+    await app.reply(chat, first);
+    const last = (await app.requests()).at(-1)!;
+    const said = (posts: Array<[string, string]>): string => writtenSince(...[2, 3, 4, 5, 6].map((i): [string, string | [string, ...Array<[string, string]>]] => {
+      const since = posts.slice(i);
+      return [`…${`${reply} ${i}`.slice(-1_000)}`, since.length > 10 ? `Sally has written ${since.length} posts since, and these are the newest: ${since.slice(-10).map((post) => quoted(post)).join('; then ')}` : ['Sally', ...since]];
+    }));
+    expect([last[1]!, last.at(-1)!].map(partSince)).toEqual([said(asked.slice(0, 7)), said(asked)]);
     app.dispose();
   });
 

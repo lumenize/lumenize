@@ -117,7 +117,7 @@ What it notes about a person is on that person's Profile. The agent is sent it w
 
 ## Read back what it did
 
-Every step of a turn is a `_ChatRound`: what the model wrote, what it thought, and each call with what came back. A round names the post the turn wrote, in `message`, and the posts the model was first shown at that step, in `posts`. Each call names the post it was for, in `messageSnapshot`, and has whose access it ran with, in `claims`. So when someone says "Basil added the bananas twice", start from Basil's post about bananas. In Studio, this runs in the tab `me`, since whoever builds the app administers its `.dev` workspace and may read every chat there:
+Every step of a turn is a `_ChatRound`: what the model wrote, what it thought, and each call with what came back. A round names the post the turn wrote, in `message`, and the posts the model was first shown at that step, in `posts`. Each call names the post it was for, in `messageSnapshot`, and has whose access it ran with, in `claims`. Where the agent spoke first, a call was for nobody's post, and has neither. So when someone says "Basil added the bananas twice", start from Basil's post about bananas. In Studio, this runs in the tab `me`, since whoever builds the app administers its `.dev` workspace and may read every chat there:
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs-app-agent.test.ts')
 // run_in_tab tab: "me"
@@ -147,6 +147,6 @@ It answers the turn's rounds in order, shortened here. The model looked for a li
 ```
 
 - **A call that was refused, or that a restart cut off, has an `error` in place of a `result`,** in the words the model read. One refused before it ran, or cut off, has no `messageSnapshot` and no `claims`.
-- **How a turn ended is in the agent's post.** A turn that ran out of time, or could not call its model, says so there.
+- **How a turn ended is in the agent's post.** A turn that ran out of time, or could not call its model, says so there. One where the agent was to speak first leaves no post when it fails.
 - **To try a change, ask again as a persona.** Post in the persona's own chat from their tab, with `client.chats.open([])` and a `create` of a `_ChatMessage`. In the same run, look every second or two for the reply, whose `answers` hold your post's id. A turn takes some seconds, and a run ends after 20, so look again in a second run if none has come. Then read its rounds as above.
 - **It reads the `.dev` workspace alone.** Somebody who collaborates on the app sees nothing of a workspace that people use. An admin of the app can open that workspace's page, and may read every chat there.

@@ -25,6 +25,7 @@ import type { DevStack, Driver } from './harness';
 import { servedOntologyVersion } from './own-app';
 import { testSlug } from './test-scopes';
 import { until } from './until';
+import { within } from './within';
 import { provisionAndLogin, refreshAccessToken, refreshCookie, refreshCookieName } from '../../test/lib/email-login';
 import type { EmailSession } from '../../test/lib/email-login';
 
@@ -217,7 +218,7 @@ export async function groceryApp(
       const { access_token: accessToken, sub } = await res.json() as { access_token: string; sub: string };
       const driver = await open(connectDriver(stack, { scope: dev, ontologyVersion, session: { accessToken, sub } }));
       // A page holds the tree from the moment it connects, and the Star learns whose page it is from that.
-      await driver.client.resources.subscribeCurrent(ORG_TREE_QUERY).ready;
+      await within(driver.client.resources.subscribeCurrent(ORG_TREE_QUERY).ready, `${name}'s first read of the tree`);
       await driver.client.patchMyProfile({ nickname: name });
       names.set(driver, name);
       await jennifer.client.orgTree.setPermission(HOUSEHOLD_NODE_ID, sub, 'write');

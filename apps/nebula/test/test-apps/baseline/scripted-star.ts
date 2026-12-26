@@ -75,6 +75,20 @@ export function toAnswer(messages: ReadonlyArray<{ role: string; content: unknow
     .map(([, id]) => lines.find((line) => line.id === id)!);
 }
 
+/** What a message says came after the agent's own posts: each of those, then what it says of each person.
+ *  That is a sentence, or their name with the id and the words of each post, and a third entry where no
+ *  turn answers it. */
+export const writtenSince = (...told: Array<[own: string, ...people: Array<string | [name: string, ...posts: Array<[id: string, text: string, passedOver?: true]>]>]>): string =>
+  `# What has been written since your posts\n\n${told.map(([own, ...people]) => `You posted this:\n\n${JSON.stringify(own)}\n\n${people.map((person) => {
+    if (typeof person === 'string') return `- ${person}`;
+    const [name, ...posts] = person;
+    return `- ${name} has written ${posts.length > 0 ? `this since: ${posts.map(quoted).join('; then ')}` : 'nothing since, so has not answered it.'}`;
+  }).join('\n')}`).join('\n\n')}`;
+/** One post as {@link writtenSince} quotes it. */
+export const quoted = ([id, text, passedOver]: [id: string, text: string, passedOver?: true]): string => `${JSON.stringify(text)}, in the post \`${id}\`${passedOver ? ', which was for someone else' : ''}`;
+/** That part of a message, from its heading to the next one. */
+export const partSince = ({ content }: { content: unknown }): string | undefined => (content as string).split(/\n\n(?=# )/).find((part) => part.startsWith('# What has been written since'));
+
 /**
  * Jennifer's app, with Sally and Sam in it. `lists` is an orgTree node both may write, and `sams`
  * one that Sam alone may. Each holds an `Item` when the test creates one.

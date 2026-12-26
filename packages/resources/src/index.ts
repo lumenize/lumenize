@@ -39,7 +39,7 @@ export type {
 } from './subscriptions';
 export { canonicalQueryHash, CLAUSES, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf, SYNC_PAGE_BYTES, SYNC_PAGE_ROWS, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
 export {
-  AGENT_SETTINGS_ID, agentOfStar, appOfStar, byMoment, CHAT_LABEL, chatKeyOf, everyoneIn, NEW_AGENT_NAME,
+  AGENT_SETTINGS_ID, agentOfStar, answeredPosts, appOfStar, byMoment, CHAT_LABEL, chatKeyOf, everyoneIn, NEW_AGENT_NAME,
   openingLineOf, peopleOf, postsOf, waitingPosts, writtenByAgent,
 } from './app-chats';
 export type { GrantedPerson } from './app-chats';

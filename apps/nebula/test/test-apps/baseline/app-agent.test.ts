@@ -9,11 +9,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { APP_CHATS_NODE_ID, ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
 import { AGENTS_FILES_NODE_ID } from '../../../src/chat-constants';
-import { hear, linesIn, scriptedStar, toAnswer, watchLogs, type Piece } from './scripted-star';
+import { hear, linesIn, partSince, scriptedStar, toAnswer, watchLogs, writtenSince, type Piece } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest, type StarTest } from './index';
 
 const { logged, untilHeld, untilLogged } = watchLogs();
 const words = (pieces: Piece[]): string => pieces.map(({ text }) => text).join('');
+/** What the model is told a person is called who has given no name, as nobody here has. */
+const NAMELESS = 'someone who has given no name yet';
 /** The posts of each entry in the turns' log that has this message. */
 const postsLogged = (message: string): string[][] => logged('nebula.Star.turn', message).map(({ data }) => (data as { posts: string[] }).posts);
 
@@ -21,8 +23,8 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
   // MUTATIONS: start a turn without reading the chat's record, and two turns run at once. Never look
   // for new posts, or look only as a turn starts. Look for them after its last call too. Count the
   // posts to answer as the call runs, and a call that names none is refused. Send the page's progress
-  // for the newest post. Say nothing of the posts that came before the agent's reply. Say with the new
-  // posts that the others are answered already.
+  // for the newest post. Say nothing of what came after the agent's reply. Say with the new posts that
+  // the others are answered already. Say who reads the reply where nobody else does.
   it('are every post that waits: one turn answers them, and is shown each new one before its next call', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([]);
@@ -61,7 +63,9 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     const times = linesIn(last[1]).slice(1).map(({ at }) => at!);
     expect(times).toEqual([...times].sort());
     expect(toAnswer(last).map(({ id }) => id)).toEqual([fourth, fifth]);
-    expect(last[1].content).toMatch(new RegExp(`\n"All of it\\."\n\n.*:\n\n- .*, in the post \`${fourth}\`: "Any eggs\\?"\n- .*, in the post \`${fifth}\`: "Any flour\\?"\n\n#`));
+    // Nobody else reads this chat. That reply came after all five, so the two it left are no answer to it.
+    for (const { content } of last.filter(({ role }) => role === 'user')) expect(content).not.toContain('Who reads your reply');
+    expect(partSince(last[1])).toBe(writtenSince(['All of it.', [NAMELESS]]));
     expect((await app.requests()).length).toBe(3);
 
     expect(await app.postsShownIn(one.id)).toEqual([[first], [second, third]]);
@@ -78,10 +82,13 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     const chat = await app.sally.client.chats.open([]);
     const long = (word: string, chars = 25_000) => `${word} ${'-'.repeat(chars)}`;
     await app.script([{ text: 'One.' }], [{ text: 'Two.' }], [{ hold: true }, { text: 'Three.' }], [{ text: 'Four.' }]);
-    for (const word of ['first', 'second']) await app.reply(chat, await app.post(app.sally, chat, long(word)));
+    const first = await app.post(app.sally, chat, long('first'));
+    await app.reply(chat, first);
+    const second = await app.post(app.sally, chat, long('second'));
+    await app.reply(chat, second);
     const third = await app.post(app.sally, chat, long('third'));
     await untilHeld();
-    await app.post(app.sally, chat, long('fourth', 40_000));
+    const fourth = await app.post(app.sally, chat, long('fourth', 40_000));
     const fifth = await app.post(app.sally, chat, long('fifth', 40_000));
     await app.star().releaseForTest();
     await app.reply(chat, third);
@@ -89,8 +96,10 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     const prompt = (await app.requests())[3]![1]!;
     expect(prompt.content).toContain('Older ones are left out.');
     expect(linesIn(prompt).map(({ text }) => text.split(' ')[0])).toEqual(['One.', 'second', 'Two.', 'third', 'fourth', 'fifth', 'Three.']);
-    // Both came before "Three.", and after what the agent wrote before that.
-    expect((prompt.content as string).match(/# Posts written before one of yours\n\nYou posted this:\n\n.*/g)).toEqual(['# Posts written before one of yours\n\nYou posted this:\n\n"Three."']);
+    // Each reply is shown beside the start of what came after it.
+    const start = (post: string, word: string): [string, string] => [post, `${long(word).slice(0, 200)}…`];
+    const waited = [start(third, 'third'), start(fourth, 'fourth'), start(fifth, 'fifth')];
+    expect(partSince(prompt)).toBe(writtenSince(['One.', [NAMELESS, start(second, 'second'), ...waited]], ['Two.', [NAMELESS, ...waited]], ['Three.', [NAMELESS]]));
     app.dispose();
   });
 
@@ -493,7 +502,7 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
     await app.star().releaseForTest();
     const refused = await app.callsOf((await app.reply(chat, asked)).id);
     expect(refused.map(({ error }) => error)).toEqual([mine, earlier, elsewhere, 7]
-      .map((named) => `post is ${JSON.stringify(named)}, which is no post you are to answer, so do nothing that it asks for. The posts you are to answer: ${asked}`));
+      .map((named) => `post is ${JSON.stringify(named)}, which is no post you are to answer, so make this call only if one of these asks for it, and name that one: ${asked}`));
     expect(refused.every((call) => !('claims' in call))).toBe(true);
     expect(await app.items(app.lists)).toEqual([]);
     await app.settled(chat, asked);
@@ -754,7 +763,8 @@ describe('what a page is sent while a turn runs', { timeout: 60_000 }, () => {
     [{ reasoning: 'None.' }, { text: 'There is no ' }, { text: 'salsify.' }],
   ] as Parameters<Awaited<ReturnType<typeof scriptedStar>>['script']>;
 
-  // MUTATIONS: stream every piece, and the reasoning shows. Stream under the reply's own id.
+  // MUTATIONS: stream every piece, and the reasoning shows. Stream under the reply's own id. Send the
+  // model no reasoning of its own.
   it('is the model\'s words in order, where one person is in the chat, and never its reasoning', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([]);
@@ -769,6 +779,8 @@ describe('what a page is sent while a turn runs', { timeout: 60_000 }, () => {
     expect((await app.rounds()).map(({ text, reasoning }) => [text, reasoning])).toEqual([
       ['Let me look for rhubarb.', 'Perhaps she wants tapioca.'], ['There is no salsify.', 'None.'],
     ]);
+    // The model itself is sent what it thought before its call, beside the call.
+    expect((await app.requests())[1]!.find(({ role }) => role === 'assistant')).toMatchObject({ content: 'Let me look for rhubarb.', reasoning_content: 'Perhaps she wants tapioca.' });
     app.dispose();
   });
 

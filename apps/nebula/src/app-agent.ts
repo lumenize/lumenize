@@ -7,9 +7,9 @@ import type { Continuation, LmzApi } from '@lumenize/mesh';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
-import { AGENT_SETTINGS_ID, ANYONE, byMoment, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, answeredPosts, ANYONE, byMoment, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
 import type { GrantedPerson, OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
-import { actForPost, Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
+import { actForPost, asMessages, Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
 import { openChat, peopleIn, postAsAgent } from './app-chats';
 import { promptAttachments, readAttachment, withPictures, type ReadFile } from './attachments';
 import { ONTOLOGY_INDEX_FILE, ONTOLOGY_TYPES_FILE } from './build-report';
@@ -489,35 +489,66 @@ async function notesAbout({ plane, sources, agent, posts, thread }: AppPromptTur
   return notes.flatMap(({ sub, text }) => (text ? [{ sub, text }] : []));
 }
 
+/** How much {@link writtenSince} says: the newest few of the agent's own posts, and the newest few that
+ *  each person wrote after one. A long post of the agent's is cut to its end, where it asks something, and
+ *  one of a person's to its start. */
+const [OWN_POSTS, OWN_CHARS, THEIR_POSTS, THEIR_CHARS] = [5, 1_000, 10, 200];
+
+/**
+ * The agent's newest posts in the chat, each with what the people this turn answers have written since. A
+ * model left to work this out from the times of the posts takes Sam's "sure" to one thing for a yes to
+ * what it asked him a moment later. So it is told who has written nothing since, and what the others
+ * wrote. A post that no turn answers was for someone else, and is said to be: Sam's "sure" may be to
+ * Sally, who had asked him to fetch the kids. Only those who wrote a post for this turn to answer are
+ * told of, because a call can use nobody else's yes.
+ */
+function writtenSince({ plane, chat, posts, thread }: AppPromptTurn, nameOf: (sub: string) => string): string[] {
+  // A post after the last one in `thread` is for the next message, so nobody has said yet whom it is for.
+  const all = postsIn(plane, chat).filter((post) => byMoment(post, thread.at(-1)!) <= 0);
+  const answered = new Set([...posts.map(({ id }) => id), ...answeredPosts(asMessages(all))]);
+  const askers = new Set(all.filter(({ id }) => posts.some((post) => post.id === id)).map(({ meta }) => meta.recordedClaims.sub));
+  const own = all.flatMap((post, i) => (writtenByAgent(post.meta) ? [{ said: post.value.content, after: all.slice(i + 1) }] : [])).slice(-OWN_POSTS);
+  if (own.length === 0) return [];
+  const told = own.map(({ said, after }) => {
+    const lines = [...askers].map((sub) => {
+      const theirs = after.filter(({ meta }) => meta.recordedClaims.sub === sub);
+      if (theirs.length === 0) return `- ${nameOf(sub)} has written nothing since, so has not answered it.`;
+      const quoted = theirs.slice(-THEIR_POSTS).map(({ id, value }) => {
+        const text = withFileNames(value);
+        return `${JSON.stringify(text.length > THEIR_CHARS ? `${text.slice(0, THEIR_CHARS)}…` : text)}, in the post \`${id}\`${answered.has(id) ? '' : ', which was for someone else'}`;
+      });
+      return `- ${nameOf(sub)} has written ${theirs.length > THEIR_POSTS ? `${theirs.length} posts since, and these are the newest` : 'this since'}: ${quoted.join('; then ')}`;
+    });
+    return `You posted this:\n\n${JSON.stringify(said.length > OWN_CHARS ? `…${said.slice(-OWN_CHARS)}` : said)}\n\n${lines.join('\n')}`;
+  });
+  return [`# What has been written since your posts\n\n${told.join('\n\n')}`];
+}
+
 /**
  * What a message says of the posts in `thread` that the agent is to answer: the notes about who wrote
  * them, which ones they are, and the files they hold. `lead` begins the list, `others` says why the rest
  * are not on it, and `shownBytes` is the size of the pictures the turn has been shown already.
  *
- * It also sets apart what the agent wrote after one of the turn's posts, beside that post's words, and
- * each later message says so again. A model left to work that out from their times takes Sam's "sure"
- * to one thing for a yes to what it asked him a moment later. So does one told of it only as the turn
- * began, once Sally's next post asks for the answer.
+ * Each message has {@link writtenSince} too. A model told of that only as the turn began still takes
+ * Sam's "sure" for a yes, once Sally's next post asks for the answer. In a chat with several people, each
+ * message also says who reads the reply. Without it, a model that answers Sam sometimes tells him what is
+ * on his own list, and so tells Sally.
  */
-async function whatToAnswer({ plane, chat, posts, thread, fileBytes }: AppPromptTurn, { notes, nameOf, lead, others, shownBytes }: {
+async function whatToAnswer(turn: AppPromptTurn, { notes, nameOf, lead, others, shownBytes }: {
   notes: Awaited<ReturnType<typeof notesAbout>>; nameOf: (sub: string) => string; lead: string; others: string; shownBytes: number;
 }): Promise<{ parts: string[]; pictures: StoredImagePart[] }> {
+  const { plane, chat, posts, thread, fileBytes } = turn;
+  const people = peopleIn(plane, chat);
   const asked = thread.filter(({ id }) => posts.some((post) => post.id === id));
   const { text: files, pictures } = await promptAttachments(asked.flatMap(({ value }) => value.attachments ?? []), fileBytes, shownBytes);
   const list = asked.map(({ id, meta }) => `- the post \`${id}\`, from ${nameOf(meta.recordedClaims.sub)}`).join('\n');
-  const notYetRead = postsIn(plane, chat, posts[0]).filter(({ meta }) => writtenByAgent(meta)).flatMap((own) => {
-    const before = posts.filter((post) => byMoment(post, own) < 0).map(({ id }) => {
-      const { value, meta } = plane.doRead(id)!;
-      return `- ${nameOf(meta.recordedClaims.sub)}, in the post \`${id}\`: ${JSON.stringify(withFileNames(value as Post['value']))}`;
-    });
-    return before.length > 0 ? [`# Posts written before one of yours\n\nYou posted this:\n\n${JSON.stringify(own.value.content)}\n\nWhoever wrote the posts below had not read it. So a yes in one of them is to something you asked earlier, and is no answer to this:\n\n${before.join('\n')}`] : [];
-  });
   return {
     parts: [
       ...notes.map(({ sub, text }) => `# Your notes about ${nameOf(sub)}\n\n${text}`),
       `# What to answer\n\n${asked.length > 0 ? `${lead}\n\n${list}\n\n${others}` : 'None of those posts is for you.'}`,
-      ...notYetRead,
+      ...writtenSince(turn, nameOf),
       ...(files ? [files] : []),
+      ...(people.length > 1 ? [`# Who reads your reply\n\n${people.map(({ sub }) => nameOf(sub)).join(', ')}. What you tell one of them, you tell them all.`] : []),
     ],
     pictures,
   };

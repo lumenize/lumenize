@@ -562,6 +562,8 @@ export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   /** Parts only on a user message, which is where a picture rides; text on every other. */
   content: string | ContentPart[];
+  /** What the model thought before an assistant message, under the name its provider returned it. */
+  reasoning_content?: string;
   /** OpenAI tool_calls echoed on an assistant turn (opaque — for protocol continuity). */
   tool_calls?: unknown;
   /** Correlates a `role: 'tool'` result to its call. */

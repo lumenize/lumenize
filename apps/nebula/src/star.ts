@@ -112,8 +112,8 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
   /** A number from 0 up to 1, drawn for each reply. `protected`, so a test's Star can choose it. */
   protected drawForSuggestion(): number { return Math.random() }
 
-  /** After each commit: a new post in one of the app's chats begins a turn, unless one is in progress
-   *  there. A page may create a post on any orgTree node its person may write, and one on a node that
+  /** After each commit: a new post in one of the app's chats begins a turn, unless one that answers posts is
+   *  in progress there. A page may create a post on any orgTree node its person may write, and one on a node that
    *  is no chat begins none. */
   #takeUpPosts(mutations: Map<string, Snapshot>): void {
     const nodes = new Set([...mutations.values()]

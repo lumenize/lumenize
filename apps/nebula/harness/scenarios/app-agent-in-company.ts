@@ -73,7 +73,8 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     await limb('limb 3 — two people ask while a turn runs, and each write is recorded as the one who asked for it', async () => {
-      using thread = sally.client.resources.subscribeCurrent(postsOf(both)); await thread.ready;
+      using thread = sally.client.resources.subscribeCurrent(postsOf(both));
+      await within(thread.ready, 'the first read of the chat');
       const began = new Promise<void>((resolve) => { sally.client.onStreamChunk(() => resolve()); });
       const first = await app.post(sally, both, '@basil what is on this week\'s list?');
       await within(began, 'the start of the turn on Sally\'s first post', TURN_MS);

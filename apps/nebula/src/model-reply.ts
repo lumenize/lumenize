@@ -88,8 +88,8 @@ export function parseToolCall(tc: any, i: number): ParsedToolCall {
 }
 
 /** One tool call as a round stores it: the provider's call whole, and once it is over, what it came
- *  to. `messageSnapshot` and `claims` stay absent on a call refused before its tool ran, and on one
- *  that a restart cut off. */
+ *  to. `messageSnapshot` and `claims` stay absent on a call refused before its tool ran, on one that a
+ *  restart cut off, and on each in a turn where the agent speaks first, which is for nobody's post. */
 export interface StoredCall {
   /** The call as the provider returned it, `{ id, type, function: { name, arguments } }`, with
    *  the argument text as the model wrote it. The arguments are stored here once and parsed when read. */

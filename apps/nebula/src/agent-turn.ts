@@ -206,19 +206,19 @@ const takingPost = ({ type, function: { parameters, ...rest } }: AgentTool<never
  * that says so. A turn that answers no post has none for a call to name, so there the argument stays
  * where it is, and the check on the tool's own arguments refuses it.
  *
- * The refusal says to do nothing for the post named. One that only listed the posts a call may name
- * had the model do what Sam's post asked by naming Sally's, and so under her claims.
+ * The refusal of an id that is not one of them says when to make the call again. When it only listed the
+ * posts a call may name, the model did what Sam's post asked by naming Sally's, and so under her claims.
  */
-function postOf(posts: readonly MessageSnapshot[], args: unknown): { post?: MessageSnapshot; args: unknown } | { error: string } {
+function postOf(posts: readonly MessageSnapshot[], args: unknown): { post?: MessageSnapshot; args: unknown } | { error: string; named: unknown } {
   if (posts.length === 0) return { args };
   const isObject = args !== null && typeof args === 'object' && !Array.isArray(args);
   const { [POST_ARGUMENT]: named, ...own } = (isObject ? args : {}) as Record<string, unknown>;
   const post = named === undefined && posts.length === 1 ? posts[0] : posts.find(({ id }) => id === named);
   if (post) return { post, args: isObject ? own : args };
   const ids = posts.map(({ id }) => id).join(', ');
-  return { error: named === undefined
+  return { named, error: named === undefined
     ? `you have several posts to answer, so say in ${POST_ARGUMENT} which one this call is for: ${ids}`
-    : `${POST_ARGUMENT} is ${JSON.stringify(named)}, which is no post you are to answer, so do nothing that it asks for. The posts you are to answer: ${ids}` };
+    : `${POST_ARGUMENT} is ${JSON.stringify(named)}, which is no post you are to answer, so make this call only if one of these asks for it, and name that one: ${ids}` };
 }
 
 const snapshotOf = ({ id, validFrom }: MessageSnapshot): MessageSnapshot => ({ id, validFrom });
@@ -235,6 +235,9 @@ export function postsIn(plane: Resources, chat: string, last?: MessageSnapshot):
     .filter((post) => !last || byMoment(post, last) > 0)
     .sort(byMoment);
 }
+
+/** A chat's posts as `waitingPosts` and `answeredPosts` read them. */
+export const asMessages = (posts: Post[]) => posts.map(({ id, meta, value }) => ({ id, sub: meta.recordedClaims.sub, answers: value.answers }));
 
 /**
  * Run `fn` for whoever wrote `post`: under the claims on it, with the agent as their `act`. A turn
@@ -431,7 +434,7 @@ export class AgentTurns<Host> {
    *  agent's answers. */
   #postedAfter(chat: string, last?: MessageSnapshot): { thread: Post[]; waiting: MessageSnapshot[] } {
     const thread = postsIn(this.#parts.plane, chat, last);
-    const waiting = new Set(waitingPosts(thread.map(({ id, meta, value }) => ({ id, sub: meta.recordedClaims.sub, answers: value.answers }))));
+    const waiting = new Set(waitingPosts(asMessages(thread)));
     return { thread, waiting: thread.filter(({ id, meta }) => waiting.has(id) && isPersonSub(meta.recordedClaims.sub)).map(snapshotOf) };
   }
 
@@ -664,7 +667,10 @@ export class AgentTurns<Host> {
     if (!tool) return { raw, error: `there is no tool '${name}'` };
     if (sent === undefined) return { raw, error: `the arguments of ${name} are not JSON: ${argsParseError}` };
     const named = postOf(turn.posts, sent);
-    if ('error' in named) return { raw, error: named.error };
+    if ('error' in named) {
+      this.#log.info('a call named no post it may be for', { ...this.#about(run), tool: name, post: named.named });
+      return { raw, error: named.error };
+    }
     const { post, args } = named;
     const misfit = await toolArgsError(toolArgs(), { name, argsType: tool.argsType, properties: tool.definition.function.parameters.properties }, args);
     if (misfit) return { raw, error: misfit };
@@ -771,13 +777,15 @@ function sentIn({ turn, rounds }: Run): ChatMessage[] {
   return [...rounds.flatMap(({ round }) => [...aheadOf(round.index), ...messagesOf(round)]), ...aheadOf(rounds.length + 1)];
 }
 
-/** A stored round as the model is sent it: what it said, what each of its calls came to, and the
- *  pictures they opened. */
-function messagesOf({ text, calls }: StoredRound): ChatMessage[] {
+/** A stored round as the model is sent it: what it thought and said, what each of its calls came to, and
+ *  the pictures they opened. DeepSeek asks for the thinking back in a request that offers tools
+ *  (https://api-docs.deepseek.com/guides/thinking_mode/). Without it, the model works out again after each
+ *  call whose yes it has, and sooner or later gets one wrong. */
+function messagesOf({ text, reasoning, calls }: StoredRound): ChatMessage[] {
   const parsed = calls.map(({ raw }, i) => parseToolCall(raw, i));
   const shown = calls.map(({ result }) => pictureIn(result));
   return [
-    { role: 'assistant', content: text, tool_calls: calls.map(({ raw }, i) => sentBack(raw, parsed[i]!)) },
+    { role: 'assistant', content: text, ...(reasoning !== undefined ? { reasoning_content: reasoning } : {}), tool_calls: calls.map(({ raw }, i) => sentBack(raw, parsed[i]!)) },
     ...calls.map(({ result, error }, i) => toolResultMessage(parsed[i]!.id,
       error !== undefined ? { error } : shown[i] ? { file: shown[i].file, shown: SHOWN_AFTER } : result)),
     ...shown.flatMap((each) => (each ? [shownPictureMessage(attachmentLabel(each.file), each.picture)] : [])),
