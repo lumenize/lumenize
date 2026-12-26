@@ -480,7 +480,7 @@ Studio's agent does two things in a chat: it writes on a user-developer's behalf
 
 The id `agent:lumenize` is self-describing and syntactically not a human, so a record names it apart from a token-attested subject at a glance ([ADR-016](../adr/016-record-the-acting-principal.md)). The agent does hold a Profile, shown as Lumenize, so it renders like any other participant (§ *Profiles*).
 
-**An app's own agent works the same way, in the app's Star.** It uses the claims on the post it answers, and posts as itself. It may also speak first in a chat that has gone quiet. It holds nobody's claims then, so of the tenant's data it reads only that chat and who is in the app.
+**An app's own agent works the same way, in the app's Star.** It may also speak first in a chat that has gone quiet. It holds nobody's claims then, so of the tenant's data it reads only that chat and who is in the app.
 
 Two inversions are tempting and both are wrong. A membership would give the agent a login, with passage and dominion that then have to be confined, where a grant in the Galaxy's orgTree confines it to the one audience it serves, in plain sight of every member. And the subject and actor are composed server-side: a client able to name either would defeat the record entirely.
 
