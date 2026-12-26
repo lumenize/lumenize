@@ -15,6 +15,16 @@
  * + property access, not `err instanceof OntologyStaleError`.
  */
 
+import type { PermissionTier } from './org-ops';
+import type { TransactionResourceResolution } from './frontend/conflict-outcome';
+
+/** Whether `err` is an Error named `name` holding a string in each of `fields`: the check that
+ *  works across the wire too, where `instanceof` a class of ours fails. */
+function isNamed(err: unknown, name: string, ...fields: string[]): boolean {
+  return err instanceof Error && err.name === name
+    && fields.every((field) => typeof (err as unknown as Record<string, unknown>)[field] === 'string');
+}
+
 export class OntologyStaleError extends Error {
   override name = 'OntologyStaleError';
   /**
@@ -47,12 +57,7 @@ export class OntologyStaleError extends Error {
  * as plain Error with name preserved).
  */
 export function isOntologyStaleError(err: unknown): err is OntologyStaleError {
-  return (
-    err instanceof Error &&
-    err.name === 'OntologyStaleError' &&
-    typeof (err as { clientVersion?: unknown }).clientVersion === 'string' &&
-    typeof (err as { currentVersion?: unknown }).currentVersion === 'string'
-  );
+  return isNamed(err, 'OntologyStaleError', 'clientVersion', 'currentVersion');
 }
 
 /**
@@ -85,9 +90,6 @@ export class ResourceMovedOnError extends Error {
     super(`Resource ${resourceId} has moved on since ${named}: nothing was done under its earlier record`);
   }
 }
-
-import type { PermissionTier } from './org-ops';
-import type { TransactionResourceResolution } from './frontend/conflict-outcome';
 
 /**
  * A transaction that ended without committing: an op was refused by its host, a conflict was
@@ -211,7 +213,7 @@ export class OntologyHookError extends Error {
 
 /** For code across the wire, where `instanceof` fails: the Error a failed hook run rejects with. */
 export function isOntologyHookError(err: unknown): err is OntologyHookError {
-  return err instanceof Error && err.name === 'OntologyHookError' && typeof (err as { version?: unknown }).version === 'string';
+  return isNamed(err, 'OntologyHookError', 'version');
 }
 
 /**
@@ -220,12 +222,7 @@ export function isOntologyHookError(err: unknown): err is OntologyHookError {
  * `PermissionDeniedError`, its `tier` and `nodeId` intact, so a page can say which node to ask for.
  */
 export function isPermissionDeniedError(err: unknown): err is PermissionDeniedError {
-  return (
-    err instanceof Error &&
-    err.name === 'PermissionDeniedError' &&
-    typeof (err as { nodeId?: unknown }).nodeId === 'string' &&
-    typeof (err as { tier?: unknown }).tier === 'string'
-  );
+  return isNamed(err, 'PermissionDeniedError', 'nodeId', 'tier');
 }
 
 /**
@@ -248,11 +245,7 @@ export class NodeNotFoundError extends Error {
  * uses it to tell its own deleted node from any other refusal of `ensureNode`.
  */
 export function isNodeNotFoundError(err: unknown): err is NodeNotFoundError {
-  return (
-    err instanceof Error &&
-    err.name === 'NodeNotFoundError' &&
-    typeof (err as { nodeId?: unknown }).nodeId === 'string'
-  );
+  return isNamed(err, 'NodeNotFoundError', 'nodeId');
 }
 
 /**
@@ -267,7 +260,6 @@ export class SlugTakenError extends Error {
     super(`Slug '${slug}' already exists under parent ${parentNodeId}`);
   }
 }
-
 
 /**
  * Thrown by a resource operation on a client that holds no ontology version, and by a host with no
