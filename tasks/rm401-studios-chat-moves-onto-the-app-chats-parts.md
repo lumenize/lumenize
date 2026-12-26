@@ -377,7 +377,7 @@ This task makes sentences of an ADR, a few vision docs, a few rules and a skill 
   - "the advice arrives as a Message" becomes "the advice arrives as a post".
   - "persisted as a Message" becomes "persisted as a post".
 - **`security.md`,** on what admits a post (phase 1). Larry has approved these words (2026-12-26): "the check a Message create passes at the door" becomes "the check that creating a post passes at the door". "The Message create's check admits a post." becomes "The check on creating a `_ChatMessage` admits a post."
-- **The `/live` skill,** its line on `message-roundtrip` (phase 1, *proposed*). The scenario signs in for real, though the line says that it mints a token. From "API driver" to "(transaction + read + subscribe)" becomes:
+- **The `/live` skill,** its line on `message-roundtrip` (phase 1). Larry has approved these words (2026-12-26). The scenario signs in for real, though the line says that it mints a token. From "API driver" to "(transaction + read + subscribe)" becomes:
 
   > API driver: a real login → store a marker in a `_ChatMessage` and get it back (transaction + read + subscribe)
 
