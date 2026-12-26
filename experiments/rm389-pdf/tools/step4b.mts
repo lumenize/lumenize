@@ -1,0 +1,15 @@
+import { open, pdf, done, D } from './kit.mts';
+const p = await open('http://abby--dev.recipes.test-1226-pdfipzg85.lumenize.localhost:5174/?recipe=46d065fb-4d03-4ecd-9913-0433e44a2c1c');
+await p.getByRole('button', { name: /Print \/ PDF/ }).click();
+const d = p.locator('dialog'); await d.getByLabel('My notes').waitFor(); await p.waitForTimeout(2000);
+console.log('boxes', JSON.stringify(await d.getByRole('checkbox').evaluateAll((els) => els.map((e: any) => [e.parentElement.innerText.trim(), e.checked]))));
+const M = { top: '0.4in', bottom: '0.4in', left: '0.4in', right: '0.4in' };
+await p.pdf({ path: `${D}/r4-none.pdf`, format: 'Letter', margin: M, preferCSSPageSize: true });
+await d.getByLabel('My notes').check(); await d.getByLabel('Place').check();
+await p.screenshot({ path: `${D}/r4-preview.png` });
+console.log('imgs', await p.evaluate(`JSON.stringify([...document.querySelectorAll('.print-page img')].map(i=>[!!i.src, i.naturalWidth]))`));
+await d.getByRole('button', { name: 'Print or save as PDF' }).click();
+console.log('prints', await p.evaluate(`JSON.stringify(window.__prints)`));
+await pdf(p, `${D}/r4/print`);
+await p.pdf({ path: `${D}/r4-land.pdf`, format: 'Letter', landscape: true, margin: M, preferCSSPageSize: true });
+await p.close(); done();

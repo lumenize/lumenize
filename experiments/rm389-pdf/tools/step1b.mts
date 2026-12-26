@@ -1,0 +1,17 @@
+import { open, pdf, done, D } from './kit.mts';
+const p = await open('http://abby--dev.recipes.test-1226-pdflyki0c.lumenize.localhost:5174/?recipe=d7e8ba53-1949-41d0-9f4b-c02a8189ee5a');
+await p.getByRole('button', { name: 'Save as PDF' }).click();
+await p.getByText('My notes').last().waitFor();
+await p.waitForTimeout(1500);
+const dlg = p.locator('dialog');
+console.log('boxes', await dlg.getByRole('checkbox').evaluateAll((els) => els.map((e: any) => [e.parentElement.innerText.trim(), e.checked])));
+await p.screenshot({ path: `${D}/r1-preview.png` });
+await dlg.getByLabel('My notes').check(); await dlg.getByLabel('Place').check();
+console.log('PREVIEW:', (await dlg.locator('article').innerText()).replace(/\n+/g, ' / ').slice(-330));
+await dlg.getByRole('button', { name: 'Print or save as PDF' }).click();
+console.log('prints', await p.evaluate(`JSON.stringify(window.__prints)`));
+const imgs = () => p.evaluate(`JSON.stringify([...document.querySelectorAll('article img')].map(i=>[!!i.closest('dialog'), !!i.src, i.naturalWidth]))`);
+console.log('imgs [inDialog, src, width] before', await imgs());
+await pdf(p, `${D}/r1/print`);
+console.log('imgs after', await imgs());
+done();

@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* An old cookbook: cream paper, warm brown ink, a serif for the titles. */
+@plugin "daisyui/theme" {
+  name: "cookbook";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(97% 0.018 88);
+  --color-base-200: oklch(94% 0.024 88);
+  --color-base-300: oklch(88% 0.03 82);
+  --color-base-content: oklch(31% 0.03 60);
+  --color-primary: oklch(46% 0.09 42);
+  --color-primary-content: oklch(97% 0.018 88);
+  --color-secondary: oklch(52% 0.06 145);
+  --color-secondary-content: oklch(97% 0.018 88);
+  --color-accent: oklch(70% 0.11 70);
+  --color-accent-content: oklch(28% 0.03 60);
+  --color-neutral: oklch(36% 0.03 60);
+  --color-neutral-content: oklch(96% 0.018 88);
+  --color-info: oklch(60% 0.07 230);
+  --color-info-content: oklch(97% 0.018 88);
+  --color-success: oklch(58% 0.09 150);
+  --color-success-content: oklch(97% 0.018 88);
+  --color-warning: oklch(75% 0.12 80);
+  --color-warning-content: oklch(28% 0.03 60);
+  --color-error: oklch(55% 0.14 28);
+  --color-error-content: oklch(97% 0.018 88);
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Playfair Display", ui-serif, Georgia, serif;
+  --font-sans: "EB Garamond", ui-serif, Georgia, serif;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}
+
+/* Printing: only the cookbook page goes on paper, and nothing clips it to one screen. */
+@page {
+  margin: 18mm;
+}
+
+@media print {
+  .print-hide { display: none !important; }
+  .print-root { display: block !important; height: auto !important; overflow: visible !important; }
+  .print-scroll { height: auto !important; overflow: visible !important; }
+  body { background: #fff !important; }
+  /* The preview's dialog prints as a plain page: no box, no clipping, no backdrop. */
+  dialog.modal {
+    position: static !important;
+    display: block !important;
+    inset: auto !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+  dialog.modal::backdrop { display: none !important; }
+  .modal-box {
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+  .print-wrap { padding: 0 !important; background: #fff !important; }
+  .print-page {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+}
