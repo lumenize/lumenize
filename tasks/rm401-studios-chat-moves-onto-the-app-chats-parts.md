@@ -1,6 +1,6 @@
 # Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Pass 1 is done. Larry read the last of it on 2026-12-25, and had no comments. Three Stage 1 reviews ran, and their findings are applied. No question is open. RM413 is built first (Larry, 2026-12-25). Once it is, this file is checked against its code, and then the phases are written. Each edit to an ADR, a vision doc or a rule waits for Larry to approve its words (*Constraints*). It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
+**Status:** Pass 1 is done. Larry read the last of it on 2026-12-25, and had no comments. Three Stage 1 reviews ran, and their findings are applied. No question is open. RM413 was built first and is done, and on 2026-12-26 this file was checked against its code. That changed C3 and DI12, and added D33 and D34. Each edit to an ADR, a vision doc or a rule waits for Larry to approve its words (*Constraints*). It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
 
 ## Conventions
 
@@ -21,7 +21,7 @@ What changes in Studio's chat:
 - **G7. A post shows as Markdown,** as it does in an app's chat, and Studio's agent is told to write it.
 - **G9. A post that a restart left waiting gets its turn.** Say Austen posts while we deploy. Today nothing answers that post until someone posts again (DI14).
 - **G10. A turn whose reply came back empty says that it failed.** Today the chat then shows "See the thought process." (D18).
-- **G12. Studio's agent knows when each post was written.** Say Jennifer writes "Sure" a moment before a turn's reply comes, and the reply ends "Shall I add photos?" Today the agent is shown that "Sure" after its question, as if it were a yes (C3).
+- **G12. Studio's agent knows when each post was written.** Say Jennifer writes "Sure" a moment before a turn's reply comes, and the reply ends "Shall I add photos?" Today the agent is shown that "Sure" after its question, as if it were a yes. It will be told that Jennifer has written nothing since (C3).
 - **G13. One turn of Studio's agent takes in what is asked while it runs.** Jennifer asks for a list page. While the agent writes it, she adds "Sort it by name", and Austen asks for prices in euros. The agent is shown each of these before its next call to the model, puts them all in one build, and answers them all. Today what comes meanwhile waits for a turn of its own, and so for a second build (DI13).
 
 What stays as it is:
@@ -43,7 +43,7 @@ It comes right after RM29, because until it lands each fix to one agent's turns 
 ## Relationships
 
 - **RM29, an agent in every app,** is [rm2-rm29-every-app-includes-an-agent.md](archive/rm2-rm29-every-app-includes-an-agent.md). Its DI8 has the two types, its DI22 the turn code, and its DI18, DI19 and DI31 the parts of the page.
-- **RM413** in [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes first. After it, one turn of an app's agent takes in every post that waits, and each tool call names the post it is for. This task brings the same to Studio's agent (DI13).
+- **RM413** in [roadmap-pre-alpha.md](roadmap-pre-alpha.md) came first and is done, as § *Shipped* there says. One turn of an app's agent takes in every post that waits, and each tool call names the post it is for. This task brings the same to Studio's agent (DI13).
 - **RM50, the wipe,** is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md). DI11 says which part of this it has to wait for.
 - **RM360, stages for a big build,** is done for now (Larry, 2026-12-23). It is in the same file's § *Shipped*, and its experiments on Studio's agent have stopped. If they start again, this lands between two rounds of them, since it changes a little of what the model is sent (C4). A script of theirs that reads a turn's summary has to read it from its new type.
 - **RM47, reading turns back from production,** is in the same file. Its tool, `prod.ts turns`, reads a turn by the types this replaces, so it changes with them.
@@ -178,7 +178,19 @@ interface TurnSummary {
   Answer these posts: 5d02…
   ```
 
-  - **So the model can tell that this "Sure" came before its question.** Today it is sent no times, and each reply is moved up to sit under the post it answers. The "Sure" would then come right after "Shall I add photos?". Here it came during the turn's last call to the model, so the next turn answers it (DI13).
+  - **This "Sure" came before the agent's question, and the model is told so in words** (D33). Today it is sent no times, and each reply is moved up to sit under the post it answers. The "Sure" would then come right after "Shall I add photos?". Here it came during the turn's last call to the model, so the next turn answers it (DI13).
+  - **Times and order alone are not enough.** RM413's live check found that the model still took such a "sure" for a yes. So an app's agent is sent one more part, and Studio's agent gets the same. It quotes the agent's newest posts. Under each, it says what each person this turn answers has written since:
+
+    ```text
+    # What has been written since your posts
+
+    You posted this:
+
+    "Added the list page, with prices in euros. Shall I add photos?"
+
+    - human 1 has written nothing since, so has not answered it.
+    ```
+
   - **The last line names the posts that the turn is to answer.** Today the prompt ends with the one request instead, set apart from the rest. A post's files still come with it.
   - **A post that comes while a turn runs is sent in the same form,** with its time and its files, and is one more to answer.
   - **What is in the brackets is the same as today.** It comes from the `TurnSummary`s, which the Galaxy reads in one query as a turn starts. They also give what the last build found, when it found something.
@@ -214,7 +226,8 @@ const turns = new AgentTurns<Galaxy>({
   tools: STUDIO_TOOLS,             // write_file, build, invite, run_in_tab, …
   host: this,                      // what each tool is handed to work with
   firstMessages: (turn) => …,      // Studio's guidance, the app's files, the chat so far
-  shouldAnswer: async () => true,  // every post, until RM6
+  laterMessages: (turn) => …,      // the posts that came while it runs, in the same form
+  postsForAgent: async ({ posts }) => posts,  // every one of them, until RM6
   sendsWords: () => true,          // the page is sent what the model writes
   model: () => …,                  // Studio's models, today's key for their cache, and no limit on silence until RM60
   maxRounds: 256,
@@ -228,11 +241,13 @@ turns.resume();                    // as the Galaxy starts: a turn that a restar
 - **The heart of the code has to end up shared** (D15): starting a turn, storing each round, going on after a restart, the deadline, and storing the reply once. Those are the parts that are hard to get right twice. If one of them can't be shared, or Studio would need a loop of its own, the build stops and asks Larry.
 - **Any other part is split when handing it in doesn't work** (D9). That is when the shared code would have to ask which agent it is running, as in `if (sub === 'agent:lumenize')`, or when a fix for one agent breaks the other. Studio then keeps its own copy of that part. Whoever builds this decides it, at any point up to the last test. They record which part and why, and tell Larry when the build is done.
 - **C4. This task leaves Studio's guidance, its tools and what its model is sent as they are, except for these** (D22):
-  - What lets one turn take in several posts: an argument `post` on every tool but `mark_complete`, and new words on whose claims a call runs under (DI13). `take_up` goes, and so does the `answers` of `mark_complete`.
+  - What lets one turn take in several posts: the argument `post` on every tool but `mark_complete`, with the words an app's agent reads there, and new words on whose claims a call runs under (DI13). `take_up` goes, and so does the `answers` of `mark_complete`.
   - What `invite`, `run_in_tab`, `set_agent_profile` and `read_attachment` say of themselves, or say when they refuse. Each speaks of the one post a turn took up, or of the person who wrote it. That becomes the posts to answer, or the post the call names.
   - The guidance gains one line, which asks for Markdown.
-  - Each post has its time, the posts are in the order they were written, and the last line names the ones to answer (C3).
-  - Two errors take the shared code's words. One is for a tool that doesn't exist, and the other for a tool call that a restart cut off. Studio keeps the claims on such a call, since it may have taken effect, and the shared code keeps only the call and the error. So this task has the shared code keep them, for both agents.
+  - Each post has its time, and the posts are in the order they were written. A part says what has been written since the agent's own posts, and the last line names the ones to answer (C3).
+  - The model is sent its own reasoning back, with each round it belongs to (D34). Today it is sent only what it said and called.
+  - A call that names no post, when the turn has several, gets the shared code's refusal. So does one that names a post the turn isn't there to answer.
+  - Two errors take the shared code's words. One is for a tool that doesn't exist, and the other for a tool call that a restart cut off. Studio keeps the claims on such a call, since it may have taken effect. The shared code keeps only the call and the error, so this task has it keep the claims too, for both agents.
   - When a restart cuts off a call to the model, the call is made again and the model isn't told. Today it is told.
 - **A few small things move with it.** The Galaxy has several methods that say how a call to a model leaves the Worker, and gets one in their place, as a Star has. `ChatMessage` and the types of an image that the model is sent move from `codegen-loop.ts` to `model-reply.ts`, since both agents use them.
 
@@ -243,7 +258,7 @@ turns.resume();                    // as the Galaxy starts: a turn that a restar
 | **What is kept as a turn starts** | the posts that waited, and what the model is sent first | the same, with the commit the app's code was at |
 | **How the model is called** | the same way each time | with a lower temperature in a round that follows a failed call or build |
 | **What the model is sent of the rounds so far** | each call and its result | the same, with the content of each file it read, since a round holds only the id of that. It is also told to fix a build that failed, or that `.dev` did not install. |
-| **What ends a turn** | text with no tool call | that, or a call to `mark_complete`, the one tool that names no post. The Galaxy also stops a turn whose build box failed twice, or that repeats a call or its own words. A call repeats another when the tool, the arguments and the post are all the same. Only what it repeats since it was last shown a post counts (D29), and a call that a restart cut off doesn't. |
+| **What ends a turn** | text with no tool call | that, or a call to `mark_complete`. The Galaxy also stops a turn whose build box failed twice, or that repeats a call or its own words. A call repeats another when the tool, the arguments and the post are all the same. Only what it repeats since it was last shown a post counts (D29), and a call that a restart cut off doesn't. |
 | **A turn that can't finish** | posts one of two fixed lines | posts what the model last wrote, then always a line that says why it stopped (D32). Its `TurnSummary` has that `stop`, and each way of ending badly raises an issue of its own. |
 | **What commits with the reply** | nothing | a `TurnSummary` (C2). The reply may also end in a line of ours, such as one that says the last build did not land. |
 | **An answer that comes later** | is the call's result | may be only a part of it. Say Jennifer has two tabs open, and the first answers `run_in_tab` that it ran nothing. The Galaxy then asks the second. A `build` call stores its report at once, and what `.dev` says of the install is added later. |
@@ -252,19 +267,21 @@ turns.resume();                    // as the Galaxy starts: a turn that a restar
 | **What the page is sent** | a fixed line for each step | a line that can name the file, and the model's reasoning as it comes |
 
 - **What ends a turn, and what the model is sent, are each worked out from the rounds in storage.** So a run that goes on after a restart comes to the same answer as the run that was cut off.
+- **A tool may say that its calls name no post.** `mark_complete` is the only one, and an app's agent has none. In the shared code, every tool of a turn that has a post takes the argument `post`. A call that leaves it out is refused once the turn has several. So `AgentTool` gains an optional field for this. Such a call runs as the agent, and its round holds no person's claims for it.
 
-**DI13. One turn takes in every post that waits, and can do what several people asked for** (D27). An app's agent works this way once RM413 is built, and Studio's agent gets it with the shared code. Say Austen helps Jennifer build her app:
+**DI13. One turn takes in every post that waits, and can do what several people asked for** (D27). An app's agent works this way since RM413, and Studio's agent gets it with the shared code. Say Austen helps Jennifer build her app:
 
 1. Jennifer posts "Add a list page." Its turn is written to the chat's record in the same synchronous step that stores the post.
 2. While the agent writes the page, Austen posts "Show prices in euros." The agent is shown that before its next call to the model.
 3. It makes Austen's change under the claims on Austen's post. One build then holds both changes.
 4. Its reply answers both posts. The byline reads "Lumenize, re: Jennifer and Austen".
 
-In storage, that turn looks like this:
+In storage, that turn looks like this. The record also comes to hold the messages the model is sent besides the rounds: the prompt, and then the one with Austen's post.
 
 ```ts
 // the chat's record, as the turn starts
-{ turn: { message: '7c0e…', posts: [{ id: '41bc…', validFrom: '2026-12-25T18:02:10.114Z' }] } }
+{ takenThrough: { id: '41bc…', validFrom: '2026-12-25T18:02:10.114Z' },   // a post after this one is new
+  turn: { message: '7c0e…', posts: [{ id: '41bc…', validFrom: '2026-12-25T18:02:10.114Z' }] } }
 
 // its fourth round, the first one after Austen's post
 { message: '7c0e…', index: 4, posts: [{ id: '88fa…', validFrom: '2026-12-25T18:04:31.870Z' }],
@@ -310,7 +327,7 @@ Most of Studio's chats have one person in them, and a turn works the same way th
 - **Which line shows is still decided by `deriveTurnDisplay`.** Studio's page also locks the preview while a turn runs. An app's line says "This is taking longer than usual" after 10 seconds with no signal. Studio's signals can be 22.5 seconds apart, as they are during a build, so its page doesn't use that rule.
 - **Whoever posts while a turn runs sees that turn at work** (D30). Today they read "Your message is waiting. Lumenize is finishing another request first." until the turn has written something, and again between that turn and the next. The first would no longer be true, since the turn takes the post in. For a post that came during the last call, the next turn starts at once, and the page says "Lumenize is thinking…" until it writes. This changes with the turn code, in the last step of DI11.
 - **One function reads what a stream says, for both pages.** A stream is text, and a mark at the start of a line says what the line is, such as `▸ building…` for a step. Today `streamSteps` reads it for Studio and `deriveTurnLine` for an app, and each knows a mark that the other doesn't.
-- **The page follows a turn by the first post it answers** (D12). The shared code gives the stream a new id for each run of a turn, and a turn of Studio's can have several (DI12). The stream also names the turn's first post, as RM413 has it, and that stays the same however many come after it. So the clock, the number of steps, the text so far and `?transcript=` in the page's URL all go by that post's id, and last the whole turn.
+- **The page follows a turn by the first post it answers** (D12). The shared code gives the stream a new id for each run of a turn, and a turn of Studio's can have several (DI12). The stream also names the turn's first post, and that stays the same however many come after it. So the clock, the number of steps, the text so far and `?transcript=` in the page's URL all go by that post's id, and last the whole turn.
 
 ### The order of the build
 
@@ -329,7 +346,7 @@ Only the first of these changes how the chat is stored, so it is the only one th
 - **ADR-024:** apps are built with the two types already, so either gains a field only as an optional one.
 - **ADR-025:** who may read a post or a round is still the orgTree's to say. The type's own list decides only which ops exist for a page.
 - **What this changes elsewhere:**
-  - **`docs/vision/auth.md`** § *When the agent acts*: a post left waiting by a restart is taken up. Larry has approved two deletions there (2026-12-25): the sentence that begins "If a post changes under the turn working on it", and what RM413 adds to the "Today's code differs" note about Studio's agent.
+  - **`docs/vision/auth.md`** § *When the agent acts*: a post left waiting by a restart is taken up. Larry has approved two deletions there (2026-12-25): the sentence that begins "If a post changes under the turn working on it", and what RM413 added to the "Today's code differs" note about Studio's agent.
   - **`auth.md`, on work in a person's own tab:** it says that the agent's turn runs under the claims of whoever posted, and asks that person's Studio. Each call now does that for the post it names.
   - **`docs/vision/_ai-security.md`:** what it says is recorded of a turn names `Message` and its `codegen`. It also says the record names a scaffold, which nothing does.
   - **`_ai-security.md` and `security.md`, on the one post a turn took up.** Larry has approved these words (2026-12-25), and the rest of each sentence stays:
@@ -375,9 +392,11 @@ Only the first of these changes how the chat is stored, so it is the only one th
 | D22 | **After a restart, Studio's model reads the shared code's words** (Claude, 2026-12-25). | Hand in Studio's own — they say much the same, and the turn would have to keep a list of the calls that were cut off. |
 | D23 | **`Chat` stays in the Galaxy's ontology for now** (Claude, 2026-12-25). | Delete it, since only tests and scenarios write one — each would need another record to edit. Production stores none, so it can go at any time. |
 | D26 | **Each post is context for the model, with the time it was written** (Larry, 2026-12-25). | Each reply under the post it answers, with no times, as today — it was done so that the model could tell which post a reply answers, and each reply now names those. |
-| D27 | **One turn takes in every post that waits, as an app's agent's does once RM413 is built** (Larry, 2026-12-25). | One post for each turn, with the model picking which comes next, as today — whatever is asked while a turn runs, Jennifer's own second thought included, takes a second turn and a second build. |
+| D27 | **One turn takes in every post that waits, as an app's agent's does** (Larry, 2026-12-25). | One post for each turn, with the model picking which comes next, as today — whatever is asked while a turn runs, Jennifer's own second thought included, takes a second turn and a second build. |
 | D28 | **One write or one build can hold what several people asked for, and its call names any one of their posts** (Claude, 2026-12-25). Anyone who can post in the chat may write and build, so the call is allowed whichever it names. The app's git then has one of them as the author, and the reply says what each asked for. | A write for each person's part — the model would write the same file twice. A build for each person — the app's files are one tree, so the second build would hold the first's changes too. A list of posts on a call — it runs under one person's claims. |
 | D29 | **What the model repeats is counted from the last post it was shown** (Claude, 2026-12-25). | Over the whole turn, as today — Jennifer may write "put it back as it was", and the call that does so can be one the turn has already made. The turn would then stop. |
 | D30 | **Whoever posts while a turn runs sees that turn at work** (Claude, 2026-12-25). | A line that says the post is waiting, as today — the turn takes the post in, so it would be wrong nearly every time. |
-| D31 | **A turn that fails answers every post it took in** (Claude, 2026-12-25). It is what RM413 does, and everyone is told to ask again. | Leave the posts that came late for the next turn, which would start by itself — what stopped one turn, such as a model service that is down, may stop the next. The chat would then get one such reply after another. |
+| D31 | **A turn that fails answers every post it took in** (Claude, 2026-12-25). It is what an app's agent does, and everyone is told to ask again. | Leave the posts that came late for the next turn, which would start by itself — what stopped one turn, such as a model service that is down, may stop the next. The chat would then get one such reply after another. |
 | D32 | **A turn that stops early always ends its reply with the line that says why** (Claude, 2026-12-25). | Only when the model wrote nothing, as today for a turn that repeats itself, runs out of rounds or has no build box — its reply can then be "Now let me fix the header", and each person it answers would think their part is done. |
+| D33 | **Studio's agent is told what each person has written since its own posts, in the shared code's words** (Claude, 2026-12-26). | Times and order alone, as this file had it — in RM413's live check the model still took a "sure" for the yes to a question that came after it. Words of Studio's own — the two agents would then need the same fix twice. |
+| D34 | **Studio's model is sent its own reasoning back within a turn, as an app's agent's is** (Claude, 2026-12-26). DeepSeek asks for it in a request that offers tools, and RM413 found that the model does some of its work over again without it. In the four newest runs of `shared-lists-turn` that built an app, a whole turn's reasoning is 110,000 to 227,000 characters. It is sent again with each later call to the model, mostly from the cache. The build measures what a turn costs before and after. | Leave it out for Studio, as today — the shared code would need a setting for it. If a turn that builds an app costs over a quarter more, and is no better for it, that setting is the fix, and Larry is told. |
