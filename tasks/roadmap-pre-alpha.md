@@ -111,7 +111,15 @@ The "Today's code differs" note in the same section gains these sentences, which
 
 > Studio's agent still picks one post for each turn, and does all of the turn's work under the claims on it. It reads the posts that came meanwhile only before its last message.
 
-*Not approved yet:* `docs/vision/_ai-security.md`, `.claude/rules/security.md` and the ADR-019 line in `.claude/rules/workflow.md` each speak of the post that a turn took up.
+*Approved (Larry, 2026-12-25).* These phrases change too. The rest of each sentence stays:
+
+| Where | Now | Becomes |
+|---|---|---|
+| `docs/vision/_ai-security.md`, the paragraph "What the agent read" | "a read of a tenant's data under the claims of the post its turn took up" | "a read of a tenant's data under the claims of the post it is for" |
+| `.claude/rules/workflow.md`, the ADR-019 line | "a read of a tenant's data runs under the claims of the post its turn took up" | "a read of a tenant's data runs under the claims of the post it is for" |
+| `.claude/rules/security.md`, "Work the agent does for a person" | "A turn's tools run under the record on the post it took up" | "Each tool call runs under the record on the post it is for" |
+
+What these files say about Studio's agent alone stays true until RM401, whose file has the words for it.
 
 **Done when:**
 
