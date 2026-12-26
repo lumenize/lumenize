@@ -80,7 +80,7 @@ Today each post gets a turn of its own, oldest first. "No fish" then waits until
 - **The model is sent every post in the order they were written,** each with its `id` and its time. `postsAround` goes, and so does the part of the prompt that sets apart what the agent wrote after a post.
 - **Each tool call names the post it is for,** in an argument named `post`. `AgentTurns` adds that to each tool's definition, and takes it out before the tool runs. The call runs under the claims on that post, and the round stores both, as today.
   - It has to be one of the posts that the turn is to answer. Any other is refused, and the error lists the ones it may name.
-  - It may be left out when the turn has one post to answer.
+  - It may be left out when the turn has one post to answer. What counts is the posts that the model had been shown when it made the call, so one that arrives while it writes changes nothing.
   - A turn in which the agent speaks first has no post, so its tools don't take one.
 - **The reply answers every post that the turn was to answer,** and so does the post that says a turn failed.
 - **Whether a post is for the agent is asked as today,** once for each. In a chat that several people share, that may be Clef 2's answer. A turn starts when at least one waiting post is. The model is shown the others too, but no call may name them, and the reply doesn't answer them.
@@ -97,9 +97,19 @@ Today each post gets a turn of its own, oldest first. "No fish" then waits until
 - "You read and write the app's data as the person whose post you are answering" becomes "Everything you do is for one post, and runs with the access of the person who wrote it. Name the post that asked for it."
 - A new line says "Each post has the time it was written. A yes answers only what you had asked before it." Today what the agent wrote after a post is set apart in the prompt, which says that the post answers none of it. After this the model tells that from the times.
 
-**Standing guidance.** Larry approves the words of each edit before the build starts, and they are added here:
+**Standing guidance.** Larry approves the words of each edit before the build starts. The build applies them as they are written here.
 
-- `docs/vision/auth.md` § *When the agent acts* says that all of a turn's work runs under the claims of one post, and that the agent picks the next post to take up.
+*Approved (Larry, 2026-12-25).* In `docs/vision/auth.md` § *When the agent acts*, the paragraph that begins "When it writes for someone" now begins as follows. It replaces everything up to "A yes in that person's own post is enough", and the rest of the paragraph stays:
+
+> **When it writes for someone, it writes as the person whose post it is working on.** Every post is stored with the claims its poster's call carried. A turn may work on several posts, and each tool call names the one it is for and runs under the claims on it. The agent says whose in the chat: *"Responding to what Austen said, I'm going to proceed under Austen's authority because she asked."* So the post a call is for, the claims it runs under and its record always name the same person. The agent chooses which post a call names, so a steered choice could do what one person asked under another's claims. But it can name only a post the turn is there to answer, and the record shows it.
+
+The "Today's code differs" note in the same section gains this sentence, which RM401 takes out:
+
+> Studio's agent still does all of a turn's work under the claims on one post.
+
+*Not approved yet:*
+
+- The paragraph in the same section that begins "A post waits until an agent message answers it" says that the agent picks the next post to take up.
 - `docs/vision/_ai-security.md`, `.claude/rules/security.md` and the ADR-019 line in `.claude/rules/workflow.md` each speak of the post that a turn took up.
 
 **Done when:**
