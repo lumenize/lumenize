@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: false;
+}
+/* The app's own theme: warm paper, ink-brown type, a little green and ochre. */
+@plugin "daisyui/theme" {
+  name: "cookbook";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(97% 0.018 85);
+  --color-base-200: oklch(93% 0.026 82);
+  --color-base-300: oklch(87% 0.032 78);
+  --color-base-content: oklch(30% 0.03 60);
+
+  --color-primary: oklch(45% 0.09 40);
+  --color-primary-content: oklch(97% 0.02 85);
+  --color-secondary: oklch(50% 0.07 130);
+  --color-secondary-content: oklch(97% 0.02 85);
+  --color-accent: oklch(68% 0.11 70);
+  --color-accent-content: oklch(25% 0.03 60);
+  --color-neutral: oklch(35% 0.03 60);
+  --color-neutral-content: oklch(96% 0.02 85);
+
+  --color-info: oklch(58% 0.08 230);
+  --color-info-content: oklch(98% 0.01 230);
+  --color-success: oklch(56% 0.10 145);
+  --color-success-content: oklch(98% 0.01 145);
+  --color-warning: oklch(75% 0.12 75);
+  --color-warning-content: oklch(28% 0.03 60);
+  --color-error: oklch(55% 0.16 28);
+  --color-error-content: oklch(98% 0.01 28);
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* The typefaces: an old cookbook's. Loaded once in index.html. */
+@theme {
+  --font-sans: "EB Garamond", ui-serif, Georgia, serif;
+  --font-display: "Playfair Display", ui-serif, Georgia, serif;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}
+
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* Printing a recipe: the cookbook page alone goes on the paper, and the app around it stays off. */
+@media print {
+  @page {
+    margin: 18mm;
+  }
+  /* The preview is a modal dialog; on paper it is just the page, with no box around it. */
+  dialog.modal {
+    position: static !important;
+    display: block !important;
+    background: none !important;
+    backdrop-filter: none !important;
+  }
+  .modal-box {
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    background: white !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible !important;
+  }
+  .print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: white !important;
+  }
+  .print-area h1,
+  .print-area h2 {
+    break-after: avoid;
+  }
+  .print-area li,
+  .print-area img {
+    break-inside: avoid;
+  }
+}

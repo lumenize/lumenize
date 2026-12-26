@@ -1,0 +1,81 @@
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* An old cookbook: cream paper, brown ink, a brick-red accent. */
+@plugin "daisyui/theme" {
+  name: "cookbook";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(97% 0.018 85);
+  --color-base-200: oklch(94% 0.022 85);
+  --color-base-300: oklch(88% 0.028 80);
+  --color-base-content: oklch(28% 0.025 55);
+
+  --color-primary: oklch(42% 0.085 35);
+  --color-primary-content: oklch(97% 0.018 85);
+  --color-secondary: oklch(52% 0.06 140);
+  --color-secondary-content: oklch(97% 0.018 85);
+  --color-accent: oklch(72% 0.09 75);
+  --color-accent-content: oklch(25% 0.03 55);
+  --color-neutral: oklch(35% 0.03 55);
+  --color-neutral-content: oklch(96% 0.018 85);
+
+  --color-info: oklch(60% 0.06 230);
+  --color-info-content: oklch(98% 0.01 230);
+  --color-success: oklch(55% 0.08 145);
+  --color-success-content: oklch(98% 0.01 145);
+  --color-warning: oklch(75% 0.11 80);
+  --color-warning-content: oklch(25% 0.03 55);
+  --color-error: oklch(52% 0.14 25);
+  --color-error-content: oklch(98% 0.01 25);
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Cormorant Garamond", ui-serif, Georgia, serif;
+  --font-sans: "EB Garamond", ui-serif, Georgia, serif;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}
+
+/* The sheet that goes on paper is in the page but never on the screen. */
+.print-only {
+  display: none;
+}
+
+/* Printing a recipe: only the sheet goes on the paper. */
+@media print {
+  .print-only {
+    display: block;
+  }
+  .print-hide {
+    display: none !important;
+  }
+  .print-sheet {
+    max-width: none !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: white !important;
+  }
+  @page {
+    margin: 16mm;
+  }
+}

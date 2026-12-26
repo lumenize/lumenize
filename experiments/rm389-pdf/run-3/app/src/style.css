@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* An old cookbook: warm paper, ink-brown text, a faded red for the headings. */
+@plugin "daisyui/theme" {
+  name: "cookbook";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(97.5% 0.014 85);
+  --color-base-200: oklch(93.5% 0.02 82);
+  --color-base-300: oklch(88% 0.026 80);
+  --color-base-content: oklch(28% 0.028 60);
+
+  --color-primary: oklch(48% 0.115 32);
+  --color-primary-content: oklch(97.5% 0.014 85);
+  --color-secondary: oklch(52% 0.06 135);
+  --color-secondary-content: oklch(97.5% 0.014 85);
+  --color-accent: oklch(72% 0.1 72);
+  --color-accent-content: oklch(25% 0.03 60);
+  --color-neutral: oklch(34% 0.028 60);
+  --color-neutral-content: oklch(97.5% 0.014 85);
+
+  --color-info: oklch(58% 0.075 235);
+  --color-info-content: oklch(97.5% 0.014 85);
+  --color-success: oklch(55% 0.09 148);
+  --color-success-content: oklch(97.5% 0.014 85);
+  --color-warning: oklch(76% 0.12 78);
+  --color-warning-content: oklch(25% 0.03 60);
+  --color-error: oklch(53% 0.16 26);
+  --color-error-content: oklch(97.5% 0.014 85);
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Playfair Display", ui-serif, Georgia, serif;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}
+
+/* The printed sheet: a page of paper, with room around it. */
+@page {
+  margin: 18mm;
+}
