@@ -221,7 +221,10 @@ export const failingFileBuckets = new Set<string>();
 export const failingGalaxyReads = new Set<string>();
 
 /** One thing the scripted model of an app's agent does: send a piece of its reasoning, of its text
- *  or a whole tool call, stay silent, wait until the test says, or refuse the request. */
+ *  or a whole tool call, stay silent, wait until the test says, or refuse the request.
+ *
+ *  A real model names the post that each call is for, so this one adds it to `args` where the turn has
+ *  one post to answer. A test that wants it left out there gives `args` as JSON text, which goes as it is. */
 export type ModelStep =
   | { reasoning: string } | { text: string } | { tool: string; args: unknown }
   | { waitMs: number } | { hold: true } | { status: number };
@@ -243,6 +246,9 @@ const KV_KEPT_INVITES = 'test:keptInvites';
 const KV_HOLD_SETTINGS = 'test:holdSettings';
 const KV_DRAWS = 'test:draws';
 const KV_HOLD_ARGS = 'test:holdArgs';
+
+/** The arguments of a tool as the model was sent it, and which of them it has to give. */
+export interface OfferedTool { takes: string[]; needs: string[] }
 
 /** What the Registry answered an invite, and the call that waits for it. */
 export interface KeptInvite { chat: string; call: string; answer: InviteSummary }
@@ -336,7 +342,7 @@ export class StarTest extends Star {
     return this.#sent(KV_STAR_REQUEST);
   }
   /** Test-only: the arguments of each tool the model was last offered, by the tool's name. */
-  toolsOfferedForTest(): Record<string, string[]> { return this.ctx.storage.kv.get(KV_STAR_TOOLS) ?? {}; }
+  toolsOfferedForTest(): Record<string, OfferedTool> { return this.ctx.storage.kv.get(KV_STAR_TOOLS) ?? {}; }
 
   /** The agent's own parts, but for the deadline and the wait a test sets, and one tool more, which
    *  counts its runs in storage and waits to be released: a restart during it leaves a call that
@@ -399,9 +405,12 @@ export class StarTest extends Star {
   protected override modelLanesFor(chat: string): ModelLanes {
     const run = async (model: string, body: unknown): Promise<Response> => {
       if (model.endsWith('/clef-2')) return this.#clef((body as { state: string }).state);
-      const steps = this.#next<ModelStep[]>(KV_STAR_SCRIPT, KV_STAR_REQUEST, (body as { messages: unknown }).messages);
-      const { tools = [] } = body as { tools?: Array<{ function: { name: string; parameters: { properties: object } } }> };
-      this.ctx.storage.kv.put(KV_STAR_TOOLS, Object.fromEntries(tools.map(({ function: { name, parameters } }) => [name, Object.keys(parameters.properties)])));
+      const { messages } = body as { messages: unknown };
+      const steps = this.#next<ModelStep[]>(KV_STAR_SCRIPT, KV_STAR_REQUEST, messages);
+      const toAnswer = [...new Set([...JSON.stringify(messages).matchAll(/- the post `([^`]+)`/g)].map(([, id]) => id))];
+      const named = toAnswer.length === 1 ? { post: toAnswer[0] } : {};
+      const { tools = [] } = body as { tools?: Array<{ function: { name: string; parameters: { properties: object; required?: string[] } } }> };
+      this.ctx.storage.kv.put(KV_STAR_TOOLS, Object.fromEntries(tools.map(({ function: { name, parameters } }) => [name, { takes: Object.keys(parameters.properties), needs: parameters.required ?? [] }])));
       if (!steps) return new Response('the script is over', { status: 400 });
       const refusal = steps.find((step) => 'status' in step);
       if (refusal) return new Response('refused by the script', { status: (refusal as { status: number }).status });
@@ -417,7 +426,7 @@ export class StarTest extends Star {
           else if ('reasoning' in step) await delta({ reasoning_content: step.reasoning });
           else if ('text' in step) await delta({ content: step.text });
           else if ('tool' in step) {
-            const args = typeof step.args === 'string' ? step.args : JSON.stringify(step.args);
+            const args = typeof step.args === 'string' ? step.args : JSON.stringify({ ...named, ...(step.args as object) });
             const index = calls++;
             await delta({ tool_calls: [{ index, id: `call-${crypto.randomUUID()}`, type: 'function', function: { name: step.tool, arguments: '' } }] });
             await delta({ tool_calls: [{ index, function: { arguments: args.slice(0, 5) } }] });

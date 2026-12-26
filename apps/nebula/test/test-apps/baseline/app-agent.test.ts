@@ -482,8 +482,9 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
   });
 
   // MUTATIONS: take whatever post the call names. Hand the tool the name along with its own arguments.
-  // Leave the argument out of the tools that are sent.
-  it('is for the post a call names, and nothing where it names one the turn does not answer', async () => {
+  // Leave the argument out of the tools that are sent. Send it as one a call may leave out, or as the
+  // only one a tool requires. Take the one post there is to answer where a call names none.
+  it('is for the post a call names, and nothing where it names none, or one the turn does not answer', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([]);
     const elsewhere = await app.post(app.sam, app.lists, 'A note on the list.');
@@ -496,9 +497,10 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
     await app.script([{ hold: true }, add(mine), add(earlier), add(elsewhere), add(7)], [{ text: 'None of those.' }]);
     const asked = await app.post(app.sally, chat, 'Add eggs.');
     await untilHeld();
-    const offered = Object.values(await app.star().toolsOfferedForTest());
-    expect(offered.length).toBeGreaterThan(5);
-    for (const args of offered) expect(args[0]).toBe('post');
+    const offered = await app.star().toolsOfferedForTest();
+    expect(Object.keys(offered).length).toBeGreaterThan(5);
+    for (const { takes, needs } of Object.values(offered)) expect([takes[0], needs[0]]).toEqual(['post', 'post']);
+    expect(offered.query_resources!.needs).toEqual(['post', 'typeName', 'nodeId']);
     await app.star().releaseForTest();
     const refused = await app.callsOf((await app.reply(chat, asked)).id);
     expect(refused.map(({ error }) => error)).toEqual([mine, earlier, elsewhere, 7]
@@ -508,13 +510,16 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
     await app.settled(chat, asked);
 
     const read = { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } };
-    await app.script([{ hold: true }, read], [{ text: 'Nothing.' }]);
+    await app.script([{ hold: true }, { ...read, args: JSON.stringify(read.args) }], [{ text: 'Nothing.' }]);
     const last = await app.post(app.sally, chat, 'What is on the list?');
     await untilHeld(2);
     await app.script([{ ...read, args: { ...read.args, post: last } }], [{ text: 'Nothing.' }]);
     await app.star().releaseForTest();
-    const allowed = await app.callsOf((await app.reply(chat, last)).id);
-    expect(allowed.map(({ messageSnapshot, claims, error }) => [messageSnapshot?.id, claims?.sub, error])).toEqual([[last, app.sally.sub, undefined], [last, app.sally.sub, undefined]]);
+    const calls = await app.callsOf((await app.reply(chat, last)).id);
+    expect(calls.map(({ messageSnapshot, claims, error }) => [messageSnapshot?.id, claims?.sub, error])).toEqual([
+      [undefined, undefined, `post is missing, and it has to be a post you are to answer, so make this call only if one of these asks for it, and name that one: ${last}`],
+      [last, app.sally.sub, undefined],
+    ]);
     app.dispose();
   });
 

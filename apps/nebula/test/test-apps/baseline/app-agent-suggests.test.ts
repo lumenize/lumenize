@@ -109,7 +109,7 @@ describe('the daily run', { timeout: 60_000 }, () => {
     expect(calls[1]!.result).toBeUndefined();
     expect(calls[2]!.error).toBe('unknown key on open_file args: \'post\'');
     expect(calls.every(({ claims, messageSnapshot }) => claims === undefined && messageSnapshot === undefined)).toBe(true);
-    expect(await app.star().toolsOfferedForTest()).toEqual({ find_people: ['name'], open_file: ['path', 'offset'] });
+    expect(await app.star().toolsOfferedForTest()).toEqual({ find_people: { takes: ['name'], needs: [] }, open_file: { takes: ['path', 'offset'], needs: ['path'] } });
     const sent = (await app.requests()).at(-1)!.map(({ content }) => JSON.stringify(content)).join('\n');
     expect(sent).toContain('# You speak first');
     expect(sent).toContain('What can I bake?');

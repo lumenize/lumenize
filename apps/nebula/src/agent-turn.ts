@@ -108,7 +108,7 @@ export interface CallAt { chat: string; call: string }
 
 /** One tool an agent has. `Host` is what its tools are handed to work with. */
 export interface AgentTool<Host> {
-  definition: { readonly type: 'function'; readonly function: { readonly name: string; readonly description: string; readonly parameters: { readonly properties: object } } };
+  definition: { readonly type: 'function'; readonly function: { readonly name: string; readonly description: string; readonly parameters: { readonly properties: object; readonly required?: readonly string[] } } };
   /** The name of the TypeScript type its arguments are checked against. */
   argsType: string;
   /** What a page shows while it runs. It names the kind of work and nothing the tool was given,
@@ -175,7 +175,7 @@ const LATE_POST = 'This took too long, so I stopped. Anything I had already chan
 const POST_ARGUMENT = 'post';
 const POST_PARAMETER = {
   type: 'string',
-  description: 'The id of the post that asks for this call. The call runs with the access of whoever wrote it. A yes asks only for what you had asked its writer before it. When a call is refused, name no other post to get past that. Leave this out only when you have one post to answer, and it asks for the call.',
+  description: 'The id of the post that asks for this call. The call runs with the access of whoever wrote it. A yes asks only for what you had asked its writer before it. When a call is refused, name no other post to get past that.',
 };
 
 /** What the model reads for a call that a restart cut off. */
@@ -196,9 +196,9 @@ const chatKey = (chat: string): string => `chat:${chat}`;
 /** `round` with its call at `i` replaced. */
 const withCall = (round: StoredRound, i: number, call: StoredCall): StoredRound => ({ ...round, calls: round.calls.map((held, j) => (j === i ? call : held)) });
 
-/** A tool's definition with the argument that names the post, for a turn that has one to answer. */
+/** A tool's definition with the argument that names the post, for a turn that has any to answer. */
 const takingPost = ({ type, function: { parameters, ...rest } }: AgentTool<never>['definition']): AgentTool<never>['definition'] => ({
-  type, function: { ...rest, parameters: { ...parameters, properties: { [POST_ARGUMENT]: POST_PARAMETER, ...parameters.properties } } },
+  type, function: { ...rest, parameters: { ...parameters, required: [POST_ARGUMENT, ...(parameters.required ?? [])], properties: { [POST_ARGUMENT]: POST_PARAMETER, ...parameters.properties } } },
 });
 
 /**
@@ -206,19 +206,21 @@ const takingPost = ({ type, function: { parameters, ...rest } }: AgentTool<never
  * that says so. A turn that answers no post has none for a call to name, so there the argument stays
  * where it is, and the check on the tool's own arguments refuses it.
  *
- * The refusal of an id that is not one of them says when to make the call again. When it only listed the
- * posts a call may name, the model did what Sam's post asked by naming Sally's, and so under her claims.
+ * A call names its post even where there is one to answer. Say Clef 2 passed over a post of Sam's, and
+ * Sally's is the one left. A call for what Sam asked would otherwise run under her claims, though the
+ * model never named her post.
+ *
+ * The refusal says when to make the call again. When it only listed the posts a call may name, the model
+ * did what Sam's post asked by naming Sally's, and so under her claims.
  */
 function postOf(posts: readonly MessageSnapshot[], args: unknown): { post?: MessageSnapshot; args: unknown } | { error: string; named: unknown } {
   if (posts.length === 0) return { args };
   const isObject = args !== null && typeof args === 'object' && !Array.isArray(args);
   const { [POST_ARGUMENT]: named, ...own } = (isObject ? args : {}) as Record<string, unknown>;
-  const post = named === undefined && posts.length === 1 ? posts[0] : posts.find(({ id }) => id === named);
-  if (post) return { post, args: isObject ? own : args };
-  const ids = posts.map(({ id }) => id).join(', ');
-  return { named, error: named === undefined
-    ? `you have several posts to answer, so say in ${POST_ARGUMENT} which one this call is for: ${ids}`
-    : `${POST_ARGUMENT} is ${JSON.stringify(named)}, which is no post you are to answer, so make this call only if one of these asks for it, and name that one: ${ids}` };
+  const post = posts.find(({ id }) => id === named);
+  if (post) return { post, args: own };
+  const why = named === undefined ? 'is missing, and it has to be a post you are to answer' : `is ${JSON.stringify(named)}, which is no post you are to answer`;
+  return { named, error: `${POST_ARGUMENT} ${why}, so make this call only if one of these asks for it, and name that one: ${posts.map(({ id }) => id).join(', ')}` };
 }
 
 const snapshotOf = ({ id, validFrom }: MessageSnapshot): MessageSnapshot => ({ id, validFrom });

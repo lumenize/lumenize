@@ -225,7 +225,7 @@ describe('a turn for more than one person', { timeout: 60_000 }, () => {
     expect(value.answers).toEqual([hers, his]);
     const calls = await app.callsOf(id);
     expect(calls.map(({ error }) => error)).toEqual([
-      `you have several posts to answer, so say in post which one this call is for: ${hers}, ${his}`,
+      `post is missing, and it has to be a post you are to answer, so make this call only if one of these asks for it, and name that one: ${hers}, ${his}`,
       `post is "${between}", which is no post you are to answer, so make this call only if one of these asks for it, and name that one: ${hers}, ${his}`,
       `post is "${app.hello}", which is no post you are to answer, so make this call only if one of these asks for it, and name that one: ${hers}, ${his}`,
     ]);
