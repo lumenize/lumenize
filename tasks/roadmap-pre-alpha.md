@@ -269,6 +269,16 @@ Then come the reviewers, the full suites and the sweep.
   - *A turn that fails before it has asked whom its posts are for* answers every post it had, those for other people among them.
   - *A post that Clef 2 passes over while a turn runs* is still shown to the model, which is told that it is for someone else.
   - *The model sometimes opens `skills/SKILL.md`,* which doesn't exist, when the app has no skills. The answer says which files there are, and it goes on.
+  - *A name with nothing behind it.* A person who has given no name is "someone who has given no name yet" in the prompt, so two such people read alike.
+
+*Close:*
+
+- **Suites on the final code.** `apps/nebula` passes 2,098 tests and `packages/resources` 465. The type-checks and `npm run test:doc` pass. `packages/ui` has one changed comment, so its suite was left out.
+- **The full local sweep passed 121 of 122, and the last on a rerun.** `app-creates-its-nodes` failed once at its build. The build box's bundler ended with `memory allocation of 160 bytes failed`. It passed on `drive.ts all --rerun` with nothing changed, so it is a flake. This row touches no build code. The two scenarios that redeploy the test Worker are parked, as always.
+- **Not run.** The `chromium` and `ui-smoke` projects, since nothing in Studio's source or the store factory changed.
+- **What we learned.** The model reads the times on posts, and still takes a "sure" for a yes to a later question. It has to be told what came after what. It also needs its own reasoning back, which its provider's documentation says and our code had left out.
+- **What was hard.** Each new wording was first judged on a few live runs, and an error that comes once in a hundred turns looks fixed in most of those. Sending the same turn straight to the model costs seconds, so it can run a hundred times. That should have come first, with the number of turns fixed before each run.
+- **What failed that nobody expected.** A test RM29 wrote restarted the Star while an invite was in flight, and an invite's answer is then lost. The test now waits. The lost answer itself is a candidate for a row.
 
 ## RM407: Our components pass the keyboard and screen-reader checks
 
