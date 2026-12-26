@@ -46,6 +46,8 @@ export function watchLogs() {
 
 /** One piece of a stream, as a page heard it. */
 export interface Piece { stream: string; text: string; at: number; replyTo?: string }
+/** The words of these pieces, as a page puts them together. */
+export const words = (pieces: Piece[]): string => pieces.map(({ text }) => text).join('');
 
 /** Every piece `person`'s page is sent for the chat, from now on. */
 export async function hear(person: Person, chat: string): Promise<Piece[]> {
@@ -192,9 +194,9 @@ export async function scriptedStar(types = TYPES) {
     /** What the agent has posted in a chat where it answered nobody, oldest first. */
     spokeFirst: async (chat: string): Promise<string[]> => (await postsOn(chat))
       .filter(({ meta, value }) => writtenByAgent(meta) && !value.answers).map(({ value }) => value.content),
-    items: async (nodeId: string): Promise<Array<{ id: string; name: string }>> =>
+    items: async (nodeId: string): Promise<Array<{ id: string; name: string; meta: SnapshotMeta }>> =>
       (await client.resources.queryCurrent({ typeName: 'Item', nodeId, filter: {} })).snapshots
-        .map(({ resourceId, value }) => ({ id: resourceId, name: (value as { name: string }).name })),
+        .map(({ resourceId, value, meta }) => ({ id: resourceId, name: (value as { name: string }).name, meta })),
     /** Bring the Star a version of the app, as each build does in `.dev`. With `holdMs`, each check of
      *  a write against it takes that long. */
     land: (version: string, holdMs?: number): Promise<unknown> => jennifer.client.lmz.callAsync('STAR', dev,

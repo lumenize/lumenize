@@ -12,6 +12,7 @@ import type { _File } from '@lumenize/resources';
 import { createInvitedClient, universeAdminClient, turnCallsSaying } from '../../test-helpers';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
+export { PNG } from './png';
 
 export type GitResult = GitCliResult;
 export type ToolCall = { name: string; args?: unknown; result?: unknown; error?: string };
@@ -77,10 +78,6 @@ export async function collaboratorOf({ scope, probe }: Awaited<ReturnType<typeof
   await vi.waitFor(async () => expect(await probe((g) => g.grantsForTest(payload.sub))).toEqual(expect.arrayContaining([{ nodeId: MESSAGES_NODE_ID, permission: 'write' }])));
   return { client, sub: payload.sub };
 }
-
-/** A one-pixel PNG. */
-export const PNG = Uint8Array.from(
-  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 
 /** One part of a message as the default lane sends it. */
 export type Part = { type: string; text?: string; image_url?: { url: string } };

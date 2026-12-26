@@ -1,24 +1,26 @@
 /**
  * A Galaxy builds its own tree: the `chat` node with `messages` and `rounds` beneath it, the node
- * that holds what the app's own agent is told, and the agent's `write` at `chat`, which an admin can revoke and the Galaxy writes back.
+ * that holds what the app's own agent is told, and the agent's `write` at `chat`. An admin can revoke
+ * that grant, and the Galaxy has its plane put it back.
  *
  * The agent, `agent:lumenize`, holds no membership anywhere, so its `write` on the `chat` node is
  * the only thing that lets it read the thread, post and store its rounds (ADR-025). Nobody's
  * request creates the nodes or the grant: the Galaxy creates them at its start, as its own system
  * principal, which holds dominion over the app and no grant. Nothing in a tree is closed to an
- * admin, so the app's owner can revoke the agent's grant, and the next post finds it missing and
- * writes it back before the agent reads the thread.
+ * admin, so the app's owner can revoke the agent's grant or delete the `chat` node itself. The plane puts
+ * either right at the Galaxy's next start and in the step that stores a post, and a deleted `chat` in
+ * the step that hears of the delete.
  *
  * Every limb reads what the running stack answers a real person. The app is this run's own, since
  * the scenario revokes a grant every other scenario's chat relies on: a real signup claims its
  * universe, its app and a tenant Star, and the collaborator's grants come from the real node
  * invite, so nothing here is built for an assertion to be wrong about.
  *
- *  1. **A new Galaxy has its tree, and a Star's holds only a root, its about node and its chats node.** `chat` hangs under the root,
- *     `messages` and `rounds` under `chat`, and `agents-files` under `messages`, where anyone reads.
- *     The agent holds `write` at `chat` and nothing at the
- *     root, and no grant names a system principal. The Galaxy logged no failed setup step. The
- *     owner's page asks `client.orgTree.checkPermission` for the agent's `write` at `chat`, and
+ *  1. **A new Galaxy has its tree, and a Star's holds only a root, its about node and its chats
+ *     node.** `chat` hangs under the root, `messages` and `rounds` under `chat`, and `agents-files`
+ *     under `messages`, where anyone reads. The agent holds `write` at `chat` and nothing at the
+ *     root, and no grant names a system principal. The Galaxy's own principal wrote the `chat`
+ *     node, the agent's grant with it, and the Galaxy logged no failed setup step. The owner's page asks `client.orgTree.checkPermission` for the agent's `write` at `chat`, and
  *     it resolves true. Mutations: drop a create from the Galaxy's start, and its node is
  *     missing; create `messages` under the root, and its edge is missing; write a grant for the
  *     system principal, and one shows; build a Star's tree as the Galaxy's, and `.dev` shows a
@@ -35,16 +37,24 @@
  *     and the page's `checkPermission` for it resolves false once the push arrives. Mutations:
  *     refuse a revoke of the agent's grant, as the tree once did, and the call throws; answer
  *     `checkPermission` from a tree the page read once, and it stays true.
- *  5. **The owner's next post restores it.** The tree pushed to the owner's open tab, whose
- *     listener was set before it connected, shows the agent's `write` again, and the Galaxy
- *     logged one restore naming its system principal. The trigger then logs the post, which it
- *     does only for a post the agent read as waiting.
- *     Mutations: drop the restore from the post's trigger, and the grant never comes back; restore
- *     after the trigger reads the thread, and the trigger never logs the post.
- *  6. **A post leaves a higher grant as it stands.** The owner raises the agent to `admin` at
+ *  5. **The Galaxy's next start restores it, and nobody has posted.** With nothing to do, the Galaxy
+ *     leaves memory, and the owner's next read starts it again. The grant is back, and the plane
+ *     logged one restore, naming the Galaxy's system principal. Mutation: drop the restore from the
+ *     Galaxy's start, and the grant stays revoked.
+ *  6. **The owner's next post restores it.** Revoked again, the grant is back with one snapshot of
+ *     `chat`, written by the system principal, and the tree pushed to the owner's open tab shows it.
+ *     The trigger then logs the post, which it does only for a post the agent read as waiting, and the
+ *     post gets its reply with no second post. Mutations: drop the restore from the post's trigger,
+ *     and the grant never comes back; restore after the trigger reads the thread, and the trigger
+ *     never logs the post.
+ *  7. **A post leaves a higher grant as it stands.** The owner raises the agent to `admin` at
  *     `chat` and posts, and once the trigger has logged the post, the agent still holds `admin`.
  *     Mutation: drop the check before the restore, and the agent's `admin` becomes `write`.
- *  7. **`ensureNode` resolves with the node as it stands.** In the tenant Star the owner's first
+ *  8. **`chat` deleted while a turn runs is back at once.** The owner deletes it once the agent has begun
+ *     on a post, and nobody posts again. The node is back with the agent's grant and the
+ *     collaborator's, who still reads the thread, and the turn replies, after the delete. Mutation:
+ *     leave `chat` out of what the Galaxy brings back as it hears of a delete, and it stays deleted.
+ *  9. **`ensureNode` resolves with the node as it stands.** In the tenant Star the owner's first
  *     call creates the node, its repeat finds it, and the same call after a rename finds the node
  *     renamed and leaves it so; a create under a slug a sibling holds is refused as
  *     `SlugTakenError`. Mutations: write the asked slug over a node that exists, and the rename case
@@ -53,18 +63,19 @@
 import assert from 'node:assert/strict';
 import { uniqueTestEmail, waitForEmail } from '@lumenize/email-test/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
-import { ABOUT_NODE_ID, ANYONE, APP_CHATS_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { ABOUT_NODE_ID, ANYONE, APP_CHATS_NODE_ID, postsOf, ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { NodeInviteAck, OrgNodes } from '@lumenize/resources';
 import { AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
+import { waitForReply } from '../lib/replies';
 import { debugLines, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { testSlug } from '../lib/test-scopes';
 import { until } from '../lib/until';
 import { provisionAndLogin, refreshAccessToken, consumeLink, setCookieHeaders, refreshTokenForScope } from '../../test/lib/email-login';
 
-/** Auth, the orgTree and one post, never a build, so the boot skips Docker. */
+/** Auth, the orgTree and a few posts, never a build, so the boot skips Docker. */
 export const needsContainer = false;
 
 /** What a refused call rejected with, or a failure if it was allowed. */
@@ -91,9 +102,15 @@ export async function run(stack: DevStack): Promise<void> {
     drivers.push(driver);
     return driver;
   };
-  /** This Galaxy's lines in the stack's logs. */
+  /** This Galaxy's lines in the stack's logs. Its plane names it `instanceName`. */
   const ours = (all: DebugLine[], namespace: string, message: string): DebugLine[] =>
-    all.filter((line) => line.namespace === namespace && line.message === message && line.data.name === galaxy);
+    all.filter((line) => line.namespace === namespace && line.message === message && (line.data.name ?? line.data.instanceName) === galaxy);
+  /** Each restore of the agent's grant the plane logged, and each start of the Galaxy. */
+  const restoresIn = (all: DebugLine[]) => ours(all, 'nebula.Resources.tree', 'a grant the host names was restored');
+  const startsIn = (all: DebugLine[]) => ours(all, 'nebula.Galaxy.onStart', 'started');
+  /** Lines are told apart by when they were logged, since a deployed capture can deliver one twice. */
+  const since = (lines: DebugLine[], barrier: DebugLine | undefined) => lines.filter((line) => barrier === undefined || line.at > barrier.at);
+  const timesOf = (lines: DebugLine[]) => new Set(lines.map((line) => line.at)).size;
 
   let owner: Driver | undefined;
   try {
@@ -104,6 +121,9 @@ export async function run(stack: DevStack): Promise<void> {
     const galaxyTree = (): Promise<OrgNodes> => owner!.client.lmz.callAsync('GALAXY', galaxy,
       owner!.client.ctn<Galaxy>().resources.orgTree().getState());
     const agentTier = async () => agentTierIn(await galaxyTree());
+    /** Every snapshot of `chat`, oldest first. */
+    const chatSnapshots = async () => (await owner!.client.resources.querySnapshots({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { resourceId: CHAT_NODE_ID } })).snapshots
+      .map(({ meta }) => meta).sort((a, b) => a.validFrom.localeCompare(b.validFrom));
 
     // ── LIMB 1: the Galaxy's tree has `chat`, its children and the agent's grant; a Star's has neither ──
     {
@@ -132,13 +152,15 @@ export async function run(stack: DevStack): Promise<void> {
         assert.deepEqual(starTree[APP_CHATS_NODE_ID]!.value.grants, { [`agent:${galaxy}`]: { permission: 'admin', profileId: `agent:${galaxy}` } }, `${star}'s chats node must hold the agent's admin alone`);
       }
 
-      // The Galaxy started before this read, so a failed step is logged by now. The restore the
-      // first start makes is the barrier: the absence is read only once that line has arrived.
-      const all = await waitForDebugLines(stack, (lines) => ours(lines, 'nebula.Galaxy.agentGrant', 'restored').length > 0,
-        'the first start\'s write of the agent\'s grant');
+      // The plane writes the first grant with the node, and logs nothing for it, so the node says who wrote it.
+      assert.deepEqual((await chatSnapshots()).map(({ recordedClaims }) => recordedClaims.sub), [`system:${galaxy}`], 'the Galaxy\'s system principal must have written chat, once');
+      // The Galaxy started before this read, so a failed step is logged by now. The line of the start
+      // itself is the barrier: the absence is read only once it has arrived.
+      await waitForDebugLines(stack, (lines) => startsIn(lines).length > 0, 'the Galaxy\'s first start');
       await settleForAbsence();
-      assert.deepEqual(ours(debugLines(stack.logs()), 'nebula.Galaxy.onStart', 'tree setup failed'), [], 'the Galaxy\'s start must log no failed step');
-      assert.equal(ours(all, 'nebula.Galaxy.agentGrant', 'restored')[0]!.data.recordedClaims?.sub, `system:${galaxy}`, 'the grant\'s first write names the Galaxy\'s system principal');
+      for (const failed of ['tree setup failed', 'tree restore failed']) {
+        assert.deepEqual(ours(debugLines(stack.logs()), 'nebula.Galaxy.onStart', failed), [], 'the Galaxy\'s start must log no failed step');
+      }
       assert.equal(await owner.client.orgTree.checkPermission(CHAT_NODE_ID, 'write', NEBULA_SUB), true,
         'the owner\'s page must find the agent\'s write at chat');
       console.error('  ✓ limb 1 — the Galaxy built chat over messages and rounds, with the agent\'s write and no grant of its own; .dev and a tenant Star have only a root, an about node anyone reads and a chats node of the app\'s agent\'s');
@@ -214,66 +236,107 @@ export async function run(stack: DevStack): Promise<void> {
     }
 
     // ── LIMB 4: an admin's revoke lands ───────────────────────────────────────────────────────
-    const restoresBefore = ours(debugLines(stack.logs()), 'nebula.Galaxy.agentGrant', 'restored');
-    {
+    /** Revoke the agent's grant, and wait until the owner's own page has heard of it. */
+    const revoke = async () => {
       const pushedBefore = pushed.length;
-      await owner.client.orgTree.revokePermission(CHAT_NODE_ID, NEBULA_SUB);
+      await owner!.client.orgTree.revokePermission(CHAT_NODE_ID, NEBULA_SUB);
       assert.equal(await agentTier(), undefined, 'the owner\'s revoke of the agent\'s grant must land');
       await until(() => pushed.slice(pushedBefore), (trees) => trees.some((tree) => agentTierIn(tree) === undefined),
         'a pushed tree without the agent\'s grant');
       await until(() => owner!.client.orgTree.checkPermission(CHAT_NODE_ID, 'write', NEBULA_SUB), (held) => held === false,
         'the owner\'s page answering that the agent holds no write at chat');
+    };
+    {
+      await revoke();
       console.error('  ✓ limb 4 — the owner revoked the agent\'s grant, and the tree and the page\'s checkPermission show none');
     }
 
-    // ── LIMB 5: the owner's next post restores it ─────────────────────────────────────────────
+    // ── LIMB 5: the Galaxy's next start restores it ──────────────────────────────────────────
     {
-      const pushedAtPost = pushed.length;
+      const [started] = startsIn(debugLines(stack.logs())).slice(-1);
+      const [restored] = restoresIn(debugLines(stack.logs())).slice(-1);
+      // Cloudflare drops an object with nothing to do from memory after some seconds, its sockets held.
+      // Each read wakes it, so each wait is longer than the last.
+      let again: DebugLine[] = [];
+      for (const idleMs of [15_000, 30_000, 60_000, 120_000]) {
+        await new Promise((resolve) => setTimeout(resolve, idleMs));
+        await galaxyTree();
+        await settleForAbsence();
+        again = since(startsIn(debugLines(stack.logs())), started);
+        if (again.length > 0) break;
+      }
+      assert.ok(again.length > 0, 'INCONCLUSIVE: the Galaxy never left memory, so it did not start again');
+      assert.equal(await agentTier(), 'write', 'the Galaxy\'s start must put the agent\'s write at chat back, with nobody posting');
+      const records = since(await waitForDebugLines(stack, (lines) => since(restoresIn(lines), restored).length > 0, 'the restore\'s record').then(restoresIn), restored);
+      assert.equal(timesOf(records), 1, 'one start must restore the grant once');
+      assert.deepEqual([records[0]!.data.recordedClaims?.sub, records[0]!.data.grantee, records[0]!.data.permission], [`system:${galaxy}`, NEBULA_SUB, 'write']);
+      console.error('  ✓ limb 5 — the Galaxy left memory and started again, and the agent\'s grant was back with nobody posting');
+    }
+
+    // A subscription to the thread, from which each reply is read.
+    using thread = owner.client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID));
+    await thread;
+    const say = async (content: string): Promise<string> => {
       const post = crypto.randomUUID();
-      const posted = await owner.client.resources.transaction({
-        [post]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'Are you there? Change no code.' } },
-      });
-      assert.equal(posted.kind, 'committed', `the owner's post must commit: ${JSON.stringify(posted)}`);
+      await owner!.client.resources.transaction({ [post]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content } } });
+      return post;
+    };
+
+    // ── LIMB 6: the owner's next post restores it ─────────────────────────────────────────────
+    {
+      await revoke();
+      const before = await chatSnapshots();
+      const pushedAtPost = pushed.length;
+      const post = await say('Are you there? Change no code.');
       // The restore runs as the Galaxy's system principal, so its tree leaves on a chain with no
       // claims, and the owner's open tab still hears it.
       await until(() => pushed.slice(pushedAtPost), (trees) => trees.some((tree) => agentTierIn(tree) === 'write'),
         'a pushed tree with the agent\'s write at chat back');
       assert.equal(await agentTier(), 'write', 'the agent\'s write at chat must be back in the tree');
-
-      // Lines are told apart by when they were logged: a deployed capture can deliver one twice.
-      const barrier = restoresBefore.at(-1)!;
-      const since = (lines: DebugLine[]) => ours(lines, 'nebula.Galaxy.agentGrant', 'restored').filter((line) => line.at > barrier.at);
-      const all = await waitForDebugLines(stack, (lines) => since(lines).length > 0, 'the restore\'s record');
-      const restored = since(all);
-      const restores = new Set(restored.map((line) => line.at)).size;
-      assert.equal(restores, 1, `one post must restore the grant once, and the Galaxy logged ${restores}`);
-      assert.equal(restored[0]!.data.recordedClaims?.sub, `system:${galaxy}`, 'the restore must name the Galaxy\'s system principal');
-      assert.equal(restored[0]!.data.grantee, NEBULA_SUB);
+      assert.deepEqual((await chatSnapshots()).slice(before.length).map(({ recordedClaims }) => recordedClaims.sub), [`system:${galaxy}`],
+        'one post must restore the grant once, as the Galaxy\'s system principal');
       // The agent reads the thread only after the restore, so it finds the post waiting, and the
       // trigger logs the post as a turn starting or waiting. A read made before the restore finds
       // the thread closed to the agent, and the trigger never logs the post.
       await waitForDebugLines(stack, (lines) => lines.some((line) => line.namespace === 'nebula.Galaxy.trigger' && line.data.resourceId === post),
         'the trigger\'s line for the post, logged only for a post the agent read as waiting');
-      console.error('  ✓ limb 5 — the owner\'s next post wrote the agent\'s grant back, as the Galaxy\'s system principal, before the agent read the thread');
+      await waitForReply(owner, thread, post, 180_000);
+      console.error('  ✓ limb 6 — the owner\'s next post brought the agent\'s grant back, as the Galaxy\'s system principal, before the agent read the thread, and got its reply');
     }
 
-    // ── LIMB 6: a post leaves a higher grant as it stands ────────────────────────────────────
+    // ── LIMB 7: a post leaves a higher grant as it stands ────────────────────────────────────
     {
       await owner.client.orgTree.setPermission(CHAT_NODE_ID, NEBULA_SUB, 'admin');
       assert.equal(await agentTier(), 'admin', 'the owner must be able to raise the agent to admin at chat');
-      const post = crypto.randomUUID();
-      const posted = await owner.client.resources.transaction({
-        [post]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'And again? Change no code.' } },
-      });
-      assert.equal(posted.kind, 'committed', `the owner's post must commit: ${JSON.stringify(posted)}`);
+      const post = await say('And again? Change no code.');
       // The trigger logs the post only after the restore has run, whether a turn starts or waits.
       await waitForDebugLines(stack, (lines) => lines.some((line) => line.namespace === 'nebula.Galaxy.trigger' && line.data.resourceId === post),
         'the trigger\'s line for the post');
       assert.equal(await agentTier(), 'admin', 'a post must leave the agent\'s admin at chat as it stands');
-      console.error('  ✓ limb 6 — the owner raised the agent to admin at chat, and a post left it so');
+      await waitForReply(owner, thread, post, 180_000);
+      console.error('  ✓ limb 7 — the owner raised the agent to admin at chat, and a post left it so');
     }
 
-    // ── LIMB 7: ensureNode resolves with the node as it stands ───────────────────────────────
+    // ── LIMB 8: chat deleted while a turn runs ───────────────────────────────────────────────
+    {
+      await owner.client.orgTree.setPermission(CHAT_NODE_ID, collaboratorSub, 'read');
+      const { value } = (await galaxyTree())[CHAT_NODE_ID]!;
+      const before = await chatSnapshots();
+      const post = await say('Read src/App.vue and tell me in one sentence what it shows. Change no code.');
+      await waitForDebugLines(stack, (lines) => lines.some((line) => line.namespace === 'nebula.Galaxy.trigger' && line.data.resourceId === post), 'the start of the turn');
+      await owner.client.orgTree.deleteNode(CHAT_NODE_ID);
+      const written = (await chatSnapshots()).slice(before.length);
+      assert.deepEqual(written.map(({ deleted, recordedClaims }) => [deleted, recordedClaims.sub]), [[true, owner.client.claims.sub], [false, `system:${galaxy}`]],
+        'the owner\'s delete must be followed at once by one restore, the Galaxy\'s own');
+      assert.deepEqual((await galaxyTree())[CHAT_NODE_ID]?.value, value, 'chat must be back as it stood, its grants included');
+      const seen = await collaborator.client.resources.queryCurrent(postsOf(MESSAGES_NODE_ID));
+      assert.ok(seen.snapshots.some(({ resourceId }) => resourceId === post), 'the collaborator must still read the thread');
+      const reply = await waitForReply(owner, thread, post, 180_000);
+      assert.ok(reply.meta.validFrom > written[0]!.validFrom, 'INCONCLUSIVE: the turn had replied before chat was deleted');
+      console.error('  ✓ limb 8 — chat, deleted while a turn ran, was back at once with its grants: the collaborator still read the thread, and the turn replied');
+    }
+
+    // ── LIMB 9: ensureNode resolves with the node as it stands ───────────────────────────────
     {
       // In the tenant Star, so the nodes sit apart from the chat's.
       const atTenant = await on(tenant);
@@ -289,7 +352,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.deepEqual(await ensure(), [false, 'crew'], 'a node an admin renamed must stand as renamed');
       const error = await refusal(tree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, 'crew', 'Crew'), 'a create under a taken slug');
       assert.equal(error.name, 'SlugTakenError', `the create was refused as ${error.name}: ${error.message}`);
-      console.error('  ✓ limb 7 — ensureNode created the node, then found it, then found it renamed, and a taken slug was refused by name');
+      console.error('  ✓ limb 9 — ensureNode created the node, then found it, then found it renamed, and a taken slug was refused by name');
     }
   } finally {
     // Leave the app as the next reader expects it, whatever limb stopped the run.

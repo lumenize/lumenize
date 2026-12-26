@@ -1,6 +1,6 @@
 /**
  * A Galaxy builds its own tree at every start: the chat's nodes, created only where absent, and
- * the agent's `write` at `chat`, written back where it is missing or lower.
+ * the agent's `write` at `chat`, which the Galaxy has its plane put back where it is missing or lower.
  *
  * vitest-plugin for what no Client can see or do: the rows a start writes, which only a trigger
  * inside the Galaxy's storage can count; a start on cue, made with `ctx.abort()`, which this lane
@@ -13,11 +13,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ABOUT_NODE_ID, AGENT_SETTINGS_ID, ROOT_NODE_ID } from '@lumenize/resources';
+import { ABOUT_NODE_ID, AGENT_SETTINGS_ID, postsOf, ROOT_NODE_ID } from '@lumenize/resources';
 import type { OrgNodeValue, TransactionResult } from '@lumenize/resources';
 import { AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
 import { NEBULA_SUB } from '@lumenize/mesh';
-import { universeAdminClient, createInvitedClient } from '../../test-helpers';
+import { universeAdminClient, createInvitedClient, replyTo } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
@@ -29,11 +29,19 @@ const reply = (calls: unknown[], content = '') => ({ choices: [{ message: { cont
 const entries: Array<{ namespace: string; level?: string; message: string; data?: Record<string, any> }> = [];
 beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
 afterEach(() => clearDebugSink());
-/** The restore's records for this Galaxy since the sink was last emptied. */
-const restores = (scope: string) => entries.filter((e) => e.namespace === 'nebula.Galaxy.agentGrant' && e.message === 'restored' && e.data?.name === scope);
+/** The plane's record of each restore of the grant for this Galaxy, since the sink was last emptied. */
+const restores = (scope: string) => entries.filter((e) => e.namespace === 'nebula.Resources.tree' && e.message === 'a grant the host names was restored' && e.data?.instanceName === scope);
+/** What the agent held at `chat` as this Galaxy finished hearing of each commit that wrote `id`, the
+ *  commit's own row included. Nothing had awaited by then. */
+const agentHeldAt = (scope: string, id: string): Array<string | undefined> => entries
+  .filter((e) => e.namespace === 'nebula.GalaxyTest.committed' && e.data?.name === scope && e.data.ids.includes(id)).map((e) => e.data!.agentHolds);
 /** The tree-setup failures this Galaxy logged, each one's error by name. */
 const setupFailures = (scope: string) => entries.filter((e) => e.namespace === 'nebula.Galaxy.onStart' && e.message === 'tree setup failed' && e.data?.name === scope)
   .map((e) => (e.data?.error as Error).name);
+
+/** Wait until this Galaxy's scripted model is held. */
+const untilHeld = (scope: string) => vi.waitFor(() => expect(entries.some((e) =>
+  e.namespace === 'nebula.GalaxyTest.hold' && e.message === 'model call held' && e.data?.instanceName === scope)).toBe(true), { timeout: 15_000 });
 
 /** Run `fn` over the Galaxy's own storage. Each call takes a fresh stub: one made before a reset answers with the reset. */
 const inStorage = <T>(scope: string, fn: (sql: SqlStorage) => T): Promise<T> =>
@@ -91,9 +99,8 @@ async function app() {
 }
 
 describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
-  // MUTATIONS: call `setPermission` at every start, with the log left conditional, and the start
-  // writes a `Permissions` row. Create a node with `INSERT OR REPLACE` whatever is there, and it
-  // writes a `Nodes` row.
+  // MUTATIONS: have the plane set the grant at every start, and the start writes `chat` again. Create a
+  // node whatever is there, and it writes that one.
   it('creates the chat\'s nodes and the agent\'s grant, and a start that finds them writes nothing', async () => {
     const a = await app();
     expect(await slugs(a.scope)).toEqual({ [ROOT_NODE_ID]: 'root', [ABOUT_NODE_ID]: 'about', [CHAT_NODE_ID]: 'chat', [MESSAGES_NODE_ID]: 'messages', [ROUNDS_NODE_ID]: 'rounds', [AGENTS_FILES_NODE_ID]: 'agents-files' });
@@ -148,7 +155,7 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
     a.admin[Symbol.dispose]();
   });
 
-  // The restore asks what reaches `chat`, so a grant from above is enough. MUTATION: compare
+  // The restore asks what the agent may do at `chat`, so a grant from above is enough. MUTATION: compare
   // against the grant at `chat` itself, and the start writes one there.
   it('writes no grant at chat when one from above already covers it', async () => {
     const a = await app();
@@ -199,7 +206,8 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
 describe('a post finds the agent\'s grant revoked', { timeout: 60_000 }, () => {
   // No reset here: the Galaxy that took the revoke is the one that takes the post. MUTATIONS: drop
   // the trigger's restore, and the grant stays missing and the post is not waiting. Restore after
-  // the trigger reads the waiting posts, and no turn starts, so no model call is held.
+  // the trigger reads the waiting posts, and no turn starts, so no model call is held. Await before the
+  // restore, and the grant is not back as the Galaxy finishes hearing of the post.
   it('writes it back before the agent reads the thread, so the post starts its turn', async () => {
     const a = await app();
     await a.probe((g) => g.seedChatScriptForTest([reply([{ id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Hello.' }) } }])]));
@@ -208,8 +216,11 @@ describe('a post finds the agent\'s grant revoked', { timeout: 60_000 }, () => {
     expect(await agentGrants(a.scope)).toEqual({});
 
     entries.length = 0;
+    const before = await nodeRows(a.scope, CHAT_NODE_ID);
     const posted = await a.admin.postUserMessage('Are you there?');
-    await vi.waitFor(() => expect(entries.some((e) => e.namespace === 'nebula.GalaxyTest.hold' && e.message === 'model call held' && e.data?.instanceName === a.scope)).toBe(true), { timeout: 15_000 });
+    await untilHeld(a.scope);
+    expect(agentHeldAt(a.scope, posted), 'the grant is back in the step that stores the post').toEqual(['write']);
+    expect((await nodeRows(a.scope, CHAT_NODE_ID)).slice(before.length).map(({ sub }) => sub)).toEqual([`system:${a.scope}`]);
     expect(await agentGrants(a.scope)).toEqual({ [CHAT_NODE_ID]: 'write' });
     expect(restores(a.scope)).toHaveLength(1);
     expect(await a.probe((g) => g.waitingPostsForTest())).toEqual([posted]);
@@ -252,6 +263,36 @@ describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
     expect((await a.admin.resources.read('_ChatMessage', posted))?.meta.nodeId).toBe(MESSAGES_NODE_ID);
     expect(await a.probe((g) => g.grantsForTest(payload.sub))).toEqual(expect.arrayContaining([{ nodeId: MESSAGES_NODE_ID, permission: 'write' }]));
     collaborator[Symbol.dispose](); a.admin[Symbol.dispose]();
+  });
+
+  // Austen reads the chat by the grant on `chat` itself, and so does the agent, whose turn is at work.
+  // MUTATIONS: leave `chat` out of what the Galaxy brings back, and it stays deleted. Bring it back
+  // after an `await`, and it is gone as the Galaxy finishes hearing of the delete.
+  it('and it is `chat`, while a turn runs: it is back with its grants, the chat still reads, and the turn replies', async () => {
+    const a = await app();
+    const address = email('austen');
+    await a.admin.lmz.callAsync('GALAXY', a.scope, a.admin.ctn<GalaxyTest>().resources.invite(V, [{ email: address, grants: COLLABORATOR_GRANTS }]));
+    const { client: austen, payload } = await createInvitedClient(StudioClientTest, new Browser(), a.scope, a.scope, address, V);
+    await vi.waitFor(async () => expect(await a.probe((g) => g.grantsForTest(payload.sub))).toHaveLength(2));
+    await a.probe((g) => g.seedChatScriptForTest([reply([{ id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Hello.' }) } }])]));
+    await a.probe((g) => g.holdModelCallForTest(1));
+    const posted = await a.admin.postUserMessage('Are you there?');
+    await untilHeld(a.scope);
+    const before = await a.admin.resources.read('_OrgNode', CHAT_NODE_ID) as { value: OrgNodeValue };
+    const rows = await nodeRows(a.scope, CHAT_NODE_ID);
+    entries.length = 0;
+
+    await a.admin.orgTree.deleteNode(CHAT_NODE_ID);
+
+    expect((await nodeRows(a.scope, CHAT_NODE_ID)).slice(rows.length).map(({ sub, deleted }) => [sub === `system:${a.scope}`, deleted]))
+      .toEqual([[false, true], [true, false]]);
+    // The restore's own commit is heard first, inside the delete's.
+    expect(agentHeldAt(a.scope, CHAT_NODE_ID)).toEqual(['write', 'write']);
+    expect(await a.admin.resources.read('_OrgNode', CHAT_NODE_ID)).toMatchObject({ value: before.value });
+    expect((await austen.resources.queryCurrent(postsOf(MESSAGES_NODE_ID))).snapshots.map(({ resourceId }) => resourceId)).toEqual([posted]);
+    await a.probe((g) => g.releaseForTest());
+    expect((await replyTo(austen, posted)).value.content).toBe('Hello.');
+    austen[Symbol.dispose](); a.admin[Symbol.dispose]();
   });
 
   // Every person in the app reads what is on `agents-files`, through its grant to `anyone`, so the
@@ -316,9 +357,10 @@ describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
     expect(await a.probe((g) => g.resources.read(V, crypto.randomUUID()))).toBeNull();
     expect((await slugs(a.scope))[ROUNDS_NODE_ID]).toBe('rounds');
     expect((await nodeRows(a.scope, ROUNDS_NODE_ID)).at(-1)).toMatchObject({ sub: `system:${a.scope}`, deleted: false });
-    // The chat's nodes were written after the seed's install; the root, when the plane was built.
-    expect((await nodeRows(a.scope, CHAT_NODE_ID))[0]!.version).toBe(CHAT_MESSAGE_ONTOLOGY_VERSION);
-    expect((await nodeRows(a.scope, ROOT_NODE_ID))[0]!.version).toBe('');
+    // The nodes beneath `chat` were written after the seed's install; the root and `chat`, when the
+    // plane was built.
+    expect((await nodeRows(a.scope, MESSAGES_NODE_ID))[0]!.version).toBe(CHAT_MESSAGE_ONTOLOGY_VERSION);
+    for (const written of [ROOT_NODE_ID, CHAT_NODE_ID]) expect((await nodeRows(a.scope, written))[0]!.version).toBe('');
     a.admin[Symbol.dispose]();
   });
 });
@@ -370,8 +412,9 @@ describe('a Galaxy whose own nodes were deleted has them back at its next start'
     a.admin[Symbol.dispose]();
   });
 
-  // MUTATION: undelete on any `NodeNotFoundError`, the parent's included → `messages` comes back
-  // under a `chat` that could not.
+  // MUTATIONS: undelete on any `NodeNotFoundError`, the parent's included → `messages` comes back
+  // under a `chat` that could not. Let what the plane throws for `chat` out of `onStart` → every call
+  // to the Galaxy fails.
   it('a chat that cannot come back, its slug taken, leaves messages deleted rather than undeleting it beneath', async () => {
     const a = await app();
     await tombstone(a.scope, CHAT_NODE_ID);
@@ -391,6 +434,8 @@ describe('a Galaxy whose own nodes were deleted has them back at its next start'
     expect(await a.probe((g) => g.resources.read(V, crypto.randomUUID()))).toBeNull();
     const now = await slugs(a.scope);
     expect([now[CHAT_NODE_ID], now[MESSAGES_NODE_ID]]).toEqual([undefined, undefined]);
+    expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.onStart' && e.message === 'tree restore failed' && e.data?.name === a.scope)
+      .map(({ level, data }) => [level, data!.nodeId, (data!.error as Error).name])).toEqual([['error', CHAT_NODE_ID, 'SlugTakenError']]);
     a.admin[Symbol.dispose]();
   });
 });

@@ -52,7 +52,8 @@ const MAX_ROUNDS = 50;
 
 export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
   #resources!: Resources
-  #turns!: AgentTurns<AppAgentHost>
+  /** `protected`, so a test's Star can answer a call that waits. */
+  protected turns!: AgentTurns<AppAgentHost>
   #sources!: AppAgentSources
   #toolArgs?: ParserValidator
 
@@ -63,13 +64,13 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
     // Before the plane, which asks it for a Profile as it writes its first grants.
     this.#sources = new AppAgentSources({
       kv: this.ctx.storage.kv, lmz: () => this.lmz, app: appOfStar(this.ctx.id.name!), log: 'nebula.Star', waitMs: FIRST_CALLS_MS,
-      answered: (chat, call, outcome) => this.#turns.answered(chat, call, outcome),
+      answered: (chat, call, outcome) => this.turns.answered(chat, call, outcome),
     })
     this.#resources = new Resources(this.ctx, () => this.lmz, this.#ontologySource(), (mutations) => this.#takeUpPosts(mutations), {
       syncPage: () => this.syncPageFigures(), hostNode: chatsNodeOf(this.ctx.id.name!), profileIdOf: (sub) => this.#sources.invitedProfile(sub),
     })
-    this.#turns = new AgentTurns(this.turnParts())
-    this.#turns.resume()
+    this.turns = new AgentTurns(this.turnParts())
+    this.turns.resume()
   }
 
   // ─── The app's agent ───────────────────────────────────────────────
@@ -121,7 +122,7 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
     for (const nodeId of nodes) {
       try {
         if (!this.#isChat(nodeId)) continue;
-        this.#turns.start(nodeId);
+        this.turns.start(nodeId);
         this.#runDaily();
       } catch (error) {
         debug('nebula.Star.turn').error('a post was not taken up', { instanceName: this.lmz.instanceName, chat: nodeId, error });
@@ -140,7 +141,7 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
   /** Reached only from this Star's own alarm, so it carries no `@mesh()`. */
   async dailyRun(): Promise<void> {
     const star = this.lmz.instanceName!;
-    await this.lmz.asAgentPrincipal(agentOfStar(star), () => speakInQuietChats({ star, plane: this.#resources, sources: this.#sources, turns: this.#turns }));
+    await this.lmz.asAgentPrincipal(agentOfStar(star), () => speakInQuietChats({ star, plane: this.#resources, sources: this.#sources, turns: this.turns }));
   }
 
   #isChat(nodeId: string): boolean {

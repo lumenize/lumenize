@@ -273,7 +273,7 @@ turns.resume();                    // as the Galaxy starts: a turn that a restar
 | **What the page is sent** | a fixed line for each step | a line that can name the file, once the call has run, and the model's reasoning as it comes |
 
 - **What ends a turn, and what the model is sent, are each worked out from the rounds in storage.** So a run that goes on after a restart comes to the same answer as the run that was cut off.
-- **The first part of an answer is stored before the rest is asked for.** The round comes first, with the build's report on its call. The record comes next, and says which round and which call the turn waits on. Only then does the Galaxy ask `.dev` to install the build. So an answer always finds the wait it belongs to, however soon it comes. It is added to that call, even when the round has calls after it that have not run.
+- **The first part of an answer is stored before the rest is asked for.** The round comes first, with the build's report on its call. The record comes next, and says which call the turn waits on. Only then does the Galaxy ask `.dev` to install the build. So an answer always finds the wait it belongs to, however soon it comes. It is added to that call, even when the round has calls after it that have not run.
 - **A run of Studio's ends before the next one begins.** Today's shared code begins the next turn inside the run that just replied, and an app's agent has nothing to clean up between them. Studio has one build box, and the end of a run destroys it. If that came after the next run had started, it would destroy the next run's box.
 - **A wait for `.dev` ends even if the Galaxy restarts meanwhile.** The shared code counts a wait's time in memory. When the Galaxy is evicted, nothing counts it until something wakes the Galaxy. For a build, the Galaxy keeps the alarm it sets today, 60 seconds out. The alarm wakes it, and gives the turn the same words as today if `.dev` stayed silent (D39).
 - **The chat floor is checked in one place** (D41). It is the check that a person may post in this chat, made just before a tool runs, under the claims on the post that the call names. It stands ahead of every call that names a post, so no tool is exempt. `invite` and `set_agent_profile` also check that the person is an admin, who always passes this check. `mark_complete` names no post, and calls no method of the Galaxy's.
@@ -761,3 +761,48 @@ The order is DI11's. Its third step is phases 3 and 4 here, since the shared cod
 - **The line, in the same file.** It counts a step at zero, or writes "1 steps". It can always be opened, or never. It is never a button.
 - **`turn-liveness.test.ts`.** The reader does not know the mark of a step, of a pending call, or of a reply's own words. It counts a pending call as a step. It finds a mark in the middle of a line. It takes one line as the last words where there are more, or takes an empty one.
 - **`studio-chat-reload`.** The text is drawn without `MarkdownView`. The reply has one picture. The line shows no steps. A click leaves the URL alone.
+
+### Phase 3
+
+**For the human**
+
+- **Nothing a person sees changed.** An app's agent runs on the same code as before, and Studio's own turns move over in phase 4.
+- **The agent's grant comes back sooner.** When an admin revokes the grant of Studio's agent, it is back as soon as the Galaxy starts again. It used to wait for the next post.
+- **A chat that an admin deletes while the agent works is back at once,** with everyone's grants, and the agent finishes its turn.
+
+**Retro notes**
+
+- **With a scripted model, a whole turn runs before any timer fires.** A test that resets the Star at a chosen point has to hold the run there on a promise that never resolves. A `setTimeout` of no time fires only once the turn has really waited for something.
+- **A test Worker's entry may import nothing that imports `cloudflare:test`.** `more-parts.ts` did, by way of a helper, and the whole lane failed to start.
+
+**The runs, and the evidence for each criterion**
+
+- **DI12's rows.** `agent-turn-parts.test.ts` holds them, with a Star whose turns are handed every part. No row had to leave the table.
+- **An app's agent.** `app-agent*.test.ts` pass. The diff of `app-agent.test.ts` holds the one change that the criterion names, a second test for a cut-off call that names no post, and the import of one helper that moved.
+- **The scenarios.** `galaxy-builds-its-tree` passes on its first run, and so do the five that the criterion names. The phase changes neither the store nor the page, so no wider run was due. The scenarios of Studio's own turns run in phase 4, which moves them.
+- **The suites.** `apps/nebula` ran 202 test files with 2119 tests passing. That is one file and 29 tests more than phase 2, `agent-turn-parts.test.ts` and the new cases beside it. `packages/resources` ran 26 with 467, as before. `npm run type-check` exits 0.
+- **The grep for either agent's name in `agent-turn.ts` prints nothing.** `#writeAgentGrantBack` is gone from `galaxy.ts`, and `CHAT_NODE_ID` from `OWN_NODES`.
+- **The Galaxy's next start, on a real stack.** `galaxy-builds-its-tree` leaves the Galaxy idle until Cloudflare's runtime drops it from memory, and then reads the grant. It left memory within the first 15 seconds that the scenario waits, on a local stack.
+
+**Close-out notes**
+
+- DI12 said that a waiting turn's record names the round and the call. It names the call, since the call that waits is always in the turn's last round.
+
+**`/simplify`.** What the model is sent of a round is now made once in a run, where each request used to make it again for every round so far. A turn's record no longer holds what its rounds already say. The rule for whether a call names a post is written once. A few things that the reviews raised were left alone:
+
+- **`replyFor` stays optional.** Making it required would hand a Star one of DI12's parts, and D21 says it takes none.
+- **The end of a run may still be something to wait for.** Only the test's part makes use of that today. DI12 says that a run ends before the next begins, and this holds whatever its end does.
+- **A tool may still send its own question.** An app's `invite` does. Moving it would change how an app's agent hears of an address that is no address.
+
+The second pick was `certificate.ts`. Its decisions had nothing to simplify. Its client of Cloudflare's API joins in headers that no caller passes. No test covers that client, so it was left as it is. The first name drawn, `model-call.ts`, was drawn again, since phase 4 changes that file.
+
+**The mutations run,** each caught on the assertion's own message:
+
+- **What the model is sent, and how it is called.** One temperature for every request. A refused call counts as nothing to fix, or what a tool asks for does, or the lower temperature stays on. A file's content is not sent in place of its id, or is read again for each request. The line that asks for a fix comes ahead of the results. `mark_complete` takes a post.
+- **What ends a turn.** Repeats are counted in memory, or over the whole turn, or without the post. A cut-off call counts, or a tool that may repeat does. The calls after the end run. A refused call ends the turn.
+- **How a turn ends.** The op that goes with a reply is committed by itself. Every stop is logged as one. The reply has no line for its stop.
+- **An answer that comes later.** The first part is lost. A second answer is taken. The question goes out before the record says that the turn waits. A question that throws is not told. The wait does not start again.
+- **Around a run.** Its end is left out when it throws, or comes after the next run has begun. The timer outlives it.
+- **`galaxy-builds-its-tree`, the test.** The grant is written at every start. It is compared with `chat`'s own grants alone, or asked for as a read. The restore is missing at the start, at a post or at the delete. It comes after the agent's read, or after an `await`. A throw from it escapes `onStart`. The plane logs nothing.
+- **`galaxy-builds-its-tree`, the scenario.** The restore is missing at the start, at a post or at the delete, or comes after the agent's read. A post lowers the agent's `admin` to `write`.
+- **`app-agent.test.ts`.** A cut-off call loses its claims, or takes the first post's when it names none.

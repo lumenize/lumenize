@@ -5,7 +5,7 @@
  * (StarTest, NebulaClientTest), and provides the Worker entrypoint.
  */
 
-import { mesh, rawRpc, splitAddress, requireDominionHere } from '@lumenize/mesh';
+import { mesh, NEBULA_SUB, rawRpc, splitAddress, requireDominionHere } from '@lumenize/mesh';
 import type { Continuation, RecordedClaims } from '@lumenize/mesh';
 import { debug } from '@lumenize/debug';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
@@ -23,7 +23,8 @@ export {
 // Re-export auth classes (defined in Mesh's auth layer, but wrangler needs them here)
 export { AuthRegistry, AuthEmailSender } from '@lumenize/mesh/auth';
 import { Profile, type ProfilePublicFields, type ProfileSnapshot } from '@lumenize/mesh/auth/profile';
-import { Later, type ChatRecord } from '../../../src/agent-turn';
+import { Later, type CallAt, type ChatRecord, type Outcome } from '../../../src/agent-turn';
+import { KV_ASKED, KV_MORE_PARTS, moreParts, type MoreParts } from './more-parts';
 import type { ModelLanes } from '../../../src/model-call';
 
 /** A profileId that forces `Profile`'s scoped-admin registry read to throw — the fail-closed probe. */
@@ -123,7 +124,7 @@ export class ProfileTest extends Profile {
 
 // Import classes needed for test subclasses
 import {
-  Star, Galaxy, StudioClient,
+  CHAT_NODE_ID, Star, Galaxy, StudioClient,
 } from '@lumenize/nebula';
 import { ABOUT_ID, ABOUT_NODE_ID, END_OF_TIME, InstallerRequiredError, NebulaClient, ORG_TREE_QUERY, storedHashOf } from '@lumenize/resources';
 import { parse } from '@lumenize/structured-clone';
@@ -234,6 +235,7 @@ const KV_CLEF_SCRIPT = 'test:clefScript';
 const KV_CLEF_ASKED = 'test:clefAsked:';
 const KV_STAR_SCRIPT = 'test:starScript';
 const KV_STAR_REQUEST = 'test:starRequest:';
+const KV_STAR_TEMPERATURE = 'test:starTemperature:';
 const KV_STAR_TOOLS = 'test:starTools';
 const KV_STAR_DEADLINE = 'test:starDeadline';
 const KV_TOOL_RUNS = 'test:toolRuns';
@@ -338,6 +340,8 @@ export class StarTest extends Star {
   modelRequestsForTest(): Array<Array<{ role: string; content: string }>> {
     return this.#sent(KV_STAR_REQUEST);
   }
+  /** Test-only: the temperature of each request the model was sent, oldest first. */
+  temperaturesForTest(): number[] { return this.#sent<number>(KV_STAR_TEMPERATURE); }
   /** Test-only: the arguments of each tool the model was last offered, by the tool's name. */
   toolsOfferedForTest(): Record<string, OfferedTool> { return this.ctx.storage.kv.get(KV_STAR_TOOLS) ?? {}; }
 
@@ -345,8 +349,9 @@ export class StarTest extends Star {
    *  counts its runs in storage and waits to be released: a restart during it leaves a call that
    *  took effect and has no outcome. */
   protected override turnParts(): ReturnType<Star['turnParts']> {
-    const parts = super.turnParts();
     const { kv } = this.ctx.storage;
+    const own = super.turnParts();
+    const parts = kv.get(KV_MORE_PARTS) ? { ...own, ...moreParts(own, kv, () => this.turns) } : own;
     const [read] = parts.tools;
     return {
       ...parts,
@@ -360,7 +365,7 @@ export class StarTest extends Star {
         ...tool,
         run: (...given) => {
           const result = tool.run(...given);
-          return result instanceof Later ? new Later(kv.get<number>(KV_WAIT) ?? result.waitMs, result.unanswered) : result;
+          return result instanceof Later ? new Later(kv.get<number>(KV_WAIT) ?? result.waitMs, result.unanswered, result.more) : result;
         },
       })), {
         ...read!, line: 'Waiting for the test',
@@ -373,6 +378,18 @@ export class StarTest extends Star {
       }],
     };
   }
+  /** Test-only: hand the turns what only some agents hand them, from the Star's next start. */
+  giveMorePartsForTest(parts: MoreParts): void { this.ctx.storage.kv.put(KV_MORE_PARTS, parts); }
+  /** Test-only: the call a tool of those sent off last. */
+  askedForTest(): CallAt { return this.ctx.storage.kv.get<CallAt>(KV_ASKED)!; }
+  /** Test-only: answer it, once with each of these, in one synchronous step. */
+  answerForTest({ chat, call }: CallAt, ...outcomes: Outcome[]): void {
+    for (const outcome of outcomes) this.turns.answered(chat, call, outcome);
+  }
+  waitsForTest({ chat, call }: CallAt): ReturnType<Star['turns']['waitsFor']> { return this.turns.waitsFor(chat, call); }
+  waitAgainForTest({ chat, call }: CallAt): void { this.turns.waitAgain(chat, call); }
+  /** Test-only: put a chat's record back as it was. */
+  putChatRecordForTest(chat: string, record: ChatRecord): void { this.ctx.storage.kv.put(`chat:${chat}`, record); }
   toolRunsForTest(): number { return this.ctx.storage.kv.get<number>(KV_TOOL_RUNS) ?? 0; }
 
   /** Everything the models were sent, by the prefix it is kept under. */
@@ -385,8 +402,11 @@ export class StarTest extends Star {
   }
   /** Keep what a model was sent, and answer what its script says to do next. */
   #next<T>(script: string, prefix: string, sent: unknown): T | undefined {
-    this.ctx.storage.kv.put(`${prefix}${String(this.#sent(prefix).length).padStart(4, '0')}`, sent);
+    this.#keepSent(prefix, sent);
     return this.#shift(script);
+  }
+  #keepSent(prefix: string, sent: unknown): void {
+    this.ctx.storage.kv.put(`${prefix}${String(this.#sent(prefix).length).padStart(4, '0')}`, sent);
   }
 
   async #clef(state: string): Promise<Response> {
@@ -402,7 +422,8 @@ export class StarTest extends Star {
   protected override modelLanesFor(chat: string): ModelLanes {
     const run = async (model: string, body: unknown): Promise<Response> => {
       if (model.endsWith('/clef-2')) return this.#clef((body as { state: string }).state);
-      const { messages } = body as { messages: unknown };
+      const { messages, temperature } = body as { messages: unknown; temperature: number };
+      this.#keepSent(KV_STAR_TEMPERATURE, temperature);
       const steps = this.#next<ModelStep[]>(KV_STAR_SCRIPT, KV_STAR_REQUEST, messages);
       const toAnswer = [...new Set([...JSON.stringify(messages).matchAll(/- the post `([^`]+)`/g)].map(([, id]) => id))];
       const named = toAnswer.length === 1 ? { post: toAnswer[0] } : {};
@@ -423,7 +444,8 @@ export class StarTest extends Star {
           else if ('reasoning' in step) await delta({ reasoning_content: step.reasoning });
           else if ('text' in step) await delta({ content: step.text });
           else if ('tool' in step) {
-            const args = typeof step.args === 'string' ? step.args : JSON.stringify({ ...named, ...(step.args as object) });
+            const takesPost = tools.some(({ function: { name, parameters } }) => name === step.tool && 'post' in parameters.properties);
+            const args = typeof step.args === 'string' ? step.args : JSON.stringify({ ...(takesPost ? named : {}), ...(step.args as object) });
             const index = calls++;
             await delta({ tool_calls: [{ index, id: `call-${crypto.randomUUID()}`, type: 'function', function: { name: step.tool, arguments: '' } }] });
             await delta({ tool_calls: [{ index, function: { arguments: args.slice(0, 5) } }] });
@@ -847,6 +869,15 @@ const KV_HOLD_ROUND_READ = 'test:holdRoundRead';
 const PAUSED = 'paused between rounds (test)';
 
 export class GalaxyTest extends Galaxy {
+  /** Test-only: `nebula.GalaxyTest.committed` logs whether the agent may write at `chat`, as the
+   *  Galaxy's own hearing of a commit returns and before anything awaits. */
+  protected override onChatCommitted(mutations: Map<string, Snapshot>): void {
+    super.onChatCommitted(mutations);
+    debug('nebula.GalaxyTest.committed').debug('heard', {
+      name: this.ctx.id.name, ids: [...mutations.keys()], agentHolds: this.grantsForTest(NEBULA_SUB).find(({ nodeId }) => nodeId === CHAT_NODE_ID)?.permission,
+    });
+  }
+
   @mesh()
   override get resources(): Galaxy['resources'] {
     if (failingGalaxyReads.has(this.lmz.instanceName!)) throw new Error('a Galaxy that fails, in a test');
@@ -1306,7 +1337,7 @@ export class GalaxyTest extends Galaxy {
   }
 
   /** Seed the fake-model script for turns the REAL commit hook will trigger (a
-   *  `postUserMessage` commit fires `#onChatCommitted` in the same isolate, so the
+   *  `postUserMessage` commit fires `onChatCommitted` in the same isolate, so the
    *  seeded script is what its generation consumes). Ephemeral by design. */
   @mesh(requireDominionHere)
   seedChatScriptForTest(script: unknown[]): void {

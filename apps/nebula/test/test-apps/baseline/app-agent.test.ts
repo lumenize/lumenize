@@ -9,11 +9,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { APP_CHATS_NODE_ID, ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
 import { AGENTS_FILES_NODE_ID } from '../../../src/chat-constants';
-import { hear, linesIn, partSince, scriptedStar, toAnswer, watchLogs, writtenSince, type Piece } from './scripted-star';
+import { hear, linesIn, partSince, scriptedStar, toAnswer, watchLogs, words, writtenSince } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest, type StarTest } from './index';
 
 const { logged, untilHeld, untilLogged } = watchLogs();
-const words = (pieces: Piece[]): string => pieces.map(({ text }) => text).join('');
 /** What the model is told a person is called who has given no name, as nobody here has. */
 const NAMELESS = 'someone who has given no name yet';
 /** The posts of each entry in the turns' log that has this message. */
@@ -234,8 +233,9 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     app.dispose();
   });
 
-  // MUTATIONS: leave the call as it was found, and the tool runs twice.
-  it('never runs again a tool that a restart cut off, and tells the model', async () => {
+  // MUTATIONS: leave the call as it was found, and the tool runs twice. Store the error alone, and the
+  // round says nothing of whose claims the call ran under.
+  it('never runs again a tool that a restart cut off, tells the model, and keeps whose claims it ran under', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([]);
     await app.script([{ tool: 'wait_for_test', args: { id: 'x' } }], [{ text: 'It was cut off.' }]);
@@ -244,8 +244,31 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     await app.restart();
     expect((await app.reply(chat, post)).value.content).toBe('It was cut off.');
     expect(await app.star().toolRunsForTest()).toBe(1);
-    expect((await app.rounds())[0]!.calls[0]!.error).toMatch(/^The app restarted while this ran/);
+    const [cut] = (await app.rounds())[0]!.calls;
+    expect(cut!.error).toMatch(/^The app restarted while this ran/);
+    expect({ post: cut!.messageSnapshot?.id, sub: cut!.claims?.sub, act: cut!.claims?.act?.sub }).toEqual({ post, sub: app.sally.sub, act: app.agent });
     expect((await app.requests())[1]!.at(-1)).toMatchObject({ role: 'tool', content: expect.stringContaining('The app restarted while this ran') });
+    app.dispose();
+  });
+
+  // A call that names no post of the turn's is refused before it runs, so a restart cuts one off only
+  // between the step that stores its round and the next. No test can stop there, so the stored round is
+  // changed to name such a post. MUTATION: take the turn's first post where the call names none, and the
+  // call has Sally's claims.
+  it('and a call cut off that names no post of the turn has the error alone', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    await app.script([{ tool: 'wait_for_test', args: { id: 'x' } }], [{ text: 'It was cut off.' }]);
+    const post = await app.post(app.sally, chat, 'Wait.');
+    await untilHeld();
+    const changed = await app.inside(({ storage }) => storage.sql.exec(
+      `UPDATE Snapshots SET value = replace(value, ?, ?) WHERE typeName = '_ChatRound'`, post, crypto.randomUUID()).rowsWritten);
+    expect(changed).toBeGreaterThan(0);
+    await app.restart();
+    await app.reply(chat, post);
+    const [cut] = (await app.rounds())[0]!.calls;
+    expect(Object.keys(cut!).sort()).toEqual(['error', 'raw']);
+    expect(cut!.error).toMatch(/^The app restarted while this ran/);
     app.dispose();
   });
 

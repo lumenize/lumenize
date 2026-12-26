@@ -15,14 +15,16 @@ export interface MessageSnapshot { id: string; validFrom: string }
  * The DAG node the whole conversation hangs from: a node of its own beneath the Galaxy's root, at a
  * fixed id as the root's is, so a grant on it covers the chat and nothing a later node beside it
  * holds. Its children are {@link MESSAGES_NODE_ID}, where the thread lives, with
- * {@link AGENTS_FILES_NODE_ID} beneath it, and {@link ROUNDS_NODE_ID}, where each turn's rounds live. A grant here reaches both, so it is where
- * whoever sees the chat gets `read`, and where the agent holds its `write`.
+ * {@link AGENTS_FILES_NODE_ID} beneath it, and {@link ROUNDS_NODE_ID}, where each turn's rounds live.
+ * A grant here covers both, so it is where whoever sees the chat gets `read`, and where the agent holds
+ * its `write`.
  *
- * Nobody's request creates these nodes. The Galaxy creates them in its own `onStart`, as its
- * system principal, through the call a page makes, and only where one is absent, so a node an
- * admin has renamed or moved stays as they left it. The agent holds no membership, so its `write`
- * here is its only way to read the thread, post and store its rounds (ADR-025). An admin can
- * revoke it, and the Galaxy writes it back at its next start or at the next post.
+ * Nobody's request creates these nodes. The plane creates this one wherever it builds a Galaxy's tree,
+ * and the Galaxy creates the ones beneath it in its own `onStart`, through the call a page makes. Both
+ * write as the Galaxy's system principal, and only where a node is absent, so one an admin has renamed
+ * or moved stays as they left it. The agent holds no membership, so its `write` here is its only way to
+ * read the thread, post and store its rounds (ADR-025). An admin can revoke it, and the plane writes it
+ * back at the Galaxy's next start or at the next post.
  */
 export const CHAT_NODE_ID = '00000000-0000-4000-8000-000000000004';
 

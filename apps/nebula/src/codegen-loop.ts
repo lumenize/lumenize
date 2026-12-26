@@ -582,6 +582,7 @@ export type StopReason =
   | 'max-depth'       // maxToolDepth cap
   | 'loop-detected'   // identical tool-call repeat OR repeated model text
   | 'no-tool-calls'   // model replied with text only (m2c) — safe termination
+  | 'empty-reply'     // the model replied with no text and no tool call
   | 'build-unavailable' // the container step failed TWICE in one turn — nothing the model writes changes that
   | 'conflict'        // another writer changed a round of this turn
   | 'interrupted'     // a wake found the same model call cut off twice
