@@ -83,8 +83,8 @@ export interface ChatRecord {
 /** Where a turn is: the chat, and the post in it that the turn answers, if it answers one. */
 export interface TurnAt { chat: string; post?: MessageSnapshot }
 
-/** Where a tool runs: its turn, and an id for the call, which a later answer brings back. */
-export interface CallAt extends TurnAt { call: string }
+/** Where a tool runs: the chat, and an id for the call, which a later answer brings back. */
+export interface CallAt { chat: string; call: string }
 
 /** One tool an agent has. `Host` is what its tools are handed to work with. */
 export interface AgentTool<Host> {
@@ -96,8 +96,9 @@ export interface AgentTool<Host> {
   line: string;
   /** Whether a turn that answers no post has it too. It then runs as the agent, under no person's claims. */
   withoutPost?: true;
-  /** Runs under the claims on the post its turn answers, with this agent as their `act`. Answers its
-   *  result, or a {@link Later}. */
+  /** Runs under the claims on the post its call is for, with this agent as their `act`. Answers its
+   *  result, or a {@link Later}. {@link AgentTurns} adds the argument that names the post, and `args`
+   *  is without it. */
   run(host: Host, args: any, at: CallAt): unknown;
 }
 
@@ -147,6 +148,13 @@ const MOST_CUTS_BEFORE_PROMPT = 4;
 const FAILED_POST = 'Something went wrong, and I couldn\'t finish. Anything I had already changed stays changed. Post again to ask once more.';
 const LATE_POST = 'This took too long, so I stopped. Anything I had already changed stays changed. Post again to ask once more, for a smaller part of it if you can.';
 
+/** The argument by which a call names the post it is for. No tool may have one of its own by this name. */
+const POST_ARGUMENT = 'post';
+const POST_PARAMETER = {
+  type: 'string',
+  description: 'The id of the post that this call is for. The call runs with the access of whoever wrote it. Leave it out only when you have one post to answer.',
+};
+
 /** What the model reads for a call that a restart cut off. */
 const CUT_OFF: Outcome = { error: 'The app restarted while this ran, so it may have taken effect or not. Read what it would have changed before you send it again.' };
 
@@ -164,6 +172,28 @@ const chatKey = (chat: string): string => `chat:${chat}`;
 
 /** `round` with its call at `i` replaced. */
 const withCall = (round: StoredRound, i: number, call: StoredCall): StoredRound => ({ ...round, calls: round.calls.map((held, j) => (j === i ? call : held)) });
+
+/** A tool's definition with the argument that names the post, for a turn that has one to answer. */
+const takingPost = ({ type, function: { parameters, ...rest } }: AgentTool<never>['definition']): AgentTool<never>['definition'] => ({
+  type, function: { ...rest, parameters: { ...parameters, properties: { [POST_ARGUMENT]: POST_PARAMETER, ...parameters.properties } } },
+});
+
+/**
+ * Which of `posts`, the ones a turn is to answer, a call is for, and its arguments without the one
+ * that says so. A turn that answers no post has none for a call to name, so there the argument stays
+ * where it is, and the check on the tool's own arguments refuses it.
+ */
+function postOf(posts: readonly MessageSnapshot[], args: unknown): { post?: MessageSnapshot; args: unknown } | { error: string } {
+  if (posts.length === 0) return { args };
+  const isObject = args !== null && typeof args === 'object' && !Array.isArray(args);
+  const { [POST_ARGUMENT]: named, ...own } = (isObject ? args : {}) as Record<string, unknown>;
+  const post = named === undefined && posts.length === 1 ? posts[0] : posts.find(({ id }) => id === named);
+  if (post) return { post, args: isObject ? own : args };
+  const ids = posts.map(({ id }) => id).join(', ');
+  return { error: named === undefined
+    ? `you have several posts to answer, so say in ${POST_ARGUMENT} which one this call is for: ${ids}`
+    : `${POST_ARGUMENT} is ${JSON.stringify(named)}, which is no post you are to answer. Name one of these: ${ids}` };
+}
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -538,7 +568,7 @@ export class AgentTurns<Host> {
       ...caller, log, about: { ...this.#about(run), round: index },
       onPiece: (piece) => run.stream.piece(piece),
       onTry: () => run.stream.signal(),
-    }, { messages: await withPictureBytes(sentIn(run), pictureBytes), tools: this.#toolsOf(run.turn).map(({ definition }) => definition), params });
+    }, { messages: await withPictureBytes(sentIn(run), pictureBytes), tools: this.#toolsOf(run.turn).map(({ definition }) => (run.turn.post ? takingPost(definition) : definition)), params });
     run.stream.flush();
     return roundOf(index, parseModelTurn(raw));
   }
@@ -546,11 +576,14 @@ export class AgentTurns<Host> {
   /** Run one tool call, and answer it with what it came to, or with nothing where that comes later. */
   async #call(run: Run, { raw }: StoredCall): Promise<StoredCall | undefined> {
     const { plane, lmz, agent, host, toolArgs } = this.#parts;
-    const { chat, turn, turn: { post } } = run;
-    const { name, args, argsParseError } = parseToolCall(raw, 0);
+    const { chat, turn } = run;
+    const { name, args: sent, argsParseError } = parseToolCall(raw, 0);
     const tool = this.#toolsOf(turn).find(({ definition }) => definition.function.name === name);
     if (!tool) return { raw, error: `there is no tool '${name}'` };
-    if (args === undefined) return { raw, error: `the arguments of ${name} are not JSON: ${argsParseError}` };
+    if (sent === undefined) return { raw, error: `the arguments of ${name} are not JSON: ${argsParseError}` };
+    const named = postOf(turn.post ? [turn.post] : [], sent);
+    if ('error' in named) return { raw, error: named.error };
+    const { post, args } = named;
     const misfit = await toolArgsError(toolArgs(), { name, argsType: tool.argsType, properties: tool.definition.function.parameters.properties }, args);
     if (misfit) return { raw, error: misfit };
     // The turn may have run out of time during that check, and its post then says that it stopped.
@@ -562,7 +595,7 @@ export class AgentTurns<Host> {
     try {
       result = await actForPost(plane, agent(), post, () => {
         if (post) acted = { messageSnapshot: post, claims: toRecordedClaims(lmz().callContext.originAuth!.claims as unknown as AuthClaims) };
-        return tool.run(host, args, { chat, post, call });
+        return tool.run(host, args, { chat, call });
       });
       const shown = pictureIn(result);
       if (shown) requireRoom(attachmentLabel(shown.file), shown.picture.bytes, pictureBytesOf(sentIn(run)));

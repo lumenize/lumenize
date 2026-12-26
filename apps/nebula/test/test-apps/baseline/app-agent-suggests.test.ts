@@ -28,7 +28,8 @@ async function quietApp() {
   const alone = await app.sally.client.chats.open([]);
   const both = await app.sally.client.chats.open([app.sam.sub]);
   await app.script([{ text: 'A crumble.' }], [{ text: 'Hello, both.' }]);
-  await app.ask(app.sally, alone, 'What can I bake?');
+  const hers = await app.post(app.sally, alone, 'What can I bake?');
+  await app.reply(alone, hers);
   await app.ask(app.sally, both, 'Hello.');
   const [{ due }] = await app.star().jobsForTest() as unknown as [{ due: number }];
 
@@ -37,6 +38,8 @@ async function quietApp() {
   at(1);
   return {
     ...app, alone, both, at,
+    /** Her first post, which has its reply. */
+    hers,
     /** Run what is due, and answer the posts in which the agent has spoken first to Sally alone. */
     run: async (): Promise<string[]> => {
       await app.star().runDueJobsForTest();
@@ -92,7 +95,10 @@ describe('the daily run', { timeout: 60_000 }, () => {
     await notesOn(app.sally.profileId, app.sally.client.claims as unknown as RecordedClaims, { star: app.dev, write: ['- Her knee is bad.'] });
     const heard = await hear(app.sally, app.alone);
     await app.script(
-      [{ tool: 'open_file', args: { path: 'ideas.md' } }, { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } }],
+      [
+        { tool: 'open_file', args: { path: 'ideas.md' } }, { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } },
+        { tool: 'open_file', args: { path: 'ideas.md', post: app.hers } },
+      ],
       [{ text: 'Plan the week?' }],
     );
     expect(await app.run()).toEqual(['Plan the week?']);
@@ -101,8 +107,9 @@ describe('the daily run', { timeout: 60_000 }, () => {
     expect(calls[0]!.result).toBe('Ask whether they want to plan the week.');
     expect(calls[1]!.error).toMatch(/query_resources/);
     expect(calls[1]!.result).toBeUndefined();
+    expect(calls[2]!.error).toBe('unknown key on open_file args: \'post\'');
     expect(calls.every(({ claims, messageSnapshot }) => claims === undefined && messageSnapshot === undefined)).toBe(true);
-    expect((logged('nebula.Star.turn', 'request').at(-1)!.data as { tools: string[] }).tools.sort()).toEqual(['find_people', 'open_file']);
+    expect(await app.star().toolsOfferedForTest()).toEqual({ find_people: ['name'], open_file: ['path', 'offset'] });
     const sent = (await app.requests()).at(-1)!.map(({ content }) => JSON.stringify(content)).join('\n');
     expect(sent).toContain('# You speak first');
     expect(sent).toContain('What can I bake?');

@@ -102,7 +102,7 @@ export const PLATFORM_FIELDS: FieldsMap = {
       "reason": "an array",
       "optional": false
     },
-    "closing": {
+    "posts": {
       "kind": "unsupported",
       "reason": "an array",
       "optional": true

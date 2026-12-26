@@ -391,6 +391,41 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
     app.dispose();
   });
 
+  // MUTATIONS: take whatever post the call names. Hand the tool the name along with its own arguments.
+  // Leave the argument out of the tools that are sent.
+  it('is for the post a call names, and nothing where it names one the turn does not answer', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    const elsewhere = await app.post(app.sam, app.lists, 'A note on the list.');
+    await app.script([{ text: 'Hello.' }]);
+    const earlier = await app.post(app.sally, chat, 'Hello?');
+    const { id: mine } = await app.reply(chat, earlier);
+    await app.settled(chat, earlier);
+
+    const add = (post: unknown) => ({ tool: 'write_resources', args: { post, ops: { 'new:item': { op: 'create', typeName: 'Item', nodeId: app.lists, value: { name: 'Eggs', bought: false } } } } });
+    await app.script([{ hold: true }, add(mine), add(earlier), add(elsewhere), add(7)], [{ text: 'None of those.' }]);
+    const asked = await app.post(app.sally, chat, 'Add eggs.');
+    await untilLogged('nebula.StarTest.hold', 'held');
+    for (const args of Object.values(await app.star().toolsOfferedForTest())) expect(args[0]).toBe('post');
+    await app.star().releaseForTest();
+    const refused = await app.callsOf((await app.reply(chat, asked)).id);
+    expect(refused.map(({ error }) => error)).toEqual([mine, earlier, elsewhere, 7]
+      .map((named) => `post is ${JSON.stringify(named)}, which is no post you are to answer. Name one of these: ${asked}`));
+    expect(refused.every((call) => !('claims' in call))).toBe(true);
+    expect(await app.items(app.lists)).toEqual([]);
+    await app.settled(chat, asked);
+
+    const read = { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } };
+    await app.script([{ hold: true }, read], [{ text: 'Nothing.' }]);
+    const last = await app.post(app.sally, chat, 'What is on the list?');
+    await untilLogged('nebula.StarTest.hold', 'held', 2);
+    await app.script([{ ...read, args: { ...read.args, post: last } }], [{ text: 'Nothing.' }]);
+    await app.star().releaseForTest();
+    const allowed = await app.callsOf((await app.reply(chat, last)).id);
+    expect(allowed.map(({ messageSnapshot, claims, error }) => [messageSnapshot?.id, claims?.sub, error])).toEqual([[last, app.sally.sub, undefined], [last, app.sally.sub, undefined]]);
+    app.dispose();
+  });
+
   it('says in the log of each call to the model whose post it answers', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([app.sam.sub]);

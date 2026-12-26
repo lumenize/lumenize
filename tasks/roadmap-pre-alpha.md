@@ -133,6 +133,34 @@ What these files say about Studio's agent alone stays true until RM401, whose fi
   - The other `app-agent-…` scenarios pass.
 - **Reviewers who did not build it check whose claims each call runs under,** since this section had no review of its own (Larry chose to build it without a task file, 2026-12-25).
 
+**Phases** (Claude, 2026-12-25). Each one ends with its tests passing and a commit:
+
+1. **A call names its post.** `_ChatRound.closing` becomes `posts`. Each tool takes `post`, and a turn still has one post.
+2. **A turn takes in every post.** The turn's record, the prompt, the notes, the files and the reply cover several posts. Each new post is shown before the next call to the model.
+3. **What the agent, the docs and the rules say.** The two edits to `AGENTS.md`, what each tool says of itself, `website/docs/nebula/app-agent.md`, and the approved words above.
+4. **The live scenarios.** Sam and Sally each ask for something while a turn runs, and the "sure" check runs ten times.
+
+Then come the reviewers, the full suites and the sweep.
+
+**Decided in the build** (Claude, 2026-12-25). The section left these open:
+
+- **`takenThrough` replaces `settledThrough` on the chat's record.** It names the newest post of a person's that a turn has taken in, whether the agent answers it or passed it over. The write that puts posts into a turn moves it. A mesh node's moments only go forward, so every post after it is new. A passed-over post is not after it, so nobody asks about it again. A post that comes during the last call to the model is after it, so it starts the next turn.
+- **The progress stream names the turn's first post to answer, and keeps to it for the whole turn.** The page in `packages/ui/src/running-turn.ts` starts its clock again when that id changes, and takes the turn as over once a reply answers it. The reply answers every post of the turn, so the first one does both. Nothing is sent until the turn knows that a post is for the agent. RM401's page needs an id that never changes too.
+- **A new post is on the turn's record before the model is shown it.** The record holds what the model is sent of it, its notes and files included, and which call it goes ahead of. So a restart during that call sends the same posts in the same place, and Clef 2 is not asked again. A post that came meanwhile is added after them. After a restart before that write, the post is still new, and it is taken in again from the start.
+- **A person who posts while the agent speaks first ends that turn, as today.** Its prompt has no post to answer, and its tools have nobody's claims. The next turn starts at once with the post.
+- **`KEPT_GENERATION` stays at 6.** No scenario that leases a kept app posts in an app's chat. A lease also empties the app's `.dev` Star, and no table changed.
+- **The notes about a person come with the first post of theirs that the turn is to answer.** Reading them takes that person's own claims. A post that Clef 2 passed over asked the agent for nothing, so nothing runs under its claims.
+- **What the agent posts in the chat from another turn is shown too, in its place.** While Sam and Sally's chat has a turn, the agent may ask something there for Sam from his own chat. A "sure" that follows then has its question in front of it.
+
+**Build notes.**
+
+*Phase 1, a call names its post:*
+
+- **What it does.** `AgentTurns` adds `post` to every tool of a turn that has a post, and takes it out before the tool's own arguments are checked. A call that names anything but the post to answer is refused, with the ids it may name. A turn that has no post offers no `post`, and refuses one as an argument the tool doesn't have.
+- **Mutations, each caught.** Take whatever post a call names. Hand the tool the name with its own arguments. Leave the argument out of the tools sent. Offer it in a turn with no post. Drop it quietly in a turn with no post.
+- **A flake.** `packages/resources/test/client-resources.test.ts`, "sends the batch again at once…", failed once while two suites ran side by side. It passed three times alone, with nothing changed. It counts the batches that time out, and this phase changed no code it runs.
+- **Left for phase 2.** `/simplify`, since phase 2 rewrites the same lines. No `/live` run: phase 4 runs every `app-agent-…` scenario.
+
 ## RM407: Our components pass the keyboard and screen-reader checks
 
 **Goal:** a person can use every component in `@lumenize/ui` from the keyboard or with a screen reader.

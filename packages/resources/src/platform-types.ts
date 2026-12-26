@@ -104,7 +104,7 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
     result?: unknown;
     error?: string;
   }>;
-  closing?: Array<{ id: string; validFrom: string }>;
+  posts?: Array<{ id: string; validFrom: string }>;
 }`,
   },
   {

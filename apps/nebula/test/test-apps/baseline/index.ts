@@ -234,6 +234,7 @@ const KV_CLEF_SCRIPT = 'test:clefScript';
 const KV_CLEF_ASKED = 'test:clefAsked:';
 const KV_STAR_SCRIPT = 'test:starScript';
 const KV_STAR_REQUEST = 'test:starRequest:';
+const KV_STAR_TOOLS = 'test:starTools';
 const KV_STAR_DEADLINE = 'test:starDeadline';
 const KV_TOOL_RUNS = 'test:toolRuns';
 const KV_WAIT = 'test:wait';
@@ -334,6 +335,8 @@ export class StarTest extends Star {
   modelRequestsForTest(): Array<Array<{ role: string; content: string }>> {
     return this.#sent(KV_STAR_REQUEST);
   }
+  /** Test-only: the arguments of each tool the model was last offered, by the tool's name. */
+  toolsOfferedForTest(): Record<string, string[]> { return this.ctx.storage.kv.get(KV_STAR_TOOLS) ?? {}; }
 
   /** The agent's own parts, but for the deadline and the wait a test sets, and one tool more, which
    *  counts its runs in storage and waits to be released: a restart during it leaves a call that
@@ -397,6 +400,8 @@ export class StarTest extends Star {
     const run = async (model: string, body: unknown): Promise<Response> => {
       if (model.endsWith('/clef-2')) return this.#clef((body as { state: string }).state);
       const steps = this.#next<ModelStep[]>(KV_STAR_SCRIPT, KV_STAR_REQUEST, (body as { messages: unknown }).messages);
+      const { tools = [] } = body as { tools?: Array<{ function: { name: string; parameters: { properties: object } } }> };
+      this.ctx.storage.kv.put(KV_STAR_TOOLS, Object.fromEntries(tools.map(({ function: { name, parameters } }) => [name, Object.keys(parameters.properties)])));
       if (!steps) return new Response('the script is over', { status: 400 });
       const refusal = steps.find((step) => 'status' in step);
       if (refusal) return new Response('refused by the script', { status: (refusal as { status: number }).status });
