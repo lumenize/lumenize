@@ -29,7 +29,11 @@
  *     The page shows the last picture under the entry's first version, which the Star refuses with
  *     `InvalidArgumentError`, then under the version holding it, and its natural width is above
  *     zero. *Reds when `FileImage` asks only once.*
- *  6. **B sees an empty frame.** B's page shows three of the entry's values through `FileImage`.
+ *  6. **A picture just added shows, and its `FileImage` reports no Error.** The page writes a
+ *     picture into the entry and shows the store's own value, and the write's answer is held back
+ *     until the Star has refused the picture under the version from before the write. *Reds when
+ *     `FileImage` emits that refusal, which an app then shows a person whose picture was saved.*
+ *  7. **B sees an empty frame.** B's page shows three of the entry's values through `FileImage`.
  *     Each emits `PermissionDeniedError` and keeps a natural width of zero. *Reds when the mesh node
  *     signs a read without the tree's `read`, or when `FileImage` shows what it cannot read.*
  *
@@ -50,7 +54,7 @@ import type { BuildReport } from '../../src/build-report';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { scenarioApp } from '../lib/kept-apps';
-import { acceptInviteInBrowser, drawPngs, invitedLink, openConnected, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
+import { acceptInviteInBrowser, drawPngs, invitedLink, openConnected, launchChromium, bootStudioVite, holdFrames, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { debugLines, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { within } from '../lib/within';
 import { refreshAccessToken } from '../../test/lib/email-login';
@@ -78,10 +82,14 @@ import EntryPhotos from './components/EntryPhotos.vue';
 const entryId = new URLSearchParams(location.search).get('entry');
 const shown = ref<{ resource: string; validFrom: string; files: any[] } | null>(null);
 const refusals: string[] = [];
+/** The entry shown as the store holds it, so a write shows before it commits. */
+const storeId = ref<string | null>(null);
+const stored = () => (storeId.value ? store.resources.Entry[storeId.value] : undefined);
 Object.assign(window, {
   __lmz: { client, store },
   __refusals: refusals,
   __show: (resource: string, validFrom: string, files: any[]) => { shown.value = { resource, validFrom, files }; },
+  __showStored: (resource: string) => { storeId.value = resource; },
 });
 </script>
 
@@ -100,11 +108,23 @@ Object.assign(window, {
         @error="(e: Error) => refusals.push(e.name)"
       />
     </section>
+    <section v-if="storeId && stored()?.value" data-testid="stored" class="flex flex-col gap-2">
+      <FileImage
+        v-for="f in stored().value.photos"
+        :key="f.id"
+        :resource="storeId"
+        :valid-from="stored().meta.validFrom"
+        :file="f"
+        :alt="f.name"
+        class="h-64 w-full"
+        @error="(e: Error) => refusals.push(e.name + ': ' + e.message)"
+      />
+    </section>
   </main>
 </template>
 `;
 
-declare global { interface Window { __lmz?: { client: any; store: any }; __refusals: string[]; __show: (resource: string, validFrom: string, files: _File[]) => void } }
+declare global { interface Window { __lmz?: { client: any; store: any }; __refusals: string[]; __show: (resource: string, validFrom: string, files: _File[]) => void; __showStored: (resource: string) => void } }
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -234,8 +254,7 @@ export async function run(stack: DevStack): Promise<void> {
       await waitForDebugLines(stack, (all) => ticketLines(all, scrolledAt).length > 0, `a second tickets line at ${dev} after the scroll`);
     });
 
-    // A page that adds a picture by a store write shows the new value before the commit's
-    // `validFrom` reaches it, so its first ask names the older version. Shown here directly.
+    // The page holds an older version than the picture's, with no write of its own on the way.
     // Mutation: drop FileImage's watch on `validFrom` → the picture refused under the older version stays empty.
     await limb('a picture refused under an older version shows once the page holds the version that has it', async () => {
       await viewer.evaluate(({ entry, emptyVersion, f }) => window.__show(entry, emptyVersion, [f]), { entry, emptyVersion, f: last });
@@ -247,6 +266,32 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(await widthOf(viewer, PICTURES) > 0, 'the picture should show once the page holds the version that has it');
     });
     await viewer.close();
+
+    // Mutation: throw the first refusal in `files.url` without waiting for the write → FileImage emits it.
+    await limb('a picture just added shows, and its FileImage reports no Error', async () => {
+      const page = await owner.page.context().newPage();
+      const hold = await holdFrames(page, { hold: (f) => f.includes('"response"') && f.includes('"ok"') && f.includes('"validFrom"'), until: (f) => f.includes('holds no file'), settleMs: 1_000 });
+      await openDev(page);
+      const mine = crypto.randomUUID();
+      await within(a1.evaluate(({ mine, team }) => window.__lmz!.client.resources.transaction({
+        [mine]: { op: 'create', typeName: 'Entry', nodeId: team, value: { text: 'one picture', photos: [] } },
+      }).then(() => undefined), { mine, team }), 'A creating a second entry');
+      const [png] = await drawPngs(page, 1);
+      await page.evaluate((id) => window.__showStored(id), mine);
+      await within(page.waitForFunction((id) => !!window.__lmz!.store.resources.Entry[id]?.value, mine, { timeout: 0 }), 'the page holding the entry');
+      await within(page.evaluate(async ({ mine, png, team }) => {
+        const { client, store } = window.__lmz!;
+        const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+        const photo = await client.resources.files.upload(new File([bytes], 'new.png', { type: 'image/png' }), { nodeId: team });
+        await client.resources.transaction({ [mine]: { op: 'update', typeName: 'Entry', value: { ...store.resources.Entry[mine].value, photos: [photo] } } });
+      }, { mine, png: png!, team }), 'A adding a picture', 40_000);
+      assert.ok(await widthOf(page, 0) > 0, 'the new picture should show');
+      // Without this the refusal may never have arrived before the commit, and the limb proves nothing.
+      assert.equal(hold.releasedBy, 'until', `the write's answer should wait for the refusal: ${JSON.stringify(hold)}`);
+      assert.ok(hold.held > 0, `the write's answer should have been held: ${JSON.stringify(hold)}`);
+      assert.deepEqual(await page.evaluate(() => [...window.__refusals]), [], 'the Errors its FileImage emitted');
+      await page.close();
+    });
 
     // B, invited by A to `lobby` only, accepts in a browser of their own.
     const bEmail = uniqueTestEmail();

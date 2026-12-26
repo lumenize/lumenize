@@ -124,4 +124,56 @@ describe('files.url', () => {
     expect(gets, 'the GETs sent for a call left alone').toBe(1);
     client[Symbol.dispose]();
   });
+
+  /** An entry holding no photo, a stored picture no version holds yet, and the `GET`s the page sent. */
+  async function entryAndPicture() {
+    const sent = { gets: 0 };
+    const { client } = await setup((realFetch, input, init) => {
+      if (String(input).includes('/files/') && init?.method === 'GET') sent.gets++;
+      return realFetch(input, init);
+    });
+    const file = await client.resources.files.upload(new Blob(['a picture, say'], { type: 'image/png' }), { nodeId: ROOT_NODE_ID });
+    const entry = crypto.randomUUID();
+    await client.resources.transaction({ [entry]: { op: 'create', typeName: 'Entry', nodeId: ROOT_NODE_ID, value: { text: 'a', photos: [] } } });
+    const version = { id: entry, validFrom: (await client.resources.read('Entry', entry))!.meta.validFrom };
+    return { client, file, entry, version, sent };
+  }
+
+  // Why this lane: each limb asks in the same task as the write, which fixes the order no page can.
+  // `file-image-shows` drives a `FileImage` through the same race on a running stack.
+  // Mutation: throw the first refusal without waiting for the write → the call rejects and sends no GET.
+  it('asked while the write that adds the file is on its way, fetches it under the version the write made', async () => {
+    const { client, file, entry, version, sent } = await entryAndPicture();
+    const write = client.resources.transaction({ [entry]: { op: 'update', typeName: 'Entry', value: { text: 'a', photos: [file] } } });
+    // The Error is kept, not asserted absent: workerd may not make the `blob:` address the call ends with.
+    const refusal = await client.resources.files.url(version, file).then(() => '', (e: Error) => e.message);
+    await write;
+    expect(refusal, 'the version from before the write must not decide').not.toContain('holds no file');
+    expect(sent.gets, 'the GETs sent for the file').toBe(1);
+    client[Symbol.dispose]();
+  });
+
+  // Mutation: ask again after a write that did not commit, or never settle the wait → another Error, or a hang.
+  it('asked while a write that is then refused is on its way, rejects with its own refusal', async () => {
+    const { client, file, entry, version, sent } = await entryAndPicture();
+    const write = client.resources.transaction({ [entry]: { op: 'update', typeName: 'Entry', value: { text: 7, photos: [file] } } })
+      .then(() => 'committed', (e: Error) => e.name);
+    const refusal = await client.resources.files.url(version, file).then(() => undefined, (e: Error) => e);
+    expect(await write).toBe('TransactionRefusedError');
+    expect(refusal?.name).toBe('InvalidArgumentError');
+    expect(refusal?.message).toContain(`at ${version.validFrom} holds no file`);
+    expect(sent.gets).toBe(0);
+    client[Symbol.dispose]();
+  });
+
+  // Mutation: ask again under the newest version whenever a read is refused → the call fetches.
+  it('asked for a version that lacks the file, with no write on its way, rejects', async () => {
+    const { client, file, entry, version, sent } = await entryAndPicture();
+    await client.resources.transaction({ [entry]: { op: 'update', typeName: 'Entry', value: { text: 'a', photos: [file] } } });
+    const refusal = await client.resources.files.url(version, file).then(() => undefined, (e: Error) => e);
+    expect(refusal?.name).toBe('InvalidArgumentError');
+    expect(refusal?.message).toContain('holds no file');
+    expect(sent.gets).toBe(0);
+    client[Symbol.dispose]();
+  });
 });

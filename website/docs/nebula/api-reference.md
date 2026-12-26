@@ -1099,7 +1099,7 @@ export interface FileUrlOptions {
 
 A `blob:` address of the bytes of `file`, which the version `{ id, validFrom }` of a resource holds: its display copy where it names one, or the original with `original`. A picture's address carries the picture's type, so an `<img>` shows it, and any other file's is `application/octet-stream`, which a link saves. The `url` calls a page makes in one tick share one request for their tickets. Aborting `signal` rejects the call with `AbortError`. Free the address with `URL.revokeObjectURL` once nothing shows it. It rejects with `PermissionDeniedError` when the caller may not read the resource, and with `InvalidArgumentError` when that version does not hold the file.
 
-`validFrom` is the `meta.validFrom` of the version the page shows, a past one read through `querySnapshots` included. The Star reads only that version, so a file the page shows is always one it may ask for: `url({ id: entryId, validFrom: entry.meta.validFrom }, photo)`.
+`validFrom` is the `meta.validFrom` of the version the page shows, a past one read through `querySnapshots` included. The Star reads only that version, so a file the page shows is always one it may ask for: `url({ id: entryId, validFrom: entry.meta.validFrom }, photo)`. A file the page just added shows before its write commits, while `entry.meta.validFrom` still names the version before it. A read refused then waits for the write, and is asked once more under the version it made.
 
 ## `client.subscribeCurrentSubscribers` {#subscribecurrentsubscribers}
 

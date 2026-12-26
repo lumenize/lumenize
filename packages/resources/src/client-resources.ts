@@ -1509,6 +1509,7 @@ class MeshNodeResources {
   #clientFiles(): ClientFiles {
     return this.#files ??= new ClientFiles({
       tickets: (request) => this.#fileTickets(request),
+      whenWritesSettle: (resourceId) => this.#engine.whenSettled(resourceId),
       origin: () => {
         const base = this.#http?.baseUrl ?? (typeof window !== 'undefined' ? window.location.origin : undefined);
         if (!base) throw new InvalidArgumentError('resources.files needs the Client\'s baseUrl outside a browser');
