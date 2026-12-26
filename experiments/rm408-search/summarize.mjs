@@ -1,7 +1,8 @@
 /** Prints the tables of RESULTS.md from `raw/`. "Middle" is the median, and "slowest" the maximum. */
 import { readdirSync, readFileSync } from 'node:fs';
 const raw = new URL('./raw/', import.meta.url);
-const all = readdirSync(raw).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(new URL(f, raw), 'utf8')));
+const read = (keep) => readdirSync(raw).filter((f) => f.endsWith('.json') && f.endsWith('.saving.json') === keep).map((f) => JSON.parse(readFileSync(new URL(f, raw), 'utf8')));
+const all = read(false), saving = read(true);
 const mid = (a) => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
 const ms = (a) => (a.length ? `${Math.round(mid(a))} / ${Math.round(Math.max(...a))}` : '');
 const sum = (measures, name) => measures.filter((m) => m.name === name).map((m) => m.ms);
@@ -29,10 +30,14 @@ for (const r of all.filter((x) => x.results[0].typing)) {
   console.log(name(r), ms(keys.filter((k) => k.typing).map((k) => k.ms)), '|', ms(keys.filter((k) => !k.typing).map((k) => k.ms)), '|', ms(keys.map((k) => k.ms)), '|', ms(r.results.flatMap((x) => sum(x.typing.measures, 'search'))),
     '||', ms(r.results.flatMap((x) => x.typing.events.map((e) => e.ms))), `n=${keys.length}`, 'by word typed:', ['p', 'pe', 'pea', 'peac', 'peach'].map((w) => `${w} ${ms(keys.filter((k) => k.typing && k.word === w).map((k) => k.ms))}`).join(', '), '; deleted to:', ['peac', 'pea', 'pe', 'p', ''].map((w) => `"${w}" ${ms(keys.filter((k) => !k.typing && k.word === w).map((k) => k.ms))}`).join(', '));
 }
-console.log('\nSOMEONE ELSE SAVES, middle / slowest in ms: one save, arrival to paint | lower | search || each letter while saves arrive | saves a letter');
+console.log('\nSOMEONE ELSE SAVES, middle / slowest in ms: one save, arrival to paint | lower | search');
 for (const r of all.filter((x) => x.results[0].saves)) {
-  console.log(name(r), ms(r.results.flatMap((x) => x.saves.map((s) => s.ms))), '|', ms(r.results.flatMap((x) => sum(x.saveMeasures, 'lower'))), '|', ms(r.results.flatMap((x) => sum(x.saveMeasures, 'search'))), '||', ms(r.results.flatMap((x) => x.typingWhileSaving.keys.map((k) => k.ms))), '|', (r.results.reduce((n, x) => n + x.savesWhileTyping, 0) / r.results.length / 10).toFixed(1));
+  console.log(name(r), ms(r.results.flatMap((x) => x.saves.map((s) => s.ms))), '|', ms(r.results.flatMap((x) => sum(x.saveMeasures, 'lower'))), '|', ms(r.results.flatMap((x) => sum(x.saveMeasures, 'search'))));
 }
+console.log('\nEACH LETTER WITH A SAVE EVERY SECOND, middle / slowest in ms | letters over 100 ms');
+for (const r of saving) { const k = r.results.flatMap((x) => x.typingWhileSaving.keys.map((one) => one.ms)); console.log(name(r), ms(k), '|', `${k.filter((v) => v > 100).length} of ${k.length}`, `saves a run ${mid(r.results.map((x) => x.savesWhileTyping))}`); }
+console.log('\nTHE LONGEST THE PAGE IS BUSY AT ONE TIME DURING A LOAD, middle / slowest in ms');
+for (const r of all) console.log(name(r), ms(r.results.map((x) => Math.max(0, ...x.load.long.map((l) => l.ms)))));
 console.log('\nMEMORY after a full collection, middle: JS heap MB | process MB || the same after the typing and saves');
 for (const r of all) console.log(name(r), mid(r.results.map((x) => x.memoryLoaded.heapMB)).toFixed(0), '|', mid(r.results.map((x) => x.memoryLoaded.processMB)).toFixed(0), '||', r.results[0].memoryAfter ? `${mid(r.results.map((x) => x.memoryAfter.heapMB)).toFixed(0)} | ${mid(r.results.map((x) => x.memoryAfter.processMB)).toFixed(0)}` : '');
 console.log('\nFOUND', JSON.stringify(Object.fromEntries(all.map((r) => [r.set, r.expected]))));

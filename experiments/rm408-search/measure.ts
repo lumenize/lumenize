@@ -1,9 +1,9 @@
 /**
  * Measures the search page of a running `stack.ts`, one fresh Chromium for each run.
  *
- *   RM408_STATE=<the stack's folder> npx tsx experiments/rm408-search/measure.ts <set> <plain|lowered> <desktop|phone|phone-raw> [runs]
+ *   RM408_STATE=<the stack's folder> npx tsx experiments/rm408-search/measure.ts <set> <plain|lowered> <desktop|phone|phone-raw> [runs] [saving]
  *
- * It writes `raw/<set>.<version>.<profile>.json`. Chromium is driven over CDP itself: Playwright keeps
+ * It writes `raw/<set>.<version>.<profile>.json`, or `….saving.json` for the letters typed during saves. Chromium is driven over CDP itself: Playwright keeps
  * the Network domain on, which copies every WebSocket frame out of the page's process as it lands.
  * A phone is 4x CPU slowdown, a phone's viewport, and `throttle.mjs` at 20 Mbit/s each way; a desktop
  * goes through the same proxy, which then only counts.
@@ -21,7 +21,9 @@ import { CHROMIUM } from './chromium.mjs';
 import { holding, makeEntries, SETS } from './entries.mjs';
 import { startProxy } from './throttle.mjs';
 
-const [set, version, profile, runs = '5'] = process.argv.slice(2) as [string, string, string, string?];
+const [set, version, profile, runs = '5', only] = process.argv.slice(2) as [string, string, string, string?, string?];
+/** Measure only the letters typed while someone else saves. */
+const saving = only === 'saving';
 assert.ok(set in SETS || set === 'empty');
 const phone = profile.startsWith('phone');
 /** A phone whose socket is refused compression, for a new load only. */
@@ -60,7 +62,7 @@ async function launch(proxyPort: number) {
   const browser = await cdp(browserUrl);
   const { targetInfos } = await browser('Target.getTargets');
   const page = await cdp(`${new URL(browserUrl).origin.replace('http', 'ws')}/devtools/page/${targetInfos.find((t: any) => t.type === 'page').targetId}`);
-  return { browser, page, close: async () => { child.kill('SIGKILL'); await new Promise((r) => child.once('exit', r)); rmSync(dir, { recursive: true, force: true }); } };
+  return { browser, page, close: async () => { child.kill('SIGKILL'); await new Promise((r) => child.once('exit', r)); rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } };
 }
 
 /** A page as Lighthouse rates a machine: the average of its two `computeBenchmarkIndex` loops (Apache-2.0). */
@@ -130,11 +132,14 @@ async function once(run: number) {
 
     // ── 2. Each letter: delete the word, type it again, twice over ──
     await evaluate(`(() => { const i = document.querySelector('input[type=search]'); i.focus(); i.setSelectionRange(9, 9); __probe.keys.length = 0; __probe.events.length = 0; performance.clearMeasures(); })()`);
+    const send = async (key: string) => {
+      const common = key === 'Backspace' ? { key, code: key, windowsVirtualKeyCode: 8 } : { key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0) };
+      await Promise.all([page('Input.dispatchKeyEvent', { type: key === 'Backspace' ? 'rawKeyDown' : 'keyDown', ...common, ...(key === 'Backspace' ? {} : { text: key, unmodifiedText: key }) }),
+        page('Input.dispatchKeyEvent', { type: 'keyUp', ...common })]);
+    };
     const press = async (key: string, idleMs: number) => {
       const before = await evaluate('__probe.keys.length');
-      const common = key === 'Backspace' ? { key, code: key, windowsVirtualKeyCode: 8 } : { key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0) };
-      await page('Input.dispatchKeyEvent', { type: key === 'Backspace' ? 'rawKeyDown' : 'keyDown', ...common, ...(key === 'Backspace' ? {} : { text: key, unmodifiedText: key }) });
-      await page('Input.dispatchKeyEvent', { type: 'keyUp', ...common });
+      await send(key);
       await until(`__probe.keys.length > ${before}`, `the page to paint after ${key}`);
       await sleep(idleMs);
     };
@@ -151,12 +156,29 @@ async function once(run: number) {
       }
       return got;
     };
+    if (saving) {
+      // Keys on a clock of their own, 730 ms apart, and a save every second, so a key can land at any
+      // point of a save's work. Nothing here may ask the page anything until the last key is sent: a
+      // question waits for the page to be idle, and the key after it would then always land in a gap.
+      const start = Date.now();
+      const at = async (ms: number) => { await sleep(Math.max(0, start + ms - Date.now())); };
+      const presses = [...'<<<<<', ...WORD, ...'<<<<<', ...WORD].map((c) => (c === '<' ? 'Backspace' : c));
+      let done = false;
+      const saver = (async () => { let n = 0; for (; !done; n++) { await at(n * 1000); await save(); } return n; })();
+      for (const [i, key] of presses.entries()) { await at(400 + i * 730); void send(key); }
+      await sleep(500);
+      done = true;
+      out.savesWhileTyping = await saver;
+      await until(`__probe.keys.length === ${presses.length}`, 'the last key to paint');
+      out.typingWhileSaving = await taken();
+      return out;
+    }
     await typed(300); await typed(300);
     out.typing = await taken();
     assert.equal(out.typing.keys.length, 20);
     if (run === 1) writeFileSync(join(process.env.RM408_STATE!, `${set}.${version}.${profile}.png`), Buffer.from((await page('Page.captureScreenshot')).data, 'base64'));
 
-    // ── 3. Someone else saves: first with nobody typing, then every 200 ms while the word is typed ──
+    // ── 3. Someone else saves ──
     out.saves = [];
     for (let i = 0; i < 5; i++) {
       await evaluate(`new Promise((armed) => { __probe.save = undefined; let arrived;
@@ -171,12 +193,6 @@ async function once(run: number) {
       await sleep(300);
     }
     out.saveMeasures = (await taken()).measures;
-    let saving = true;
-    const saver = (async () => { let n = 0; while (saving) { await Promise.all([save(), sleep(200)]); n++; } return n; })();
-    await typed(150);
-    saving = false;
-    out.savesWhileTyping = await saver;
-    out.typingWhileSaving = await taken();
     out.memoryAfter = await memory();
     return out;
   } finally { await close(); proxy.stop(); }
@@ -192,6 +208,6 @@ for (let run = 1; run <= Number(runs); run++) {
 }
 mkdirSync(new URL('./raw/', import.meta.url), { recursive: true });
 for (const r of results) delete (r.load as any).shown;
-writeFileSync(new URL(`./raw/${set}.${version}.${profile}.json`, import.meta.url), `${JSON.stringify({ set, version, profile, expected, results }, (_, v) => (typeof v === 'number' ? +v.toFixed(2) : v))}\n`);
+writeFileSync(new URL(`./raw/${set}.${version}.${profile}${saving ? '.saving' : ''}.json`, import.meta.url), `${JSON.stringify({ set, version, profile, expected, results }, (_, v) => (typeof v === 'number' ? +v.toFixed(2) : v))}\n`);
 writer.dispose();
 process.exit(0);

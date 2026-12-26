@@ -10,4 +10,5 @@ for profile in desktop phone; do
   m empty plain "$profile" 5
 done
 m 5000x2k plain phone-raw 5
+for version in plain lowered; do for profile in desktop phone; do m 5000x2k $version $profile 5 saving; done; done
 echo ALL-DONE
