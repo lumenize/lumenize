@@ -4,8 +4,9 @@
  * for its Star's, so a definition names the mesh node its tools work on.
  *
  * Each runs in-process on the Resources plane, inside the block that carries the claims recorded
- * on the post the turn took up. So the orgTree refuses a tool whatever it would refuse a call from
- * that person's own page (ADR-025).
+ * on one post: the one the call names, for an app's agent, and the one its turn took up, for
+ * Studio's. So the orgTree refuses a tool whatever it would refuse a call from that person's own
+ * page (ADR-025).
  *
  * A model's arguments are JSON, and a resource's value may hold a `Date`, a `Map` or a `Set`. Each
  * is written as an object with one key, in the arguments and in what a tool answers alike:

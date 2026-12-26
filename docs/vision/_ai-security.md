@@ -515,8 +515,8 @@ between this document and the system.**
 every later reader — and was **withdrawn 2026-08-26**: the level-3 sharing case it guarded (an answer produced
 under one participant's authority, persisted as a Message, re-rendered to another) is now the
 permission-holder's **disclosure decision**, made in the consent loop (§ *A worked scenario*). Every read runs under
-the claims of someone who asked or said yes, and a read of a tenant's data under the claims of the post its
-turn took up ([`auth.md`](auth.md) § *When the agent acts*), so a posted answer is still a disclosure
+the claims of someone who asked or said yes, and a read of a tenant's data under the claims of the post it
+is for ([`auth.md`](auth.md) § *When the agent acts*), so a posted answer is still a disclosure
 decision — nothing is left to capture.
 
 **What the model actually did.** The three above concern the application layer. The inference layer is a

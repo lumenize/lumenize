@@ -187,6 +187,15 @@ Then come the reviewers, the full suites and the sweep.
 - **A flake.** `app-agent-invites.test.ts`, "goes on with its answer after a restart…", failed once while other suites ran beside it. It passed 4 of 4 alone, with nothing changed. It gave the Registry's answer 1 s, which is `expect.poll`'s own limit, and now gives it the 15 s that the other waits have.
 - **Runs.** Every `app-agent…` file of the baseline lane, `for-docs-app-agent.test.ts` and `attachments.test.ts` pass. The whole `apps/nebula` suite waits for the close. So do the live scenarios, which phase 4 runs.
 
+*Phase 3, what the agent, the docs and the rules say:*
+
+- **The tools say whose access a call has.** They said "the person you answer", and a turn may now answer several. They say "the person whose post you name", as `AGENTS.md` does.
+- **`packages/ui/src/running-turn.ts`** says that a stream names the first of the posts its turn answers. No code there changed.
+- **For Larry, two things in `docs/vision/auth.md` that the approved words don't cover:**
+  - *One sentence is no longer true.* § *When the agent acts* says of an app's own agent: "It uses the claims on the post it answers, and posts as itself." A turn may answer several now.
+  - *The file is 0.2 KB over its budget of 80 KB.* The approved words are longer than the ones they replace, and nothing else there was edited.
+- **Checks.** The embed is generated again, and its drift tests pass. `npm run test:doc` passes. The prose gate finds nothing worse in the three other files.
+
 ## RM407: Our components pass the keyboard and screen-reader checks
 
 **Goal:** a person can use every component in `@lumenize/ui` from the keyboard or with a screen reader.

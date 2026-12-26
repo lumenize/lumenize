@@ -11,12 +11,12 @@ This page says what the agent may do, how a page shows its chat, what its builde
 
 ## Under whose claims
 
-**The agent reads and writes as the person whose post it is answering.** Every call it makes is checked against the org tree as a call from that person's own page would be. So Basil can do for Sally what Sally may do, and nothing she may not.
+**Everything the agent does is for one post, and runs with the access of the person who wrote it.** Each call it makes is for one post, and is checked against the org tree as a call from that person's own page would be. So Basil can do for Sally what Sally may do, and nothing she may not. When Sally and Sam both ask for something, one turn does both: hers with her access, and his with his.
 
 - **A refusal is Sally's refusal.** When she may not read Sam's list, Basil says so, finds who can grant it, and offers to ask them.
 - **What it writes names them both.** The version of a record that Basil wrote for Sally has her `sub` in `meta.recordedClaims`, with the agent's id, such as `agent:acme.groceries`, in its `act`.
 - **What it says is its own.** A post of Basil's has the agent's id as its `sub`.
-- **Everyone in a chat reads what it posts there.** In a chat of Sally and Sam it still reads as whoever it is answering, so it shares what one of them may read only when that person asked for it.
+- **Everyone in a chat reads what it posts there.** In a chat of Sally and Sam, one turn may read what she asked about and what he did, so it shares what one of them may read only when that person asked for it or said yes.
 - **Someone who administers the workspace may do everything, and so may the agent when it answers them.**
 
 An app needs no code for any of this, and no check of its own. What the agent may do for a person is what the app's nodes and grants say ([Access control](./access-control.md)).
@@ -79,6 +79,7 @@ async function ask(sam: string, content: string) {
 - **A repeat answers the same chat,** so a page keeps no id of its own.
 - **Sam sees the post when he next opens the app.** He can say yes there, and the agent then tells Sally what she asked for. It makes a grant only where he agreed to access that lasts.
 - **The agent answers every post in a chat with one person.** Where there are more, it answers a post that names it, such as `@basil`, and any other that is meant for it.
+- **It sees what people post while it works,** before its next step. So Sam can add "No fish." after he asks for five dinners, and the plan has none. One reply then answers both posts, and its `answers` holds the id of each.
 - **A page creates a `_ChatMessage` and never changes one.** What someone posted stays as they posted it.
 
 [API reference § Show the refusal, and offer to ask](./api-reference.md#show-the-refusal-and-offer-to-ask) has the whole path, from the refused list to the person to ask.
@@ -116,7 +117,7 @@ What it notes about a person is on that person's Profile. The agent is sent it w
 
 ## Read back what it did
 
-Every step of a turn is a `_ChatRound`: what the model wrote, what it thought, and each call with what came back. A round names the post the turn wrote. So when someone says "Basil added the bananas twice", start from Basil's post about bananas. In Studio, this runs in the tab `me`, since whoever builds the app administers its `.dev` workspace and may read every chat there:
+Every step of a turn is a `_ChatRound`: what the model wrote, what it thought, and each call with what came back. A round names the post the turn wrote, in `message`, and the posts the model was first shown at that step, in `posts`. Each call names the post it was for, in `messageSnapshot`, and has whose access it ran with, in `claims`. So when someone says "Basil added the bananas twice", start from Basil's post about bananas. In Studio, this runs in the tab `me`, since whoever builds the app administers its `.dev` workspace and may read every chat there:
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs-app-agent.test.ts')
 // run_in_tab tab: "me"

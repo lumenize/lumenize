@@ -29,7 +29,7 @@ export interface AppAgentHost { plane: Resources; sources: AppAgentSources; lmz:
 
 const [readDefinition, queryDefinition, writeDefinition] = resourceToolDefinitions({
   where: 'It works on this app\'s own data.',
-  holds: 'The app\'s types are in types.d.ts. A query is refused at a node the person you answer may not read, which the root often is, so find the nodes they may read in the grants of the _OrgNode resources.',
+  holds: 'The app\'s types are in types.d.ts. A query is refused at a node that the person whose post you name may not read, which the root often is, so find the nodes they may read in the grants of the _OrgNode resources.',
   writes: 'It creates, changes, moves and deletes resources of the app\'s types. It changes no orgTree node and no grant. To keep a file from a post, write its whole entry from the post\'s files into a field declared _File, with nothing changed.',
 });
 
@@ -85,7 +85,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
   },
   {
     definition: tool('create_node',
-      'Create an orgTree node beneath another, and answer its id. Give a thing that someone may want to share on its own, such as one list, a node of its own, and create its resources there. Whoever may read or change the node above may do the same here. The person you answer needs write on the node above.',
+      'Create an orgTree node beneath another, and answer its id. Give a thing that someone may want to share on its own, such as one list, a node of its own, and create its resources there. Whoever may read or change the node above may do the same here. The person whose post you name needs write on the node above.',
       {
         parentNodeId: { type: 'string', description: 'The id of the node it goes beneath.' },
         slug: { type: 'string', description: 'Its name in a path, in lower case with hyphens, such as "party-list". No other node beneath the same parent may have it.' },
@@ -100,7 +100,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
   },
   {
     definition: tool('grant',
-      'Give someone a permission at an orgTree node and everything beneath it, in place of the one granted to them at that node. The answer says what they hold there now. The person you answer needs admin on the node. It lasts until someone takes it away, so a yes to tell something once is no yes to this.',
+      'Give someone a permission at an orgTree node and everything beneath it, in place of the one granted to them at that node. The answer says what they hold there now. The person whose post you name needs admin on the node. It lasts until someone takes it away, so a yes to tell something once is no yes to this.',
       {
         nodeId: { type: 'string', description: 'The id of the node.' },
         sub: GRANTEE,
@@ -116,7 +116,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
   },
   {
     definition: tool('revoke',
-      'Take away the permission granted to someone at an orgTree node. One granted at a node above still counts here, so the answer says what they hold there now. The person you answer needs admin on the node.',
+      'Take away the permission granted to someone at an orgTree node. One granted at a node above still counts here, so the answer says what they hold there now. The person whose post you name needs admin on the node.',
       { nodeId: { type: 'string', description: 'The id of the node.' }, sub: GRANTEE }),
     argsType: 'RevokeArgs', line: 'Saving a change',
     run: ({ plane }, { nodeId, sub }) => {
@@ -144,9 +144,9 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
   },
   {
     definition: tool('open_chat',
-      'Post in another chat: the one of the person you answer and the people you name, opened if they have none yet. Everyone in it reads what you post, and each of them sees it when they next open the app. This chat stays as it is, so tell the person here what you did.',
+      'Post in another chat, which is opened if it is not there yet: the one of the person whose post you name and the people whose subs you give. Everyone in it reads what you post, and each of them sees it when they next open the app. This chat stays as it is, so tell the person here what you did.',
       {
-        people: { type: 'array', items: { type: 'string' }, description: 'The subs of the others in that chat. The person you answer is always in it.' },
+        people: { type: 'array', items: { type: 'string' }, description: 'The subs of the others in that chat. The person whose post you name is always in it.' },
         text: { type: 'string', description: 'Your first post there, as Markdown. They have not read this chat, so say who asks and for what.' },
       }),
     argsType: 'OpenChatArgs', line: 'Opening a chat',
@@ -160,7 +160,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
   },
   {
     definition: tool('invite',
-      'Invite a person into this app by email, for the person you answer. The answer gives the sub of whoever has that address, and says whether they were invited or are a member already. Either way, call open_chat with that sub before you reply, so a chat with the two of them is there when they come: your post in it says who invited them. An invite lets them see nothing else in the app, which takes a grant.',
+      'Invite a person into this app by email, for the person whose post you name. The answer gives the sub of whoever has that address, and says whether they were invited or are a member already. Either way, call open_chat with that sub before you reply, so a chat with the two of them is there when they come: your post in it says who invited them. An invite lets them see nothing else in the app, which takes a grant.',
       { email: { type: 'string', description: 'The address, as the person gave it.' } }),
     argsType: 'InviteArgs', line: 'Inviting someone',
     run: ({ sources }, { email }, { chat, call }) => {
@@ -170,7 +170,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
   },
   {
     definition: tool('read_attachment',
-      'Open a file that a resource holds, to see a picture or read a text. The files of the post you answer are open already. A post is a resource too: its id is the post\'s id, and its validFrom is the post\'s at. A picture is shown to you in a message after this round\'s results.',
+      'Open a file that a resource holds, to see a picture or read a text. The files of the posts you are to answer are open already. A post is a resource too: its id is the post\'s id, and its validFrom is the post\'s at. A picture is shown to you in a message after this round\'s results.',
       {
         resourceId: { type: 'string', description: 'The id of the resource that holds the file.' },
         validFrom: { type: 'string', description: 'The validFrom of that resource, as you read it.' },
@@ -181,7 +181,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
   },
   {
     definition: tool('edit_notes',
-      'Change your notes about the person you answer, which you are given with their posts in every chat and every workspace of this app. With an anchor, the replacement takes its place, and an empty one removes it. Without an anchor, the replacement is added as a line of its own. Note what they say about themselves that lasts, how they want you to work, and what they ask you to remember. Leave out what the app\'s data already holds, what you only guess, and what they might not want the people who run this app to read.',
+      'Change your notes about the person whose post you name. You are given them with that person\'s posts in every chat and every workspace of this app. With an anchor, the replacement takes its place, and an empty one removes it. Without an anchor, the replacement is added as a line of its own. Note what they say about themselves that lasts, how they want you to work, and what they ask you to remember. Leave out what the app\'s data already holds, what you only guess, and what they might not want the people who run this app to read.',
       {
         anchor: { type: 'string', description: 'The passage to change, exactly as the notes have it. They hold it once.' },
         replacement: { type: 'string', description: 'What stands there instead, such as "- Allergic to peanuts."' },

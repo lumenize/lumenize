@@ -15,14 +15,15 @@ export interface RunningTurn extends TurnLine {
 export interface OpenChat { key: string; posts: ReadonlySet<string>; answered: ReadonlySet<string> }
 
 /**
- * The turn to show in `chat`, or `undefined`. A stream is matched to the chat by the post it
- * answers, so another chat's says nothing here, and it is over once an agent's post answers that one.
+ * The turn to show in `chat`, or `undefined`. A stream names one post that its turn answers, the
+ * first where there are several, so another chat's says nothing here. The turn is over once an
+ * agent's post answers that one.
  *
  * `begin` starts the line at once for a post this page sent, ahead of the first signal. Call it only
  * where the agent answers every post. A turn that still runs for an earlier post keeps its line.
  */
 export function useRunningTurn(client: NebulaClient, chat: () => OpenChat): { turn: ComputedRef<RunningTurn | undefined>; begin(replyTo: string): void } {
-  /** The latest turn, by the post it answers: what it has streamed, and the epoch ms of its start and of its last signal. */
+  /** The latest turn, by the post its stream names: what it has streamed, and the epoch ms of its start and of its last signal. */
   const latest = ref<{ replyTo: string; text: string; startedAt: number; signalAt: number }>();
   const running = computed(() => latest.value && !chat().answered.has(latest.value.replyTo) ? latest.value : undefined);
 

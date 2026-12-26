@@ -1164,7 +1164,7 @@ A type whose name starts with `_` is the platform's. It is part of every app's o
 | `_InviteStatus` | How the email of one [invite](#resourcesinvite) went, at the node the invite named. | Nothing. Invite through [`client.resources.invite`](#resourcesinvite). |
 | `_About` | The name, picture and description of the account, the app or the workspace a tree belongs to, one in each tree, at the id `ABOUT_ID`. | `update` |
 | `_ChatMessage` | One post in a chat with the app's agent, at that chat's node. | `create` |
-| `_ChatRound` | One step of what the agent did about a post. | Nothing. |
+| `_ChatRound` | One step of what the agent did for the posts it was answering. | Nothing. |
 | `_AgentsFile` | A file of what the app's builders tell its agent, such as `AGENTS.md`. Each is on the app's own mesh node, above its workspaces. | `create`, `update`, `delete`, `undelete` |
 | `_AgentSettings` | What the agent does before it is asked, such as the line that opens a chat. One, on the app's own mesh node. | `update` |
 
