@@ -1,6 +1,6 @@
 # Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Pass 1. Larry had read all of it by 2026-12-25, and had no comments. RM413 is now built first (Larry, 2026-12-25), so what this file said about how Studio's agent picks its next post has been rewritten to follow it. A third Stage 1 review ran over the rewritten parts the same day, and its findings are applied. Larry reads those parts before the phases are written. They are G13, the turn code (C3, C4 and DI12 to DI14), the page's line (DI10) and D27 to D32. No question is open. Once RM413 is built, this file is checked against its code. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
+**Status:** Pass 1 is done. Larry read the last of it on 2026-12-25, and had no comments. Three Stage 1 reviews ran, and their findings are applied. No question is open. RM413 is built first (Larry, 2026-12-25). Once it is, this file is checked against its code, and then the phases are written. Each edit to an ADR, a vision doc or a rule waits for Larry to approve its words (*Constraints*). It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
 
 ## Conventions
 
