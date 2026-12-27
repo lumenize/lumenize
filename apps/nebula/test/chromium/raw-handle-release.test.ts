@@ -12,7 +12,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
 import type { QueryDescriptor } from '@lumenize/resources/frontend';
-import { bootstrapFactory, pageEndpoints, PAGE_STAR } from './factory-harness';
+import { bootstrapFactory, pageEndpoints } from './factory-harness';
 import { OntologyAdminClient } from './ontology-admin';
 import TakesRawHandles from './vapor/TakesRawHandles.vue';
 import ReadsTheStore from './vapor/ReadsTheStore.vue';
@@ -36,7 +36,7 @@ describe('a handle a component takes from the Client in its setup', () => {
     const { baseUrl, platformOrigin } = pageEndpoints();
     const admin = new OntologyAdminClient({ baseUrl, platformOrigin, ontologyVersion: 'v1' });
     await vi.waitFor(() => expect(admin.connectionState).toBe('connected'), { timeout: 15000 });
-    admin.callStarInstallOntology(PAGE_STAR, { version: 'v1', types: 'interface todo { title: string }' });
+    admin.installOntology();
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true), { timeout: 10000 });
     admin[Symbol.dispose]();
 

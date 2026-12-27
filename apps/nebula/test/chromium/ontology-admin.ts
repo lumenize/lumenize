@@ -16,12 +16,12 @@
  * cookie) — a raw-RPC seed route can't carry that auth context.
  */
 import { NebulaClient } from '@lumenize/resources/client';
-import type { OntologyVersionConfig } from '@lumenize/resources/client';
 // Type-only — erased at runtime, so no server code reaches the browser bundle.
 import type { StarTest } from '../test-apps/baseline/index';
+import { PAGE_STAR } from './page-star';
 
-/** The ontology every chromium test installs at `v1`. They share one Star, which runs one version. */
-export const SHARED_ONTOLOGY = `
+/** One text for every chromium test, since they share a Star, which keeps the first it is given at a version. */
+const ONTOLOGY = `
 interface todo { title: string; description?: string; status?: 'open' | 'done'; }
 interface Entry { title: string; ingredients: string[]; steps: string[]; note?: string; }`;
 
@@ -35,11 +35,11 @@ export class OntologyAdminClient extends NebulaClient {
     this.callCompleted = true;
   }
 
-  /** Install an ontology version directly on `starName` (admin-gated, server-side
-   *  compile in the StarTest test app). */
-  callStarInstallOntology(starName: string, config: OntologyVersionConfig): void {
+  /** Install the lane's ontology at `v1` on the page's Star (admin-gated, server-side compile in the
+   *  StarTest test app). */
+  installOntology(): void {
     this.callCompleted = false;
-    const remote = this.ctn<StarTest>().applyOntologyForTest(config);
-    this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
+    const remote = this.ctn<StarTest>().applyOntologyForTest({ version: 'v1', types: ONTOLOGY });
+    this.lmz.call('STAR', PAGE_STAR, remote, this.ctn().handleResult(remote));
   }
 }

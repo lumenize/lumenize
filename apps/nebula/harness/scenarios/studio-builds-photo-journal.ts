@@ -78,7 +78,10 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('what prints the page loads every photo first', async () => {
       const prints = written.filter((c) => /\bwindow\.print\(/.test(c.text));
       assert.ok(prints.length > 0, `nothing written calls window.print(): ${written.map((c) => c.path).join(', ') || 'none written'}`);
-      for (const c of prints) assert.match(c.text, /\bawait\s+loadFileImages\(|\bloadFileImages\(\)\s*\.then\(/, `${c.path} prints without waiting for loadFileImages()`);
+      for (const c of prints) {
+        const code = c.text.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+        assert.match(code, /\bawait\b[^;]*\bloadFileImages\(|\bloadFileImages\(\)\s*\.then\(/, `${c.path} prints without waiting for loadFileImages()`);
+      }
     });
   } finally {
     driver.dispose();

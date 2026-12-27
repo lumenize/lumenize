@@ -1,8 +1,16 @@
 <script lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowReactive } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 
 /** Every open `Modal`'s dialog, in the order they opened, so the last is in front. */
-const open = shallowReactive<HTMLDialogElement[]>([]);
+const open: HTMLDialogElement[] = [];
+
+// CSS cannot tell which dialog is in front, so each one behind another that prints is marked for the
+// rules below, as the page is about to print.
+addEventListener('beforeprint', () => {
+  open.forEach((dialog, at) => {
+    dialog.toggleAttribute('data-covered', open.slice(at + 1).some((later) => !later.closest('.print\\:hidden')));
+  });
+});
 </script>
 
 <script setup lang="ts">
@@ -25,8 +33,6 @@ const open = shallowReactive<HTMLDialogElement[]>([]);
  */
 const emit = defineEmits<{ close: [] }>();
 const dialog = ref<HTMLDialogElement | null>(null);
-/** Whether another that prints opened over this one. */
-const covered = computed(() => open.slice(open.indexOf(dialog.value!) + 1).some((later) => !later.closest('.print\\:hidden')));
 onMounted(() => {
   if (dialog.value!.open) return;
   dialog.value!.showModal();
@@ -51,7 +57,7 @@ function closed(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal lumenize-modal" :data-covered="covered || undefined" @close="closed">
+  <dialog ref="dialog" class="modal lumenize-modal" @close="closed">
     <slot />
   </dialog>
 </template>

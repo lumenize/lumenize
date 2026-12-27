@@ -9,8 +9,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createVaporApp, nextTick } from 'vue';
 import { createNebulaClient, ROOT_NODE_ID } from '@lumenize/resources/frontend';
-import { OntologyAdminClient, SHARED_ONTOLOGY } from './ontology-admin';
-import { pageEndpoints, PAGE_STAR } from './factory-harness';
+import { OntologyAdminClient } from './ontology-admin';
+import { pageEndpoints } from './factory-harness';
 import { useNebula } from './forms/nebula';
 import TodoEditor from './forms/TodoEditor.vue';
 
@@ -25,7 +25,7 @@ async function setUp() {
   const other = new OntologyAdminClient({ baseUrl, platformOrigin, ontologyVersion: 'v1' });
   cleanups.push(() => other[Symbol.dispose]());
   await vi.waitFor(() => expect(other.connectionState).toBe('connected'), { timeout: 15000 });
-  other.callStarInstallOntology(PAGE_STAR, { version: 'v1', types: SHARED_ONTOLOGY });
+  other.installOntology();
   await vi.waitFor(() => expect(other.callCompleted).toBe(true), { timeout: 10000 });
 
   const page = createNebulaClient({ baseUrl, platformOrigin, ontologyVersion: 'v1', onShouldRefreshUI: () => {} });

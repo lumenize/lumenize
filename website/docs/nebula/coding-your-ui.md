@@ -353,9 +353,9 @@ function openPrintDialog() {
 - **Design the printed page as a page of its own,** with its own title, columns and spacing. It is not the screen with parts taken away.
 - **Print the preview itself,** so the person gets what they saw. Put `print:hidden` on everything else: the header, the list, the picks, the buttons and the chat. Take the preview's own frame off with `print:border-0 print:p-0 print:shadow-none`, since a page break cuts a frame open.
 - **An open `Modal` prints by itself, and in full,** over as many pages as it needs. Nothing behind it prints, another `Modal` included, so only what is inside it needs a `print:hidden`, such as its buttons. To print what is behind instead, put `print:hidden` on the `Modal`.
-- **Await `loadFileImages()` before you print.** A `FileImage` fetches its picture only near the viewport, so a long page otherwise prints without most of them. It resolves once every picture on the page shows. When one cannot be shown it rejects, and the Error's `missing` holds the `_File` of each, so the page can name them and still offer to print.
+- **Await `loadFileImages()` before you print.** A `FileImage` fetches its picture only near the viewport, so a long page otherwise prints without most of them. It resolves once every `FileImage` on the page shows. When one cannot be shown it rejects, and the Error's `missing` holds the `_File` of each, so the page can name them and still offer to print.
 - **Let what prints run on.** Paper shows only the part of a scrolling box that is in view, so give such a box `print:h-auto print:max-h-none print:overflow-visible`. A `Modal` does this for its own `modal-box`.
-- **Turn off the page's wide layout, and keep the preview's.** Breakpoints read the paper's width, so a `md:grid-cols-…` comes back on landscape paper. Put `print:block` on each grid that holds the preview. Leave the grids inside the preview alone, and give them no breakpoint wider than `sm:`, since portrait paper is narrower than `md:`. Photos side by side there are then side by side on paper.
+- **Turn off the page's wide layout, and keep the preview's.** Breakpoints read the paper's width, so a `md:grid-cols-…` comes back on landscape paper. Put `print:block` on each grid that holds the preview. Leave the grids inside the preview alone, and give them no breakpoint wider than `sm:`, since portrait paper is narrower than `md:` at the margins the print dialog starts with. Photos side by side there are then side by side on paper.
 - **Show each photo whole.** A fixed height with `object-cover` crops it, and an upright photo loses most of its height. Give each photo in the preview `mx-auto max-h-80 object-contain`, with no `h-…` or `w-…` of its own. The height that [Files](./files.md) asks for is for a page whose photos load as the person scrolls.
 - **Keep together what belongs together.** Put `break-after-avoid` on each heading, and `break-inside-avoid` on each step, each picture and each label with its value.
 - **Name the file.** Set `document.title` to the entry's title before `window.print()`, and put it back on `afterprint`. The browser offers it as the file's name.
@@ -638,13 +638,17 @@ A page that searches all of an entry's text loads the whole list and searches it
 ```vue @check-example('apps/nebula/test/chromium/search/SearchEntries.vue')
 <!-- SearchEntries.vue — searches all of an entry's text as the person types -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { store } from './nebula';
 import { ENTRIES_NODE_ID } from './ontology';
 
 const entries = store.queryCurrent({ typeName: 'Entry', nodeId: ENTRIES_NODE_ID });
-// The word rides the URL, so a shared link opens the same list.
-const query = ref(new URLSearchParams(location.search).get('q') ?? '');
+// The word rides the URL, so a shared link opens the same list and Back returns to it.
+const readWord = () => new URLSearchParams(location.search).get('q') ?? '';
+const query = ref(readWord());
+const onBack = () => { query.value = readWord(); };
+onMounted(() => addEventListener('popstate', onBack));
+onUnmounted(() => removeEventListener('popstate', onBack));
 watch(query, (word) => {
   const url = new URL(location.href);
   if (word) url.searchParams.set('q', word);

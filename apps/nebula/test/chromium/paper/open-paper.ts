@@ -78,7 +78,7 @@ export const printPaper: BrowserCommand<[query: string]> = (ctx, query): Promise
   }
   const printedAs = (await asked.getAttribute('data-printed', { timeout: 20_000 }))!;
   const dialogs = Number(await asked.getAttribute('data-dialogs'));
-  const pdf = await page.pdf({ format: 'Letter' });
+  const pdf = await page.pdf({ format: 'Letter', margin: { top: '0.4in', right: '0.4in', bottom: '0.4in', left: '0.4in' } });
   await page.evaluate(() => { dispatchEvent(new Event('afterprint')); });
   const titleAfter = await page.title();
   // Kept beside the lane's failure screenshots, so a person can look at the pages a test read.

@@ -1,12 +1,16 @@
 <!-- SearchEntries.vue — searches all of an entry's text as the person types -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { store } from './nebula';
 import { ENTRIES_NODE_ID } from './ontology';
 
 const entries = store.queryCurrent({ typeName: 'Entry', nodeId: ENTRIES_NODE_ID });
-// The word rides the URL, so a shared link opens the same list.
-const query = ref(new URLSearchParams(location.search).get('q') ?? '');
+// The word rides the URL, so a shared link opens the same list and Back returns to it.
+const readWord = () => new URLSearchParams(location.search).get('q') ?? '';
+const query = ref(readWord());
+const onBack = () => { query.value = readWord(); };
+onMounted(() => addEventListener('popstate', onBack));
+onUnmounted(() => removeEventListener('popstate', onBack));
 watch(query, (word) => {
   const url = new URL(location.href);
   if (word) url.searchParams.set('q', word);

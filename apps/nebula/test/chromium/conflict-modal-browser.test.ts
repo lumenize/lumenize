@@ -20,8 +20,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createNebulaClient, ROOT_NODE_ID } from '@lumenize/resources/frontend';
-import { OntologyAdminClient, SHARED_ONTOLOGY } from './ontology-admin';
-import { pageEndpoints, PAGE_STAR } from './factory-harness';
+import { OntologyAdminClient } from './ontology-admin';
+import { pageEndpoints } from './factory-harness';
 
 describe('async-modal conflict handler (real chromium, real WS + dialog)', () => {
   // The refusal names the todo alone, so its server copy comes from the batch the refusal starts.
@@ -31,11 +31,10 @@ describe('async-modal conflict handler (real chromium, real WS + dialog)', () =>
     // acts at that Star, and the admin's dominion there satisfies `applyOntologyForTest`'s
     // `requireDominionHere`. The install lands directly on the STAR via `StarTest.applyOntologyForTest`,
     // so the tenant's data ops below do not depend on the lazy pull for THIS seed.
-    const scope = PAGE_STAR;
     const { baseUrl, platformOrigin } = pageEndpoints();
     const admin = new OntologyAdminClient({ baseUrl, platformOrigin, ontologyVersion: 'v1' });
     await vi.waitFor(() => expect(admin.connectionState).toBe('connected'), { timeout: 15000 });
-    admin.callStarInstallOntology(scope, { version: 'v1', types: SHARED_ONTOLOGY });
+    admin.installOntology();
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true), { timeout: 10000 });
 
     // The factory client — the doc's `client` + `store`.

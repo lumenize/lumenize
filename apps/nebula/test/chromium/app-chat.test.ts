@@ -12,7 +12,7 @@ import { effectScope, nextTick, shallowRef } from 'vue';
 import { AppChat, createLumenizeUi } from '@lumenize/ui';
 import { APP_CHATS_NODE_ID, buildOrgTreeView, ROOT_NODE_ID, type FactoryResult, type OrgNodes, type _File } from '@lumenize/resources/frontend';
 import { stepLine, writingLine } from '@lumenize/resources/turn-liveness';
-import { bootstrapFactory, pageEndpoints, PAGE_STAR } from './factory-harness';
+import { bootstrapFactory, pageEndpoints } from './factory-harness';
 import { chatsIn, chatWith } from '../../../../packages/ui/src/chat-people';
 import { useRunningTurn, type OpenChat } from '../../../../packages/ui/src/running-turn';
 import { mountAsApp, unmountAll } from './mount-as-app';
@@ -22,7 +22,7 @@ import { OntologyAdminClient } from './ontology-admin';
 beforeAll(async () => {
   using admin = new OntologyAdminClient({ ...pageEndpoints(), ontologyVersion: 'v1' });
   await vi.waitFor(() => { expect(admin.connectionState).toBe('connected'); }, { timeout: 15_000 });
-  admin.callStarInstallOntology(PAGE_STAR, { version: 'v1', types: `interface todo { title: string; description?: string; status?: 'open' | 'done'; }` });
+  admin.installOntology();
   await vi.waitFor(() => { expect(admin.callCompleted).toBe(true); }, { timeout: 10_000 });
 });
 

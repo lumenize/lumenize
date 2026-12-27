@@ -170,12 +170,11 @@ describe('loadFileImages', () => {
   });
 
   // MUTATIONS: wait for ever. Count the 30 seconds from the start of the call. Extend them only when
-  // more pictures show than ever did, and the swapped one adds nothing. Leave a picture it gave up on
-  // as loading, and the retry asks for nothing.
-  it('gives up 30 seconds after the last picture shows, and a retry asks again for what never came', async () => {
+  // more pictures show than ever did, and the swapped one adds nothing.
+  it('gives up 30 seconds after the last picture shows', async () => {
     const bring = hold('slow.png', 'swapped.png', 'never.png');
     const { host, props } = mount('slow.png');
-    const never = show('never.png');
+    show('never.png');
     const img = host.querySelector('img')!;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     /** Bring a file, and wait on the browser's own clock until it is drawn. */
@@ -197,10 +196,62 @@ describe('loadFileImages', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(names(error)).toEqual(['never.png']);
     expect(error).toMatchObject({ retryable: true, cause: { message: 'never.png did not come within 30 seconds' } });
-    vi.useRealTimers();
-    hold();
-    await loadFileImages();
-    expect(shows(never)).toBe(true);
+  });
+
+  describe('on a retry after it gave up', () => {
+    /** A picture whose first request has not answered, and a call that has given up on it. */
+    async function gaveUp() {
+      const bring = hold('late.png');
+      const img = show('late.png');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      const first = rejection(loadFileImages());
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(names(await first)).toEqual(['late.png']);
+      return { bring, img };
+    }
+
+    // MUTATION: ask again at once, and a download longer than 30 seconds never ends.
+    it('waits for a slow picture that is still on its way', async () => {
+      const { bring, img } = await gaveUp();
+      const retry = loadFileImages();
+      await vi.advanceTimersByTimeAsync(20_000);
+      bring['late.png']!();
+      await retry;
+      expect(shows(img)).toBe(true);
+      expect(url).toHaveBeenCalledTimes(1);
+    });
+
+    // MUTATIONS: never ask again, and the retry gives up as the first call did. Ask again without end.
+    it('asks again for one whose request never answers', async () => {
+      const { img } = await gaveUp();
+      const retry = rejection(loadFileImages());
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(url).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(names(await retry)).toEqual(['late.png']);
+      hold();
+      const last = loadFileImages();
+      await vi.advanceTimersByTimeAsync(31_000);
+      await last;
+      expect(shows(img)).toBe(true);
+    });
+
+    // MUTATION: look for what another call gave up on as this one's time runs out.
+    it('leaves a call already running its own 30 seconds', async () => {
+      hold('late.png');
+      show('late.png');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      const first = rejection(loadFileImages());
+      await vi.advanceTimersByTimeAsync(10_000);
+      let second: Awaited<ReturnType<typeof rejection>>;
+      void rejection(loadFileImages()).then((e) => { second = e; });
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(names(await first)).toEqual(['late.png']);
+      expect(second, '21 seconds into the second call').toBeUndefined();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(names(second)).toEqual(['late.png']);
+      expect(url).toHaveBeenCalledTimes(1);
+    });
   });
 
   // MUTATION: leave out the `@error` on the `<img>`, and the call waits out its 30 seconds.

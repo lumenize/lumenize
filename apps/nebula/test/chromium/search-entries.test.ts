@@ -9,8 +9,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from '@vitest/browser/context';
 import { createVaporApp } from 'vue';
 import { createNebulaClient, ROOT_NODE_ID, type FactoryResult } from '@lumenize/resources/frontend';
-import { OntologyAdminClient, SHARED_ONTOLOGY } from './ontology-admin';
-import { pageEndpoints, PAGE_STAR } from './factory-harness';
+import { OntologyAdminClient } from './ontology-admin';
+import { pageEndpoints } from './factory-harness';
 import { useNebula } from './search/nebula';
 import { ENTRIES_NODE_ID } from './search/ontology';
 import SearchEntries from './search/SearchEntries.vue';
@@ -29,7 +29,7 @@ async function setUp(entries: Record<string, ReturnType<typeof entry>>): Promise
   const admin = new OntologyAdminClient({ baseUrl, platformOrigin, ontologyVersion: 'v1' });
   cleanups.push(() => admin[Symbol.dispose]());
   await vi.waitFor(() => expect(admin.connectionState).toBe('connected'), { timeout: 15000 });
-  admin.callStarInstallOntology(PAGE_STAR, { version: 'v1', types: SHARED_ONTOLOGY });
+  admin.installOntology();
   await vi.waitFor(() => expect(admin.callCompleted).toBe(true), { timeout: 10000 });
   const page = createNebulaClient({ baseUrl, platformOrigin, ontologyVersion: 'v1', onShouldRefreshUI: () => {} });
   cleanups.push(() => page.dispose());
@@ -65,6 +65,7 @@ function mount(word?: string) {
 describe('coding-your-ui § Search a list by keyword', () => {
   // MUTATIONS: leave any one field out of an entry's text. Leave out either `toLowerCase`, or the
   // `trim`. Say "0 found" while the entries load. Leave the word out of the URL, or read none from it.
+  // Leave out the `popstate` listener.
   // Read the entry of an id the list no longer holds, and the delete throws.
   it('finds an entry by a word in any of its fields, and keeps the word in the URL', async () => {
     const soup = crypto.randomUUID();
@@ -85,6 +86,12 @@ describe('coding-your-ui § Search a list by keyword', () => {
     expect(new URLSearchParams(location.search).get('q')).toBe(' Peach ');
     await page.client.resources.transaction({ [soup]: { op: 'delete', typeName: 'Entry' } });
     await vi.waitFor(() => { expect(list.titles()).toEqual(['Cobbler', 'Peach pie', 'Summer tart']); });
+
+    history.pushState(null, '', location.href); // something else on the page moves on
+    await userEvent.fill(list.box, 'bread');
+    await vi.waitFor(() => { expect(list.titles()).toEqual(['Bread']); });
+    history.back();
+    await vi.waitFor(() => { expect(list.box.value).toBe(' Peach '); });
 
     await userEvent.fill(list.box, 'undefined'); // most entries have no note
     await vi.waitFor(() => { expect(list.says()).toBe('0 found'); });
