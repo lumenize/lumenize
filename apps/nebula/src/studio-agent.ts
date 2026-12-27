@@ -8,7 +8,7 @@ import { writtenByAgent, type InstallOntologyVersionAnswer, type Resources, type
 import { isOntologyHookError } from '@lumenize/resources/errors';
 import { asRan, everyPage, MODEL_CALL_FAILED, postsIn, type AgentTool, type CallAt, type EndedTurn, type Later, type Post, type RanCall, type StopReason, type TurnAt } from './agent-turn';
 import { attachmentLabel, promptAttachments, withPictures, type AttachmentRead, type NamedFile, type ReadFile } from './attachments';
-import { fenced, setIn } from './prompt-text';
+import { fenced, oneLine, setIn } from './prompt-text';
 import { buildIsClean, buildNeverRan, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed, stepOk, type BuildReport } from './build-report';
 import type { TurnSummary } from './chat-constants';
 import { CODEGEN_TOOLS, HISTORY_HEADER, TOOL_CONTRACT } from './codegen-loop';
@@ -372,13 +372,14 @@ function cameTo({ stop, rounds, appliedPaths, sourceCommit, build }: TurnSummary
 /**
  * One post as the model is sent it: when it was written, who wrote it, what it says, and a line for each
  * file it holds. A turn's reply also says what the turn came to, and never its tool calls or its reasoning.
- * Every line of a post after its first is set in, and a file's line is always one, so no post can be
- * written to look like two. Its id is a v4 UUID, which a Client may create a post under and no other.
+ * Every line of a post after its first is set in. What a turn came to is one line, since it holds paths
+ * and findings, and so is a file's line. So no post can be written to look like two. A post's id is a
+ * v4 UUID, which a Client may create a post under and no other.
  */
 export function lineOf({ id, validFrom, meta, value: { content, answers, attachments } }: Post, nameOf: (sub: string) => string, summary?: TurnSummary): string {
   const who = !writtenByAgent(meta) ? `${nameOf(meta.recordedClaims.sub)} (post ${id})` : answers?.length ? `agent (answers ${answers.join(', ')})` : 'agent';
   return [
-    `- ${validFrom} ${who}: ${setIn(content)}${summary ? cameTo(summary) : ''}`,
+    `- ${validFrom} ${who}: ${setIn(content)}${summary ? oneLine(cameTo(summary)) : ''}`,
     ...(attachments ?? []).map((file) => `  - attached ${attachmentLabel(file)}`),
   ].join('\n');
 }

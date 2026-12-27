@@ -4,6 +4,7 @@
  */
 import { answeredPosts, byMoment, writtenByAgent, type Resources } from '@lumenize/resources';
 import { asMessages, postsIn, type Post, type TurnAt } from './agent-turn';
+import { asJson } from './prompt-text';
 
 /** A post's text and the name of each of its files, since a post may hold a file and no text. */
 export const withFileNames = ({ content, attachments = [] }: Post['value']): string => [content, ...attachments.map(({ name }) => `[${name}]`)].join(' ').trim();
@@ -35,7 +36,7 @@ export function writtenSince({ plane, chat, posts, thread }: TurnAt & { plane: R
   if (own.length === 0) return [];
   const quote = ({ id, value }: Post): string => {
     const text = withFileNames(value);
-    return `${JSON.stringify(text.length > THEIR_CHARS ? `${text.slice(0, THEIR_CHARS)}…` : text)}, in the post \`${id}\``;
+    return `${asJson(text.length > THEIR_CHARS ? `${text.slice(0, THEIR_CHARS)}…` : text)}, in the post \`${id}\``;
   };
   const told = own.map(({ said, before, after }) => {
     const lines = [...askers].flatMap((sub) => {
@@ -45,7 +46,7 @@ export function writtenSince({ plane, chat, posts, thread }: TurnAt & { plane: R
       const early = before.filter(({ id, meta }) => meta.recordedClaims.sub === sub && posts.some((post) => post.id === id));
       return [...early.map((post) => `- ${nameOf(sub)} wrote ${quote(post)}, before you posted that. It is no answer to it, so do not take it for one.`), `- ${nameOf(sub)} has written ${since}`];
     });
-    return `You posted this:\n\n${JSON.stringify(said.length > OWN_CHARS ? `…${said.slice(-OWN_CHARS)}` : said)}\n\n${lines.join('\n')}`;
+    return `You posted this:\n\n${asJson(said.length > OWN_CHARS ? `…${said.slice(-OWN_CHARS)}` : said)}\n\n${lines.join('\n')}`;
   });
   return [`# What has been written since your posts\n\n${told.join('\n\n')}`];
 }

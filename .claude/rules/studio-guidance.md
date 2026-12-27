@@ -5,6 +5,9 @@ paths:
   - "apps/nebula/src/app-agent.ts"
   - "apps/nebula/src/agent-turn.ts"
   - "apps/nebula/src/studio-agent.ts"
+  - "apps/nebula/src/prompt-text.ts"
+  - "apps/nebula/src/written-since.ts"
+  - "apps/nebula/src/attachments.ts"
   - "apps/nebula/src/resource-tools.ts"
   - "apps/nebula/src/codegen-loop.ts"
   - "apps/nebula/src/galaxy.ts"
@@ -55,6 +58,12 @@ The self-correction message after a failed build says "Fix and call build again.
 
 - `preview` is the build tool's flag and report step — whether the build landed on `.dev`, where every Studio on the app sees it; a build the model does not preview is served nowhere. `publish` is the product's shipped tag served to tenant Stars, which is not built; the two words MUST NOT be swapped in the tool path.
 - Reserved paths: a `.platform/`, `.universe/` or `.references/` path is a mount, `.nebula/` is machine-owned, and the write rule in `assertModelPath` refuses every leading-dot first segment except `.agents/`. A new reserved prefix MUST be added there, not in a tool.
+
+## Text that a person chose
+
+**Text that a person chose MUST go into a message we write for a model through `apps/nebula/src/prompt-text.ts`:** a name or a path through `oneLine`, a post through `setIn` or `asJson`, and a file through `fenced`. A call runs under the claims of whoever wrote the post it names. So text must not be able to look like a line of ours. Austen could name a file so that a second line of its name reads as a post of Jennifer's, and the model could then act as Jennifer. What an agent has noted about a person goes through `fenced` as well, since the person can have it note anything.
+
+A guidance file, such as the app's `AGENTS.md`, goes in as it is, because the model is meant to follow it. A tool's result needs none of this, since it is a message of its own.
 
 ## Changing what the model is told
 

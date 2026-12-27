@@ -20,7 +20,7 @@ import type { ModelCaller } from './model-call';
 import type { ChatMessage, StoredImagePart } from './model-reply';
 import { APP_AGENT_MD } from './platform-embed';
 import { CLEF_POSTS, isForAgent, tagsAgent, tagsOf } from './post-for-agent';
-import { oneLine } from './prompt-text';
+import { asJson, fenced, oneLine } from './prompt-text';
 import { queryResources, readResource, resourceToolDefinitions, writeResources } from './resource-tools';
 import { clipValue, readLines } from './tool-output';
 import { withFileNames, writtenSince } from './written-since';
@@ -469,7 +469,7 @@ export async function postsForAgent({ plane, sources, agent, chat, posts }: AppT
 
 /** One post as the model is sent it: a JSON object on a line of its own, so no post can be written to
  *  look like two. */
-const lineOf = ({ id, validFrom, meta, value }: Post, { own, nameOf }: ReturnType<typeof namesIn>): string => JSON.stringify({
+const lineOf = ({ id, validFrom, meta, value }: Post, { own, nameOf }: ReturnType<typeof namesIn>): string => asJson({
   id, at: validFrom,
   ...(writtenByAgent(meta) ? { from: `${own} (you)` } : { from: nameOf(meta.recordedClaims.sub), sub: meta.recordedClaims.sub }),
   text: value.content,
@@ -509,7 +509,7 @@ async function whatToAnswer(turn: AppPromptTurn, { notes, nameOf, lead, others, 
   const list = asked.map(({ id, meta }) => `- the post \`${id}\`, from ${nameOf(meta.recordedClaims.sub)}`).join('\n');
   return {
     parts: [
-      ...notes.map(({ sub, text }) => `# Your notes about ${nameOf(sub)}\n\n${text}`),
+      ...notes.map(({ sub, text }) => `# Your notes about ${nameOf(sub)}\n\n${fenced(text)}`),
       `# What to answer\n\n${asked.length > 0 ? `${lead}\n\n${list}\n\n${others}` : 'None of those posts is for you.'}`,
       ...writtenSince(turn, nameOf),
       ...(files ? [files] : []),
@@ -543,14 +543,14 @@ export async function appAgentMessages(turn: AppPromptTurn & { draw: number }): 
   // The first post to answer and what came after it are always sent, and so many of the ones before it.
   let from = posts.length > 0 ? thread.findIndex(({ id }) => id === posts[0]!.id) : lines.length;
   // The page shows a chat with one person under this line, and "the second one" can answer it.
-  if (people.length === 1) { lines.unshift(JSON.stringify({ from: `${own} (you)`, text: openingLineOf(own, openingLine) })); from++; }
+  if (people.length === 1) { lines.unshift(asJson({ from: `${own} (you)`, text: openingLineOf(own, openingLine) })); from++; }
   for (let chars = 0; from > 0 && (chars += lines[from - 1]!.length) <= EARLIER_POSTS_CHARS;) from--;
 
   const guidance = sources.files.open('AGENTS.md');
   const skills = sources.files.all().filter(({ path }) => /^skills\/[^/]+\/SKILL\.md$/.test(path)).map(skillLine);
   const { files } = plane.installedOntology();
   const source = [ONTOLOGY_TYPES_FILE, ONTOLOGY_INDEX_FILE].filter((path) => files[path] !== undefined)
-    .map((path) => `\`${path}\`:\n\n\`\`\`ts\n${files[path]}\n\`\`\``);
+    .map((path) => `\`${path}\`:\n\n${fenced(files[path]!, 'ts')}`);
   return [
     {
       role: 'system',
