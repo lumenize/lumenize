@@ -1079,8 +1079,8 @@ Four verifiers each read one phase, on phase 4's tree. They passed phase 3, and 
 - RM415 is new: Studio's agent calls people "human 2". So is RM414.
 - An item about replies to a post, and one about the agent speaking first, no longer wait for anything here.
 
-**5. Process changes?** The first is applied. The others are proposals.
+**5. Process changes?** Those that say *gained* are applied. The other is a proposal.
 
 - **`studio-guidance.md` gained a rule** on text that a person chose, once Larry had read this (D52). Its first wording did not hold for an app's agent, which only a check of the code against it showed.
-- **`live-scenarios.md` gains a sentence** beside its rules on an absent line: "A limb that looks for something's absence on a page MUST first have seen it there." The panel found limbs that had not.
+- **`live-scenarios.md` gained a rule**, which Larry approved on 2026-12-27: a limb that checks something is absent from a page finds it first, with the same selector. The panel found limbs that had not.
 - **`/build-task` step 3 gains a sentence** where it asks for a new reader: "Ask that reader, of each fix, where else the same thing is still open." It is how the other forgeries were found.

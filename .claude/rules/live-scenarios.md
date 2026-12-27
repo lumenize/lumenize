@@ -206,6 +206,8 @@ and never reaches `connectDriver`.
 
 **A limb about what the model did with a tool MUST check that the tool was called and answered, beside what the reply says.** A model kept from one tool finds another way, and its reply reads the same. Bit 2026-12-22: with every clone refused, the model built the repo from `remote add`, `fetch` and `cat-file`, and answered the question about it correctly. `turnCallsOf` (`harness/lib/turn-calls.ts`) lists a reply's calls with each one's result or error.
 
+**A limb that checks something is absent from a page MUST first find it with the same selector, on that page or on one where it belongs.** A selector that matches nothing passes the check whatever the page shows, as it does once a `data-testid` is renamed. Bit 2026-12-26: `waiting-posts-answered` checked that Studio's `turn-line` had left Austen's page, and had never seen it there. It now fails unless the line showed first.
+
 ⚠️ **A multi-limb scenario reddens on its FIRST failing limb, which hides every later limb's
 vacuity — so mutation-check PER LIMB, not per scenario.** Bit 2026-08-16: `passage-not-dominion`
 went red under the mutation it was written against, which looked like proof the whole scenario was
