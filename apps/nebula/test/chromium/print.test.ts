@@ -8,16 +8,17 @@
 import { describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
 import { pageEndpoints } from './factory-harness';
-import type { Moves, Printed } from './paper/open-paper';
+import type { Moves, Printed, Where } from './paper/open-paper';
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
     printPaper(query: string): Promise<Printed>;
+    closeWhilePicturesLoad(query: string): Promise<number>;
     whatMovesAsModalOpens(query: string): Promise<Moves>;
   }
 }
 
-const paper = (where: 'page' | 'modal' | 'hidden-modal') =>
+const paper = (where: Where) =>
   `${new URLSearchParams({ where, ...pageEndpoints() })}`;
 const numbers = (length: number) => Array.from({ length }, (_, i) => i + 1);
 
@@ -25,13 +26,22 @@ describe('a long page of pictures, printed', () => {
   // MUTATIONS: resolve `loadFileImages()` at once, and the page holds 1 picture of 40. Leave out the
   // `loading = 'eager'`, and the browser never loads the rest. Leave out the height or the overflow
   // the `Modal` frees, and its lines stop at the first sheet. Leave the page behind to print. Print the toasts.
-  it.each(['page', 'modal'] as const)('on a %s, holds every picture and every line, and nothing of a page behind', async (where) => {
+  // Print every open `Modal`, or none that has another in front.
+  it.each(['page', 'modal', 'over-a-modal', 'under-a-hidden-modal'] as const)('%s: holds every picture and every line, and nothing else', async (where) => {
     const pdf = await commands.printPaper(paper(where));
     expect(numbers(40).filter((n) => !pdf.text.includes(`Line${n}ofthealbum.`)), 'lines not in the PDF').toEqual([]);
     expect(numbers(40).filter((n) => !pdf.pictureWidths.includes(100 + n)), 'pictures not in the PDF').toEqual([]);
     expect(pdf.text, 'the page behind').not.toContain('thepagebehind');
+    expect(pdf.text, 'another Modal').not.toContain('TheModal');
     expect(pdf.text, 'a toast').not.toContain('Atoast');
     expect([pdf.printedAs, pdf.titleAfter]).toEqual(['The album', 'Paper']);
+    // MUTATION: leave out the page's `loading` guard, and two presses open two dialogs.
+    expect([pdf.buttonMeanwhile, pdf.dialogs]).toEqual(['Loading the pictures…', 1]);
+  });
+
+  // MUTATION: leave out the page's `closed`, and the dialog opens over the page behind.
+  it('does not print once the Modal is closed', async () => {
+    expect(await commands.closeWhilePicturesLoad(paper('closing-modal'))).toBe(0);
   });
 
   // MUTATION: print at the first press whatever is missing, and nobody is told.
@@ -41,9 +51,10 @@ describe('a long page of pictures, printed', () => {
     expect(numbers(40).filter((n) => !pictureWidths.includes(100 + n))).toEqual([7]);
   });
 
-  // MUTATION: hide the page behind every open `Modal`, and an app that prints the page itself gets a blank sheet.
-  it('holds the page behind when the Modal is print:hidden', async () => {
-    const { text } = await commands.printPaper(paper('hidden-modal'));
+  // MUTATIONS: hide the page behind every open `Modal`, and an app that prints the page itself gets a
+  // blank sheet. Look for `print:hidden` on the `Modal` alone, or only on what holds it.
+  it.each(['hidden-modal', 'modal-in-hidden'] as const)('%s: holds the page behind when the Modal is print:hidden', async (where) => {
+    const { text } = await commands.printPaper(paper(where));
     expect(numbers(100).filter((n) => !text.includes(`Row${n}ofthepagebehind.`)), 'rows not in the PDF').toEqual([]);
     expect(text).not.toContain('ofthealbum');
   });

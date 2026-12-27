@@ -5,7 +5,7 @@ import swc from 'unplugin-swc';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { installLocalhostLookup } from './harness/lib/localhost-lookup.ts';
-import { printPaper, whatMovesAsModalOpens } from './test/chromium/paper/open-paper.ts';
+import { closeWhilePicturesLoad, printPaper, whatMovesAsModalOpens } from './test/chromium/paper/open-paper.ts';
 
 // Every `*.lumenize.localhost` host resolves to loopback for this Node process, as it does on macOS
 // and in Chromium: global setup, the vite proxy and the chromium lane's server reach the local
@@ -318,7 +318,7 @@ export default defineConfig({
               contextOptions: { storageState: './test/chromium/.wrangler/storage-state.json' },
             }),
             headless: true,
-            commands: { printPaper, whatMovesAsModalOpens },
+            commands: { closeWhilePicturesLoad, printPaper, whatMovesAsModalOpens },
             instances: [{ browser: 'chromium' }],
           },
         },

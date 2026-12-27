@@ -1,3 +1,10 @@
+<script lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, shallowReactive } from 'vue';
+
+/** Every open `Modal`'s dialog, in the order they opened, so the last is in front. */
+const open = shallowReactive<HTMLDialogElement[]>([]);
+</script>
+
 <script setup lang="ts">
 /**
  * An overlay a person closes. It renders daisyUI's `<dialog class="modal">` around its slot and
@@ -10,25 +17,41 @@
  *
  * A screen reader names it by its heading: `<Modal aria-labelledby="deal-title">` around an
  * `<h3 id="deal-title">`. On paper an open one prints alone and in full, over as many pages as it
- * needs. One that is `print:hidden`, or sits in something that is, leaves the page behind to print.
+ * needs. One that is `print:hidden`, or sits in something that is, leaves what is behind it to print.
+ * Of several open at once, the one in front prints.
  *
  * Written `<script setup>` with no `vapor`: each app's build compiles it as it compiles its own
  * components, so it matches the tree it sits in.
  */
-import { onBeforeUnmount, onMounted, ref } from 'vue';
-
 const emit = defineEmits<{ close: [] }>();
 const dialog = ref<HTMLDialogElement | null>(null);
+/** Whether another that prints opened over this one. */
+const covered = computed(() => open.slice(open.indexOf(dialog.value!) + 1).some((later) => !later.closest('.print\\:hidden')));
 onMounted(() => {
-  if (dialog.value && !dialog.value.open) dialog.value.showModal();
+  if (dialog.value!.open) return;
+  dialog.value!.showModal();
+  open.push(dialog.value!);
 });
 // The browser gives focus back as a dialog closes, and not when one still open leaves the page. The
 // `close` this fires comes after the component is gone, which emits nothing.
-onBeforeUnmount(() => dialog.value?.close());
+onBeforeUnmount(() => {
+  dialog.value?.close();
+  leave();
+});
+
+function leave(): void {
+  const at = open.indexOf(dialog.value!);
+  if (at >= 0) open.splice(at, 1);
+}
+
+function closed(): void {
+  leave();
+  emit('close');
+}
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal lumenize-modal" @close="emit('close')">
+  <dialog ref="dialog" class="modal lumenize-modal" :data-covered="covered || undefined" @close="closed">
     <slot />
   </dialog>
 </template>
@@ -60,7 +83,7 @@ app's bundle may hold this ahead of Tailwind's own list of layers, which a layer
     box-shadow: none;
   }
   /* What holds the Modal keeps no box of its own on paper, and nothing else on the page prints. */
-  .lumenize-modal[open]:not(.print\:hidden, .print\:hidden *) {
+  .lumenize-modal[open]:not([data-covered], .print\:hidden, .print\:hidden *) {
     body :has(&) { display: contents; }
     body:has(&) :not(&, & *, :has(&)) { display: none; }
   }

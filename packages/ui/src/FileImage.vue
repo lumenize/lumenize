@@ -52,16 +52,17 @@ async function load(now = false): Promise<void> {
   release();
   const own = new AbortController();
   controller = own;
-  if (!img.value) return;
+  const el = img.value;
+  if (!el) return;
   try {
-    if (now) {
-      // An app may write `loading="lazy"` on it, under which the browser itself waits for the viewport.
-      img.value.loading = 'eager';
-    } else {
+    if (!now) {
       become('waiting');
-      await nearViewport(img.value, own.signal);
+      await nearViewport(el, own.signal);
       if (own.signal.aborted) return;
     }
+    // An app may write `loading="lazy"` on it, under which the browser holds the bytes back once more
+    // when the person has scrolled past before they came.
+    el.loading = 'eager';
     become('loading');
     const url = await files.url({ id: props.resource, validFrom: props.validFrom }, props.file, { original: props.original, signal: own.signal });
     if (own.signal.aborted) return URL.revokeObjectURL(url);

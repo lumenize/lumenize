@@ -9,13 +9,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createVaporApp, nextTick } from 'vue';
 import { createNebulaClient, ROOT_NODE_ID } from '@lumenize/resources/frontend';
-import { OntologyAdminClient } from './ontology-admin';
+import { OntologyAdminClient, SHARED_ONTOLOGY } from './ontology-admin';
 import { pageEndpoints, PAGE_STAR } from './factory-harness';
 import { useNebula } from './forms/nebula';
 import TodoEditor from './forms/TodoEditor.vue';
-
-// The `todo` every chromium test installs at `v1`, so the tests agree on one ontology.
-const ONTOLOGY = `interface todo { title: string; description?: string; status?: 'open' | 'done'; }`;
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -28,7 +25,7 @@ async function setUp() {
   const other = new OntologyAdminClient({ baseUrl, platformOrigin, ontologyVersion: 'v1' });
   cleanups.push(() => other[Symbol.dispose]());
   await vi.waitFor(() => expect(other.connectionState).toBe('connected'), { timeout: 15000 });
-  other.callStarInstallOntology(PAGE_STAR, { version: 'v1', types: ONTOLOGY });
+  other.callStarInstallOntology(PAGE_STAR, { version: 'v1', types: SHARED_ONTOLOGY });
   await vi.waitFor(() => expect(other.callCompleted).toBe(true), { timeout: 10000 });
 
   const page = createNebulaClient({ baseUrl, platformOrigin, ontologyVersion: 'v1', onShouldRefreshUI: () => {} });

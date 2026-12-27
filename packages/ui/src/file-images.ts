@@ -9,8 +9,11 @@ import type { _File } from '@lumenize/resources/frontend';
 /** One `FileImage`, as {@link loadFileImages} sees it. */
 export interface PagePicture {
   readonly file: _File;
-  /** `waiting` until it comes near the viewport, or the Error that kept its last load from showing. */
-  readonly state: 'waiting' | 'loading' | 'shown' | Error;
+  /**
+   * `waiting` until it comes near the viewport, or the Error that kept its last load from showing.
+   * {@link loadFileImages} sets an Error on one it stops waiting for, whose bytes may still come.
+   */
+  state: 'waiting' | 'loading' | 'shown' | Error;
   /** Start a load at once, wherever it sits on the page. */
   loadNow(): void;
 }
@@ -55,10 +58,10 @@ export class MissingFileImagesError extends Error {
   // `declare`, so an Error a retry cannot help carries no `retryable` key at all (ADR-026).
   declare readonly retryable?: true;
 
-  constructor(public readonly missing: _File[], options: { retryable: boolean; cause?: unknown }) {
+  constructor(public readonly missing: _File[], options: { retryable: boolean; cause: unknown }) {
     super(
       `${missing.length} picture${missing.length === 1 ? '' : 's'} could not be shown: ${missing.map(({ name }) => name || 'an unnamed picture').join(', ')}`,
-      options.cause === undefined ? undefined : { cause: options.cause },
+      { cause: options.cause },
     );
     if (options.retryable) (this as { retryable?: true }).retryable = true;
   }
@@ -77,27 +80,32 @@ export class MissingFileImagesError extends Error {
 export async function loadFileImages(): Promise<void> {
   await nextTick();
   for (const picture of pictures) if (picture.state instanceof Error) picture.loadNow();
-  let most = -1;
-  let deadline = 0;
+  // By file, so a picture that keeps starting over cannot hold this open for ever.
+  const shown = new Set<string>();
+  let deadline = performance.now() + QUIET_MS;
   for (;;) {
     for (const picture of pictures) if (picture.state === 'waiting') picture.loadNow();
-    const missing = [...pictures].filter(({ state }) => state !== 'shown');
-    if (missing.length === 0) return;
-    // Only a new high counts, so a picture that keeps starting over cannot hold this open for ever.
-    const shown = pictures.size - missing.length;
-    if (shown > most) {
-      most = shown;
+    for (const { state, file } of pictures) {
+      if (state !== 'shown' || shown.has(file.id)) continue;
+      shown.add(file.id);
       deadline = performance.now() + QUIET_MS;
     }
+    const missing = [...pictures].filter(({ state }) => state !== 'shown');
+    if (missing.length === 0) return;
     const left = deadline - performance.now();
-    if (left <= 0 || missing.every(({ state }) => state instanceof Error)) {
-      const errors = missing.map(({ state }) => state).filter((state) => state instanceof Error);
+    if (left <= 0) for (const picture of missing) if (!(picture.state instanceof Error)) picture.state = tooLate(picture.file);
+    const errors = missing.map(({ state }) => state).filter((state) => state instanceof Error);
+    if (errors.length === missing.length) {
       throw new MissingFileImagesError(missing.map(({ file }) => file), {
-        // One still loading may yet arrive, and one that failed says itself whether a retry can help.
         retryable: errors.every((error) => (error as { retryable?: unknown }).retryable === true),
         cause: errors[0],
       });
     }
     await nextChange(left);
   }
+}
+
+/** Why a picture still loading is counted as missing. As an Error, it is asked for again on the next call. */
+function tooLate(file: _File): Error {
+  return Object.assign(new Error(`${file.name || 'An unnamed picture'} did not come within ${QUIET_MS / 1000} seconds`), { retryable: true });
 }

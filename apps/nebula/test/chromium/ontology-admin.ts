@@ -20,6 +20,11 @@ import type { OntologyVersionConfig } from '@lumenize/resources/client';
 // Type-only — erased at runtime, so no server code reaches the browser bundle.
 import type { StarTest } from '../test-apps/baseline/index';
 
+/** The ontology every chromium test installs at `v1`. They share one Star, which runs one version. */
+export const SHARED_ONTOLOGY = `
+interface todo { title: string; description?: string; status?: 'open' | 'done'; }
+interface Entry { title: string; ingredients: string[]; steps: string[]; note?: string; }`;
+
 export class OntologyAdminClient extends NebulaClient {
   lastResult: unknown = undefined;
   callCompleted = false;

@@ -29,7 +29,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID, buildOrgTreeView, postsOf, type SubscriberEntry } from '@lumenize/resources';
 import { ABOUT_ID, APP_CHATS_NODE_ID, createNebulaClient, displayNameOf, isPermissionDeniedError, isPersonSub, textMerge } from '@lumenize/resources/frontend';
-import { computed, ref, shallowRef } from '@vue/reactivity';
+import { computed, shallowRef } from '@vue/reactivity';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import { effect, effectScope } from '@vue/reactivity';
 import { foundAndLogin, adminClientAt, browserLogin, createSubject, ORIGIN, ownerOf, pageOf, universeAdminClient } from '../../test-helpers';
@@ -47,7 +47,6 @@ title: string;
 stage: 'lead' | 'open' | 'won';
 amount?: number;
 }
-interface Entry { title: string; ingredients: string[]; steps: string[]; note?: string; }
 `;
 
 
@@ -875,63 +874,6 @@ describe('for-docs runtime examples (real Star)', () => {
     expect(people.value).toEqual([{ sub: client.claims.sub, profileId: client.claims.profileId }]);
 
     for (const fn of unmount) fn();
-    await client.dispose();
-    admin.client[Symbol.dispose]();
-  });
-
-  // MUTATIONS: leave the steps out of an entry's text, and "peach" finds the title alone. Leave out
-  // a `toLowerCase`, and neither word's capitals match.
-  it('coding-your-ui § Search a list by keyword', async () => {
-    const star = uniqueStar();
-    const admin = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'cook@example.com', ONTOLOGY_VERSION);
-    admin.client.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: ONTOLOGY });
-    await vi.waitFor(() => { expect(admin.client.callCompleted).toBe(true); });
-    const browser = new Browser();
-    await foundAndLogin(browser, star, ownerOf('cook@example.com'), star);
-    const { client, store, ready } = makeFactoryClient(star, browser);
-    await ready;
-    const ENTRIES_NODE_ID = crypto.randomUUID();
-    await client.orgTree.ensureNode(ENTRIES_NODE_ID, ROOT_NODE_ID, 'entries', 'Entries');
-    const [pie, tart, soup] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
-    const entry = (value) => ({ op: 'create', typeName: 'Entry', nodeId: ENTRIES_NODE_ID, value });
-    await client.resources.transaction({
-      [pie]: entry({ title: 'Peach pie', ingredients: ['6 peaches', 'Sugar'], steps: ['Bake it.'] }),
-      [tart]: entry({ title: 'Summer tart', ingredients: ['Flour'], steps: ['Lay the PEACH slices out.'], note: 'For Ruth' }),
-      [soup]: entry({ title: 'Leek soup', ingredients: ['Leeks'], steps: ['Simmer.'], note: 'For Ruth' }),
-    });
-
-    const component = effectScope();
-    const page = component.run(() => {
-      // @doc coding-your-ui.md § Search a list by keyword
-      const entries = store.queryCurrent({ typeName: 'Entry', nodeId: ENTRIES_NODE_ID });
-      const query = ref('');
-      const texts = computed(() => (entries.ids ?? []).map((id) => {
-        const { title, ingredients, steps, note } = store.resources.Entry[id].value;
-        return { id, text: [title, ...ingredients, ...steps, note].join('\n').toLowerCase() };
-      }));
-      const matches = computed(() => {
-        const word = query.value.trim().toLowerCase();
-        return texts.value.filter(({ text }) => text.includes(word)).map(({ id }) => id);
-      });
-      const shown = computed(() => matches.value.slice(0, 50));
-      // @end-doc
-      return { entries, query, shown };
-    })!;
-    expect(page.entries.ids, 'while the entries load').toBeUndefined();
-    await vi.waitFor(() => { expect(page.shown.value).toHaveLength(3); });
-    const found = (word: string) => { page.query.value = word; return new Set(page.shown.value); };
-    expect(found(' Peach ')).toEqual(new Set([pie, tart]));
-    expect(found('ruth')).toEqual(new Set([tart, soup]));
-    expect(found('undefined'), 'an entry with no note').toEqual(new Set());
-
-    // The page draws again at each change, so it reads the list at every step of an entry's delete.
-    const drawn: string[][] = [];
-    component.run(() => effect(() => { drawn.push([...page.shown.value]); }));
-    found('ruth');
-    await client.resources.transaction({ [soup]: { op: 'delete', typeName: 'Entry' } });
-    await vi.waitFor(() => { expect(drawn.at(-1)).toEqual([tart]); });
-
-    component.stop();
     await client.dispose();
     admin.client[Symbol.dispose]();
   });

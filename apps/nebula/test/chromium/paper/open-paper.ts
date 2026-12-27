@@ -9,6 +9,17 @@ import type { BrowserCommand, BrowserCommandContext } from 'vitest/node';
 import type {} from '@vitest/browser-playwright'; // gives a command its `page` and `context`
 import { readPdf, type PrintedPdf } from './read-pdf.ts';
 
+/** Where the album sits. `paper/Paper.vue` lays out each. */
+export type Where = 'page' | 'modal' | 'closing-modal' | 'over-a-modal' | 'under-a-hidden-modal' | 'hidden-modal' | 'modal-in-hidden';
+
+const PRINT = 'button:text-is("Print")';
+
+/** Stand in for the print dialog: count each time the page asks for it, under the title it would name the file by. */
+const countDialogs = (page: Page) => page.evaluate(() => {
+  const asked = document.documentElement.dataset;
+  window.print = () => { asked.printed = document.title; asked.dialogs = `${Number(asked.dialogs ?? 0) + 1}`; };
+});
+
 async function onPaper<T>({ context, page: runner }: BrowserCommandContext, query: string, use: (page: Page) => Promise<T>): Promise<T> {
   const page = await context.newPage();
   const errors: string[] = [];
@@ -31,17 +42,32 @@ async function onPaper<T>({ context, page: runner }: BrowserCommandContext, quer
 
 export interface Moves { anyone: string[]; reduced: string[] }
 
-/** What {@link printPaper} saw: the PDF, the title the browser would name its file by, the title after, and what the page said was missing. */
+/** What {@link printPaper} saw. */
 export interface Printed extends PrintedPdf {
+  /** The title the browser would name the file by, and the page's title once the dialog closes. */
   printedAs: string;
   titleAfter: string;
+  /** How many print dialogs opened for two presses. */
+  dialogs: number;
+  /** What the button said between the presses and the dialog. */
+  buttonMeanwhile: string;
+  /** What the page said was missing. */
   missing?: string;
 }
 
-/** Press the page's Print button, then "Print without them" where the page offers it, and print the page once it asks to. */
+/**
+ * Press the page's Print button twice, as an impatient person does, then "Print without them" where
+ * the page offers it, and print the page once it asks to.
+ */
 export const printPaper: BrowserCommand<[query: string]> = (ctx, query): Promise<Printed> => onPaper(ctx, query, async (page) => {
-  await page.evaluate(() => { window.print = () => { document.documentElement.dataset.printed = document.title; }; });
-  await page.getByRole('button', { name: 'Print', exact: true }).click({ timeout: 20_000 });
+  await countDialogs(page);
+  // Sent to the button itself, since a `Modal` in front keeps a real press from it.
+  const buttonMeanwhile = await page.locator(PRINT).evaluate(async (button: HTMLElement) => {
+    button.click();
+    button.click();
+    await new Promise((drawn) => requestAnimationFrame(drawn));
+    return button.innerText;
+  }, undefined, { timeout: 20_000 });
   const asked = page.locator('html[data-printed]');
   const alert = page.getByRole('alert').filter({ hasText: 'Not here' });
   await asked.or(alert).first().waitFor({ state: 'attached', timeout: 20_000 });
@@ -51,6 +77,7 @@ export const printPaper: BrowserCommand<[query: string]> = (ctx, query): Promise
     await alert.getByRole('button', { name: 'Print without them' }).click();
   }
   const printedAs = (await asked.getAttribute('data-printed', { timeout: 20_000 }))!;
+  const dialogs = Number(await asked.getAttribute('data-dialogs'));
   const pdf = await page.pdf({ format: 'Letter' });
   await page.evaluate(() => { dispatchEvent(new Event('afterprint')); });
   const titleAfter = await page.title();
@@ -58,7 +85,16 @@ export const printPaper: BrowserCommand<[query: string]> = (ctx, query): Promise
   const kept = `test/chromium/__screenshots__/paper/${new URLSearchParams(query).get('where')}.pdf`;
   mkdirSync(dirname(kept), { recursive: true });
   writeFileSync(kept, pdf);
-  return { ...readPdf(pdf), printedAs, titleAfter, missing };
+  return { ...readPdf(pdf), printedAs, titleAfter, dialogs, buttonMeanwhile, missing };
+});
+
+/** Press Print, close the album's `Modal` while its pictures load, and count the print dialogs that open. */
+export const closeWhilePicturesLoad: BrowserCommand<[query: string]> = (ctx, query): Promise<number> => onPaper(ctx, query, async (page) => {
+  await countDialogs(page);
+  await page.locator(PRINT).evaluate((button: HTMLElement) => { button.click(); button.closest('dialog')!.close(); }, undefined, { timeout: 20_000 });
+  await page.locator('dialog').waitFor({ state: 'detached', timeout: 20_000 });
+  await page.waitForTimeout(1_000); // every picture comes within 100 ms, so a dialog would have opened by now
+  return Number(await page.locator('html').getAttribute('data-dialogs'));
 });
 
 /**

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Forty pictures, each with a line of text, and the button that prints them as `website/docs/nebula/coding-your-ui.md` teaches. */
-import { ref } from 'vue';
+import { onBeforeUnmount, ref } from 'vue';
 import { FileImage, loadFileImages, type MissingFileImagesError } from '@lumenize/ui';
 import type { _File } from '@lumenize/resources/frontend';
 
@@ -12,9 +12,17 @@ const album = {
 /** The pictures that did not come, for the page to name beside a "Print without them" button. */
 const missing = ref<string[]>([]);
 
+/** True while the pictures load, which can take many seconds, for the button to say so. */
+const loading = ref(false);
+let closed = false;
+onBeforeUnmount(() => { closed = true; });
+
 async function print() {
+  if (loading.value) return;
+  loading.value = true;
   missing.value = await loadFileImages().then(() => [], (error: MissingFileImagesError) => error.missing.map(({ name }) => name));
-  if (missing.value.length === 0) openPrintDialog();
+  loading.value = false;
+  if (!closed && missing.value.length === 0) openPrintDialog();
 }
 
 function openPrintDialog() {
@@ -27,7 +35,7 @@ function openPrintDialog() {
 
 <template>
   <h2 id="album-title">{{ album.title }}</h2>
-  <button class="btn print:hidden" @click="print">Print</button>
+  <button class="btn print:hidden" @click="print">{{ loading ? 'Loading the pictures…' : 'Print' }}</button>
   <p v-if="missing.length" role="alert" class="alert alert-warning print:hidden">
     Not here: {{ missing.join(', ') }}.
     <button class="btn" @click="openPrintDialog">Print without them</button>

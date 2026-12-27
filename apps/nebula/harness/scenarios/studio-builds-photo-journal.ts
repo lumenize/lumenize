@@ -13,12 +13,13 @@
  * Limbs, each isolated (`live-scenarios.md` — per limb):
  *
  *  1. **The ontology declares a `_File[]` field.** `src/ontology/types.d.ts`, read after the turn,
- *     holds a field typed `_File[]`. *Reds when the files page leaves `website/docs/nebula`.*
+ *     holds a field typed `_File[]`. *Reds when everything that names `_File` or `FileImage` leaves
+ *     the guidance tree.*
  *  2. **A component the turn wrote shows the photos with `FileImage`.** Among the `.vue` files the
  *     turns applied, one imports `FileImage` from `@lumenize/ui`. *Reds as limb 1 does.*
  *  3. **The page loads every photo before it prints.** The file that calls `window.print()`
- *     calls `loadFileImages()` too. Without that call the PDF lacks each photo nobody scrolled to,
- *     and nothing says so. *Reds when the print section leaves `coding-your-ui.md`.*
+ *     waits for `loadFileImages()` too. Without that the PDF lacks each photo nobody scrolled to,
+ *     and nothing says so. *Reds when everything that names `loadFileImages` leaves the guidance tree.*
  *
  * What the turns read and how each stopped are REPORTED, never gated.
  *
@@ -63,8 +64,8 @@ export async function run(stack: DevStack): Promise<void> {
     const components = written.filter((c) => c.path.endsWith('.vue'));
     console.error(`  ↳ the turns read: ${reads.join(', ') || 'nothing'}; stop=${reply.summary?.stop}`);
 
-    // Mutation: remove from the embed the files page, the AGENTS.md pointer and bullet, and the
-    // api-reference section and row → the model writes a picture loader of its own, and both limbs red.
+    // Mutation: remove from the embed the files page, what `api-reference.md` says of files, the print
+    // section, and the AGENTS.md lines on pictures, on printing and on that page → every limb reds.
     await limb('the ontology declares a _File[] field', async () => {
       assert.match(ontology, /:\s*_File\[\]/, `src/ontology/types.d.ts: ${JSON.stringify(ontology.slice(0, 600))}`);
     });
@@ -77,7 +78,7 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('what prints the page loads every photo first', async () => {
       const prints = written.filter((c) => /\bwindow\.print\(/.test(c.text));
       assert.ok(prints.length > 0, `nothing written calls window.print(): ${written.map((c) => c.path).join(', ') || 'none written'}`);
-      for (const c of prints) assert.match(c.text, /\bloadFileImages\(/, `${c.path} prints without loadFileImages()`);
+      for (const c of prints) assert.match(c.text, /\bawait\s+loadFileImages\(|\bloadFileImages\(\)\s*\.then\(/, `${c.path} prints without waiting for loadFileImages()`);
     });
   } finally {
     driver.dispose();

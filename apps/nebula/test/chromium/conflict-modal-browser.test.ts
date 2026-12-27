@@ -20,10 +20,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createNebulaClient, ROOT_NODE_ID } from '@lumenize/resources/frontend';
-import { OntologyAdminClient } from './ontology-admin';
+import { OntologyAdminClient, SHARED_ONTOLOGY } from './ontology-admin';
 import { pageEndpoints, PAGE_STAR } from './factory-harness';
-
-const ONTOLOGY = `interface todo { title: string; description?: string; status?: 'open' | 'done'; }`;
 
 describe('async-modal conflict handler (real chromium, real WS + dialog)', () => {
   // The refusal names the todo alone, so its server copy comes from the batch the refusal starts.
@@ -37,7 +35,7 @@ describe('async-modal conflict handler (real chromium, real WS + dialog)', () =>
     const { baseUrl, platformOrigin } = pageEndpoints();
     const admin = new OntologyAdminClient({ baseUrl, platformOrigin, ontologyVersion: 'v1' });
     await vi.waitFor(() => expect(admin.connectionState).toBe('connected'), { timeout: 15000 });
-    admin.callStarInstallOntology(scope, { version: 'v1', types: ONTOLOGY });
+    admin.callStarInstallOntology(scope, { version: 'v1', types: SHARED_ONTOLOGY });
     await vi.waitFor(() => expect(admin.callCompleted).toBe(true), { timeout: 10000 });
 
     // The factory client — the doc's `client` + `store`.

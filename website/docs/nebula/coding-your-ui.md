@@ -323,15 +323,23 @@ The browser's own print saves a page as a PDF. `window.print()` opens its dialog
 
 ```typescript @check-example('apps/nebula/test/chromium/paper/Album.vue')
 // In the preview's <script setup>
-import { ref } from 'vue';
+import { onBeforeUnmount, ref } from 'vue';
 import { loadFileImages, type MissingFileImagesError } from '@lumenize/ui';
 
 /** The pictures that did not come, for the page to name beside a "Print without them" button. */
 const missing = ref<string[]>([]);
 
+/** True while the pictures load, which can take many seconds, for the button to say so. */
+const loading = ref(false);
+let closed = false;
+onBeforeUnmount(() => { closed = true; });
+
 async function print() {
+  if (loading.value) return;
+  loading.value = true;
   missing.value = await loadFileImages().then(() => [], (error: MissingFileImagesError) => error.missing.map(({ name }) => name));
-  if (missing.value.length === 0) openPrintDialog();
+  loading.value = false;
+  if (!closed && missing.value.length === 0) openPrintDialog();
 }
 
 function openPrintDialog() {
@@ -344,11 +352,11 @@ function openPrintDialog() {
 
 - **Design the printed page as a page of its own,** with its own title, columns and spacing. It is not the screen with parts taken away.
 - **Print the preview itself,** so the person gets what they saw. Put `print:hidden` on everything else: the header, the list, the picks, the buttons and the chat. Take the preview's own frame off with `print:border-0 print:p-0 print:shadow-none`, since a page break cuts a frame open.
-- **An open `Modal` prints by itself, and in full,** over as many pages as it needs. Nothing behind it prints, so only what is inside it needs a `print:hidden`, such as its buttons. To print the page behind instead, put `print:hidden` on the `Modal`.
+- **An open `Modal` prints by itself, and in full,** over as many pages as it needs. Nothing behind it prints, another `Modal` included, so only what is inside it needs a `print:hidden`, such as its buttons. To print what is behind instead, put `print:hidden` on the `Modal`.
 - **Await `loadFileImages()` before you print.** A `FileImage` fetches its picture only near the viewport, so a long page otherwise prints without most of them. It resolves once every picture on the page shows. When one cannot be shown it rejects, and the Error's `missing` holds the `_File` of each, so the page can name them and still offer to print.
 - **Let what prints run on.** Paper shows only the part of a scrolling box that is in view, so give such a box `print:h-auto print:max-h-none print:overflow-visible`. A `Modal` does this for its own `modal-box`.
-- **Turn off the page's wide layout, and keep the preview's.** Breakpoints read the paper's width, so a `md:grid-cols-…` comes back on landscape paper. Put `print:block` on each grid that holds the preview. Leave the grids inside the preview alone, so that photos side by side there are side by side on paper.
-- **Show each photo whole.** A fixed height with `object-cover` crops it, and an upright photo loses most of its height. Give each photo in the preview `mx-auto max-h-80 object-contain`, with no `h-…` or `w-…` of its own.
+- **Turn off the page's wide layout, and keep the preview's.** Breakpoints read the paper's width, so a `md:grid-cols-…` comes back on landscape paper. Put `print:block` on each grid that holds the preview. Leave the grids inside the preview alone, and give them no breakpoint wider than `sm:`, since portrait paper is narrower than `md:`. Photos side by side there are then side by side on paper.
+- **Show each photo whole.** A fixed height with `object-cover` crops it, and an upright photo loses most of its height. Give each photo in the preview `mx-auto max-h-80 object-contain`, with no `h-…` or `w-…` of its own. The height that [Files](./files.md) asks for is for a page whose photos load as the person scrolls.
 - **Keep together what belongs together.** Put `break-after-avoid` on each heading, and `break-inside-avoid` on each step, each picture and each label with its value.
 - **Name the file.** Set `document.title` to the entry's title before `window.print()`, and put it back on `afterprint`. The browser offers it as the file's name.
 
@@ -547,7 +555,7 @@ if (await client.resources.read('todoList', sub) === null) {
 
 By contrast, a field whose elements are **inline objects** — composition *within* this one resource, e.g. a todo's `checklist: { text, done }[]` — iterates the same way but without auto-subscribing per item; the fields are right there in the value. The distinction is by type: a field typed as **another ontology type** (e.g. `assignees: User[]`) is a *relationship*, stored by id and read like `items` above — one auto-subscribe per id — never an embedded object; nesting is for inline composition only (see [Resources](./resources.md)).
 
-This works up to ~hundreds of items. Beyond that, a query language is the right tool — deferred for now.
+This works for up to a few hundred items. A longer list is read by a query, as [Data several people share](#data-several-people-share-query-it) shows.
 
 ### Atomic append — adding to a collection
 
@@ -627,14 +635,22 @@ const largestFirst = computed(() => openDeals.ids && [...openDeals.ids].sort((a,
 
 A page that searches all of an entry's text loads the whole list and searches it itself. Join and lower-case each entry's text once, in a `computed` of its own, and search that. Reading `store.resources` again on every letter takes about ten times as long.
 
-```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-// In a component's <script setup>
-import { computed, ref } from 'vue';
+```vue @check-example('apps/nebula/test/chromium/search/SearchEntries.vue')
+<!-- SearchEntries.vue — searches all of an entry's text as the person types -->
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
 import { store } from './nebula';
 import { ENTRIES_NODE_ID } from './ontology';
 
 const entries = store.queryCurrent({ typeName: 'Entry', nodeId: ENTRIES_NODE_ID });
-const query = ref('');
+// The word rides the URL, so a shared link opens the same list.
+const query = ref(new URLSearchParams(location.search).get('q') ?? '');
+watch(query, (word) => {
+  const url = new URL(location.href);
+  if (word) url.searchParams.set('q', word);
+  else url.searchParams.delete('q');
+  history.replaceState(null, '', url);
+});
 const texts = computed(() => (entries.ids ?? []).map((id) => {
   const { title, ingredients, steps, note } = store.resources.Entry[id].value;
   return { id, text: [title, ...ingredients, ...steps, note].join('\n').toLowerCase() };
@@ -644,15 +660,16 @@ const matches = computed(() => {
   return texts.value.filter(({ text }) => text.includes(word)).map(({ id }) => id);
 });
 const shown = computed(() => matches.value.slice(0, 50));
-```
+</script>
 
-```html @skip-check
-<input v-model="query" type="search" aria-label="Search the entries" class="input w-full" />
-<div v-if="entries.readError" role="alert" class="alert alert-warning">{{ entries.readError.message }}</div>
-<p v-else-if="!entries.ids">Loading entries…</p>
-<template v-else>
-  <p>{{ matches.length }} found</p>
-  <ul><li v-for="id in shown" :key="id">{{ store.resources.Entry[id].value.title }}</li></ul>
+<template>
+  <input v-model="query" type="search" aria-label="Search the entries" class="input w-full" />
+  <div v-if="entries.readError" role="alert" class="alert alert-warning">{{ entries.readError.message }}</div>
+  <p v-else-if="!entries.ids">Loading entries…</p>
+  <template v-else>
+    <p>{{ matches.length }} found</p>
+    <ul><li v-for="id in shown" :key="id">{{ store.resources.Entry[id].value.title }}</li></ul>
+  </template>
 </template>
 ```
 

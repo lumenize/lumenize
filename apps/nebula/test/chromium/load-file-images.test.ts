@@ -6,10 +6,11 @@
  * the viewport only where there is one. The test answers for the bytes, so one can be late or refused.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { shallowReactive } from 'vue';
 import { createLumenizeUi, FileImage, loadFileImages } from '@lumenize/ui';
 import { type FactoryResult, type _File } from '@lumenize/resources/frontend';
 import { bootstrapFactory } from './factory-harness';
-import { mountAsApp, unmountAll } from './mount-as-app';
+import { mountAsApp, unmountAll, type MountedApp } from './mount-as-app';
 
 let page: FactoryResult;
 const url = vi.fn<(version: unknown, file: _File) => Promise<string>>();
@@ -39,15 +40,24 @@ async function drawn(): Promise<string> {
 }
 const refusal = (retryable?: true) => Object.assign(new Error('refused'), retryable && { retryable });
 
-/** A `FileImage` three screens below the viewport, or in something not drawn at all. */
-function show(name: string, { undrawn = false } = {}): HTMLImageElement {
-  const { host } = mountAsApp(FileImage, {
-    plugin: createLumenizeUi({ store: page.store }),
-    props: { resource: 'album', validFrom: '2026-12-27T00:00:00.000Z', file: { id: name, name, type: 'image/png', size: 1 }, alt: name, onError: failed },
+const fileNamed = (name: string) => ({ id: name, name, type: 'image/png', size: 1 }) as unknown as _File;
+
+/** A `FileImage` three screens below the viewport, or in something not drawn at all, and what holds it. */
+function mount(name: string, { undrawn = false } = {}): MountedApp & { props: { file: _File } } {
+  const props = shallowReactive({
+    resource: 'album', validFrom: '2026-12-27T00:00:00.000Z', file: fileNamed(name), alt: name, loading: 'lazy', onError: failed,
   });
-  host.style.marginTop = '300vh';
-  if (undrawn) host.style.display = 'none';
-  return host.querySelector('img')!;
+  const mounted = mountAsApp(FileImage, { plugin: createLumenizeUi({ store: page.store }), props: { $: [() => props] } }); // `$` keeps them live
+  mounted.host.style.marginTop = '300vh';
+  if (undrawn) mounted.host.style.display = 'none';
+  return Object.assign(mounted, { props });
+}
+const show = (name: string, options?: { undrawn: boolean }) => mount(name, options).host.querySelector('img')!;
+/** Leave the file of this name to come when the test says so, and bring every other at once. */
+function hold(...held: string[]): Record<string, () => void> {
+  const bring: Record<string, () => void> = {};
+  url.mockImplementation((_version, { name }) => (held.includes(name) ? new Promise<void>((done) => { bring[name] = done; }).then(drawn) : drawn()));
+  return bring;
 }
 const shows = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0;
 /** What the call rejected with, or `undefined` when it resolved. */
@@ -55,8 +65,9 @@ const rejection = (loading: Promise<void>) => loading.then(() => undefined, (err
 const names = (error: { missing?: _File[] } | undefined) => error?.missing?.map(({ name }) => name);
 
 describe('loadFileImages', () => {
+  // MUTATION: return only once some picture shows, and it rejects with nothing missing.
   it('resolves on a page with no FileImage', async () => {
-    await loadFileImages();
+    await expect(loadFileImages()).resolves.toBeUndefined();
   });
 
   // MUTATION: load only what the observer has seen, and neither of these comes.
@@ -71,15 +82,65 @@ describe('loadFileImages', () => {
 
   // MUTATION: look at the page once, as the call starts.
   it('waits for a picture that is added while it runs', async () => {
-    let store!: () => void;
-    url.mockImplementation((_version, { name }) => (name === 'first.png' ? new Promise<void>((done) => { store = done; }).then(drawn) : drawn()));
+    const bring = hold('first.png');
     show('first.png');
     const loading = loadFileImages();
     await vi.waitFor(() => { expect(url).toHaveBeenCalledTimes(1); });
     const added = show('added.png');
-    store();
+    bring['first.png']!();
     await loading;
     expect(shows(added)).toBe(true);
+  });
+
+  // MUTATIONS: keep a picture on the list once it leaves the page, or tell no running call that one left.
+  it('stops waiting for a picture that leaves the page while it runs', async () => {
+    hold('leaves.png');
+    const leaves = mount('leaves.png');
+    const stays = show('stays.png');
+    const loading = loadFileImages();
+    await vi.waitFor(() => { expect(shows(stays)).toBe(true); });
+    leaves.unmount();
+    await loading;
+  });
+
+  // MUTATION: ask for the new file only near the viewport, and it never comes.
+  it('waits for the new file of a picture that changes while it runs', async () => {
+    const bring = hold('old.png', 'new.png');
+    const { host, props } = mount('old.png');
+    let settled = false;
+    const loading = loadFileImages().then(() => { settled = true; });
+    await vi.waitFor(() => { expect(bring['old.png']).toBeDefined(); });
+    props.file = fileNamed('new.png');
+    await vi.waitFor(() => { expect(bring['new.png']).toBeDefined(); });
+    bring['old.png']!();
+    await new Promise((later) => setTimeout(later, 100));
+    expect(settled, 'with only the old file here').toBe(false);
+    bring['new.png']!();
+    await loading;
+    expect(shows(host.querySelector('img')!)).toBe(true);
+  });
+
+  // MUTATION: start again a picture that is loading, and the first call's own request is dropped.
+  it('asks for each picture once when it is called twice at once', async () => {
+    const imgs = [show('one.png'), show('two.png')];
+    await Promise.all([loadFileImages(), loadFileImages()]);
+    expect(imgs.map(shows)).toEqual([true, true]);
+    expect(url).toHaveBeenCalledTimes(2);
+  });
+
+  // MUTATION: make only a picture the call itself starts `eager`, and the browser holds this one's bytes back.
+  it('shows a picture the person scrolled past before it came', async () => {
+    const bring = hold('passed.png');
+    const { host } = mount('passed.png');
+    const img = host.querySelector('img')!;
+    img.scrollIntoView();
+    await vi.waitFor(() => { expect(bring['passed.png']).toBeDefined(); });
+    host.style.marginTop = '2000vh'; // far past where a browser loads a lazy picture ahead of need
+    scrollTo(0, 0);
+    bring['passed.png']!();
+    await loadFileImages();
+    expect(shows(img)).toBe(true);
+    expect(url).toHaveBeenCalledTimes(1);
   });
 
   // MUTATIONS: reject at the first failure, before the rest show. Call the failure retryable whatever it says.
@@ -108,24 +169,38 @@ describe('loadFileImages', () => {
     expect(shows(img)).toBe(true);
   });
 
-  // MUTATIONS: wait for ever. Count the 30 seconds from the start of the call and not from the last picture to show.
-  it('gives up on a picture that never comes, 30 seconds after the last one shows', async () => {
-    let bring!: () => void;
-    url.mockImplementation((_version, { name }) => (name === 'slow.png' ? new Promise<void>((done) => { bring = done; }).then(drawn) : new Promise(() => {})));
-    const slow = show('slow.png');
-    show('never.png');
+  // MUTATIONS: wait for ever. Count the 30 seconds from the start of the call. Extend them only when
+  // more pictures show than ever did, and the swapped one adds nothing. Leave a picture it gave up on
+  // as loading, and the retry asks for nothing.
+  it('gives up 30 seconds after the last picture shows, and a retry asks again for what never came', async () => {
+    const bring = hold('slow.png', 'swapped.png', 'never.png');
+    const { host, props } = mount('slow.png');
+    const never = show('never.png');
+    const img = host.querySelector('img')!;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    /** Bring a file, and wait on the browser's own clock until it is drawn. */
+    const arrives = async (name: string) => {
+      bring[name]!();
+      const drawnBy = Date.now() + 5_000;
+      while (!shows(img) && Date.now() < drawnBy) await new Promise((frame) => requestAnimationFrame(frame));
+    };
     let error: Awaited<ReturnType<typeof rejection>>;
     void rejection(loadFileImages()).then((e) => { error = e; });
     await vi.advanceTimersByTimeAsync(20_000);
-    bring();
-    const drawnBy = Date.now() + 5_000;
-    while (!shows(slow) && Date.now() < drawnBy) await new Promise((frame) => requestAnimationFrame(frame));
+    await arrives('slow.png');
+    await vi.advanceTimersByTimeAsync(20_000);
+    props.file = fileNamed('swapped.png');
+    await vi.advanceTimersByTimeAsync(0);
+    await arrives('swapped.png');
     await vi.advanceTimersByTimeAsync(29_000);
-    expect(error, '49 seconds in, 29 after the last picture').toBeUndefined();
+    expect(error, '29 seconds after the last picture').toBeUndefined();
     await vi.advanceTimersByTimeAsync(2_000);
     expect(names(error)).toEqual(['never.png']);
-    expect(error).toMatchObject({ retryable: true });
+    expect(error).toMatchObject({ retryable: true, cause: { message: 'never.png did not come within 30 seconds' } });
+    vi.useRealTimers();
+    hold();
+    await loadFileImages();
+    expect(shows(never)).toBe(true);
   });
 
   // MUTATION: leave out the `@error` on the `<img>`, and the call waits out its 30 seconds.
