@@ -1019,7 +1019,8 @@ The saved requests also differ in `"stream": true`, which is no change. Both com
 
 - **The suites of `apps/nebula`:** 1,067 tests in its baseline lane and 979 in its others, 2 skipped. The new tests are the difference.
 - **`app-agent-remembers` passes live,** which has an agent keep, use and drop its notes about a person.
-- **The closing sweep is owed on this code.** It waits for Docker Desktop, which was still starting when this was written.
+- **The full local sweep passes on this code: 122 of 122.** The scenarios that deploy the test Worker are parked in a local sweep, as always.
+- **`app-agent-in-company` and `app-agent-answers` are reported as flakes.** Each failed in the first run and passed in this one with nothing changed. In that first run Docker Desktop hung on the image build, so `wrangler dev` never started and neither scenario ran a step of its own.
 
 ### The verifier panel
 
