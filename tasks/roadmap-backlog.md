@@ -1094,6 +1094,14 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
   - **Store the steps as a resource in the chat.** Another person then replays the same run-through with no model call, and a replay after the next build is most of a regression check.
   - **A run-through writes to the dev Star,** so a replay needs a wipe and a rebuilt cast first, or steps that clean up after themselves.
   - **Screenshots are a separate, later question.** A tab run can read the page's text and element positions today, which the `run_in_tab` tool's description says. Text cannot see overlap, clipping or contrast. Page code cannot capture its own pixels without a DOM-to-image library in the app or a screen-capture prompt, and rendering a persona's page in a headless browser needs a session for that persona. An image also needs a Studio model that reads one, which is unchecked for the model in `apps/nebula/src/studio-model.ts`.
+- [ ] **RM419. Studio's chat drops the keyboard focus, and some dialogs have no name (found 2026-12-27 by RM407).** RM407 fixed the parts an app shares: the chat box after a send, and `Modal`. These are what its checks found beyond them. **Trigger:** someone who works by keyboard or screen reader, or the next change to one of these files.
+  - **`AppChat` loses focus** on New chat, Cancel, Open chat, Send again, and ‹ Chats on a narrow screen. Each removes the button that was pressed, so the focus falls to the page.
+  - **Some of Studio's dialogs have no name:** `AppSettings.vue`, `ConfirmDelete.vue` and `auth/ConsentModal.vue`. Each writes its own `role="dialog"`. `Modal` from `@lumenize/ui` would name them, close on Escape and give focus back.
+  - **The conflict dialog in `website/docs/nebula/resources.md`** has no name either, and Studio's agent copies it.
+  - **A dot still pulses for a person who asked for less motion,** in `TurnLine.vue` and on Studio's tabs.
+- [ ] **RM420. A second click does the thing twice (found 2026-12-27 by RM407).** Nothing shows that the first click was taken, so a person clicks again. **Trigger:** the first report of a doubled file or entry.
+  - **`FileLink` saves two copies.** It shows nothing while the file loads, which takes seconds for a large one. It should ignore a click while one is running, and show that it is.
+  - **Examples in the docs do it too,** and Studio's agent copies them: `addTodo` in `coding-your-ui.md` and `askForAccess` in `api-reference.md`. The print example in `coding-your-ui.md` has the guard to copy.
 
 ## Nebula Auth
 

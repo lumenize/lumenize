@@ -18,6 +18,8 @@
 | | RM22 The model reports what misled it, after RM19, whose digest is its trigger | None: its section is the spec |
 | | RM20 Data-bound generation | None: its section describes an exploratory loop, with nothing to transcribe |
 | | RM32 A URL-synced view-state store | Needed |
+| | RM418 The docs say what rides the URL, with RM32 | None: its section is the spec |
+| | RM421 The checks stop reporting known noise | None: its section is the spec |
 | Jennifer needs them, so before the agent work | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
 | | RM24 Anonymous visitors read what anyone may, after RM5 | Pass 1 written: [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) |
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
@@ -397,6 +399,29 @@ What was passed over:
 - **Vue Router or a module** is settled here, for good.
 - **How a variable's scope works** when an app's pages sit on more than one host.
 - **Studio's preview address bar is the store's second consumer** (Larry, 2026-11-17). The preview is drawn as a browser window. Its address bar shows where a tab was opened, `sally--dev.crm.acme.lumenize.dev/`, never where the person has since gone inside the app, because the app runs on another host and Studio cannot read its location. So its copy-link control copies the app's front page. The store's one writer is where the fix goes. On each change it posts the app's path and query to the window that framed it. Studio shows that in the bar and copies it, and a pasted address travels back the same way.
+
+## RM418: The docs say what rides the URL
+
+**Goal:** the docs Studio's agent reads tell it to keep what a person is looking at in the URL, such as an open panel or a filter. [ADR-017](../docs/adr/017-the-url-is-the-view-state.md) says so, and so does `apps/nebula/platform/AGENTS.md` § *Rules for the code you write* (Larry put it here, 2026-12-27).
+
+**Why:** the model reads both on a turn, and they disagree. An app that follows the docs loses its open panel and its filter on a reload, and a shared link opens the front page. Found while building RM417's search guidance.
+
+**When:** with RM32, whose store changes what these same lines should say. If RM32 slips past the first invite, do it alone.
+
+**What disagrees today:**
+
+- **`website/docs/nebula/coding-your-ui.md`** says to keep "which panel is open" on `store.ui` and "the current view" on `store.app`. A few lines on, it binds a filter to `store.ui.filters.tag`. Its org-tree example keeps the search words on `store.ui.search`.
+- **`website/docs/nebula/resources.md` and `api-reference.md`** list the same two uses.
+- **What stays on the store:** the open conflict and a title being edited, since those are what a person is doing and not what they are looking at.
+
+**Done when:** no page tells an app to keep in the store what ADR-017 puts in the URL, and the embed is regenerated.
+
+## RM421: The checks stop reporting known noise
+
+**Goal:** a new finding stands out, because a check no longer reports what is already explained (Larry put it here, 2026-12-27).
+
+- **`scripts/issues.mjs`:** its header lists the test Worker's standing issues, and `a platform node could not be written` is missing. RM29 gave the message that name on 2026-12-23. On 2026-12-27 every host that raised it was an app from October, whose tables have an older shape.
+- **`npm run audit:mesh-vocab`:** it fails on a line of [rm28-time-series-cube.md](rm28-time-series-cube.md) that says a chart's row is "marked `partial: true`". The line names no `@mesh()` method, so the audit should not match it. Reword the line only if the pattern can't be narrowed.
 
 ## RM25: The build checks templates
 
