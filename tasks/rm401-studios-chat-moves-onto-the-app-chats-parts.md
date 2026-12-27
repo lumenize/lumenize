@@ -1055,7 +1055,7 @@ Four verifiers each read one phase, on phase 4's tree. They passed phase 3, and 
 **1. What did we learn?**
 
 - **Words that hold for one agent need not hold for the other.** RM413 had proved the words about an early "Sure." on an app's agent. In Studio the same words failed in 43 turns of 60, since a "Sure." is mostly the only post to answer there (D49).
-- **Whatever a person chooses, and a prompt prints on a line, can forge a line.** That was a file's name, a post's id, a person's name, and a fence in the app's own source. The first fix closed the file's name alone, and the next reader found the others (D50).
+- **Whatever a person chooses, and a prompt prints on a line, can forge a line.** That was a file's name, a post's id, a person's name, and a fence in the app's own source. The first fix closed the file's name alone. The next reader found others (D50), and more turned up when the rule was written (D52).
 - **The model applies an instruction about its calls to its replies as well.** Told to name the post in each call, it wrote post ids to people (D51).
 - **Sending the reasoning back costs nothing more** with today's default model (D34).
 - **A deployed run's cleanup is a check too.** It found that a large app could not be deleted, which no scenario had asked.
@@ -1079,8 +1079,8 @@ Four verifiers each read one phase, on phase 4's tree. They passed phase 3, and 
 - RM415 is new: Studio's agent calls people "human 2". So is RM414.
 - An item about replies to a post, and one about the agent speaking first, no longer wait for anything here.
 
-**5. Process changes?** Those that say *gained* are applied. The other is a proposal.
+**5. Process changes?** Each of these is applied.
 
 - **`studio-guidance.md` gained a rule** on text that a person chose, once Larry had read this (D52). Its first wording did not hold for an app's agent, which only a check of the code against it showed.
 - **`live-scenarios.md` gained a rule**, which Larry approved on 2026-12-27: a limb that checks something is absent from a page finds it first, with the same selector. The panel found limbs that had not.
-- **`/build-task` step 3 gains a sentence** where it asks for a new reader: "Ask that reader, of each fix, where else the same thing is still open." It is how the other forgeries were found.
+- **`/build-task` step 3 gained a sentence** where it asks for a new reader, which Larry approved on 2026-12-27. The reader is asked, of each fix, where else in the codebase the same thing is still open, and is told no files to look in. The question found the other forgeries here. It missed some, most of them in `app-agent.ts`, which it had not named.
