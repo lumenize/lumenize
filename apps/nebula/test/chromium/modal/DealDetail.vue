@@ -19,9 +19,9 @@ function closeDeal() {
 </script>
 
 <template>
-  <Modal v-if="dealId" @close="closeDeal">
+  <Modal v-if="dealId" aria-labelledby="deal-title" @close="closeDeal">
     <div class="modal-box">
-      <h3 class="text-lg font-bold">Deal {{ dealId }}</h3>
+      <h3 id="deal-title" class="text-lg font-bold">Deal {{ dealId }}</h3>
       <form method="dialog" class="modal-action">
         <button class="btn">Close</button>
       </form>

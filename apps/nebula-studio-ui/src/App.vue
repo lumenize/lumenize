@@ -915,9 +915,9 @@ const confirmingAccount = ref(false);
     />
 
     <!-- The full live transcript — opened from the line under the thread; scrolls with the stream. -->
-    <Modal v-if="streamModalOpen" @close="closeStreamModal">
+    <Modal v-if="streamModalOpen" aria-labelledby="transcript-title" @close="closeStreamModal">
       <div class="modal-box max-w-3xl">
-        <h3 class="text-lg font-bold">What Lumenize is thinking</h3>
+        <h3 id="transcript-title" class="text-lg font-bold">What Lumenize is thinking</h3>
         <p v-if="transcriptText === undefined" class="mt-3 text-sm opacity-70" data-testid="turn-transcript-missing">This page did not see that message being written.</p>
         <pre v-else ref="transcriptEl" class="mt-3 max-h-[60vh] overflow-auto whitespace-pre-wrap rounded bg-base-200 p-3 font-mono text-xs" data-testid="turn-transcript">{{ transcriptText || "(nothing yet)" }}</pre>
         <div class="modal-action">

@@ -13,6 +13,7 @@ export { default as TurnLine } from './TurnLine.vue';
 export type { Shown } from './chat-people';
 export { default as Modal } from './Modal.vue';
 export { default as FileImage } from './FileImage.vue';
+export { loadFileImages, MissingFileImagesError } from './file-images';
 export { default as FileLink } from './FileLink.vue';
 export { default as MessageInput } from './MessageInput.vue';
 export { LUMENIZE_STORE } from './store-key';

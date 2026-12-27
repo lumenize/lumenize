@@ -94,9 +94,9 @@ async function onSave() {
 </script>
 
 <template>
-  <Modal data-testid="profile-form" @close="emit('close')">
+  <Modal aria-labelledby="profile-title" data-testid="profile-form" @close="emit('close')">
     <div class="modal-box">
-      <h3 class="text-lg font-bold">Your profile</h3>
+      <h3 id="profile-title" class="text-lg font-bold">Your profile</h3>
       <p class="py-2 text-sm opacity-80">How you appear to everyone you work with.</p>
 
       <div class="flex items-start gap-4 py-2">

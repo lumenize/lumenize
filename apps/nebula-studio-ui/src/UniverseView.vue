@@ -185,9 +185,9 @@ watch(
     </div>
 
     <!-- Create an app. -->
-    <Modal v-if="props.create" @close="emit('create-close')">
+    <Modal v-if="props.create" aria-labelledby="create-app-title" @close="emit('create-close')">
       <div class="modal-box">
-        <h3 class="text-lg font-bold">Create an app</h3>
+        <h3 id="create-app-title" class="text-lg font-bold">Create an app</h3>
         <p class="py-2 text-sm opacity-80">Name it, and check its address. You can build as many apps as you like.</p>
         <form class="flex flex-col gap-3" @submit.prevent="submit">
           <fieldset class="fieldset">

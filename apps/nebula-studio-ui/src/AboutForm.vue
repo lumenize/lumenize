@@ -107,9 +107,9 @@ async function onSave() {
 </script>
 
 <template>
-  <Modal data-testid="about-form" @close="emit('close')">
+  <Modal aria-labelledby="about-title" data-testid="about-form" @close="emit('close')">
     <div class="modal-box">
-      <h3 class="text-lg font-bold">{{ kind === 'app' ? 'About this app' : 'About this account' }}</h3>
+      <h3 id="about-title" class="text-lg font-bold">{{ kind === 'app' ? 'About this app' : 'About this account' }}</h3>
       <p class="py-2 text-sm opacity-80">
         How {{ kind === 'app' ? 'this app' : 'this account' }} appears to everyone who opens it. Until it has a name, it shows
         <span class="font-mono">{{ slug }}</span>.

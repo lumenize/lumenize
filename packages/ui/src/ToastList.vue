@@ -51,7 +51,7 @@ watchEffect(() => {
 </script>
 
 <template>
-  <div v-if="store.lmz.toasts.length" class="toast toast-end z-50" data-testid="toasts">
+  <div v-if="store.lmz.toasts.length" class="toast toast-end z-50 print:hidden" data-testid="toasts">
     <div
       v-for="toast in store.lmz.toasts"
       role="alert"

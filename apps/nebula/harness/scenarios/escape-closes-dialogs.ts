@@ -20,6 +20,9 @@
  *  4. **Create an app, opened by its button, closes on Escape, and the URL loses `?create`.** *Reds
  *     the same two ways, for `UniverseView.vue`'s dialog.*
  *
+ * Each dialog is found by its accessible name, which is its heading, so a limb also reds when a
+ * screen reader would be told of a dialog with no name.
+ *
  * `needsContainer = false`: the shell and the account's page, never a build.
  */
 import assert from 'node:assert/strict';
@@ -46,12 +49,12 @@ async function untilUrlLacks(page: Page, param: string): Promise<void> {
 }
 
 /**
- * Wait for `testId` to show, press Escape, and check that it is gone and the URL no longer names
- * `param`. The wait for the element to show comes first, so a limb whose dialog never opened fails
- * on that and not on the key.
+ * Wait for `testId` to show in the dialog called `name`, press Escape, and check that it is gone and
+ * the URL no longer names `param`. The wait for the element to show comes first, so a limb whose
+ * dialog never opened fails on that and not on the key.
  */
-async function escapeCloses(page: Page, testId: string, param: string): Promise<void> {
-  const inDialog = page.getByTestId(testId);
+async function escapeCloses(page: Page, name: string, testId: string, param: string): Promise<void> {
+  const inDialog = page.getByRole('dialog', { name, exact: true }).getByTestId(testId);
   await inDialog.waitFor({ state: 'visible', timeout: 30_000 });
   assert.ok(new URL(page.url()).searchParams.has(param), `the dialog's page must be at ?${param}, is ${page.url()}`);
   await page.keyboard.press('Escape');
@@ -80,17 +83,17 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('limb 1 — Profile, opened from the account menu, closed on Escape and the URL lost ?profile', async () => {
       await page.getByTitle('Account').click();
       await page.getByTestId('menu-profile').click();
-      await escapeCloses(page, 'profile-nickname', 'profile');
+      await escapeCloses(page, 'Your profile', 'profile-nickname', 'profile');
     });
 
     await limb('limb 2 — the transcript, opened by a URL naming a message this page never saw, closed on Escape and the URL lost ?transcript', async () => {
       await page.goto(`${studioUrl}?transcript=never-streamed`, { waitUntil: 'domcontentloaded' });
-      await escapeCloses(page, 'turn-transcript-missing', 'transcript');
+      await escapeCloses(page, 'What Lumenize is thinking', 'turn-transcript-missing', 'transcript');
     });
 
     await limb('limb 3 — About, opened by the nameless account\'s page, closed on Escape and the URL lost ?about', async () => {
       await page.goto(accountUrl, { waitUntil: 'domcontentloaded' });
-      await escapeCloses(page, 'about-name', 'about');
+      await escapeCloses(page, 'About this account', 'about-name', 'about');
     });
 
     await limb('limb 4 — Create an app, opened by its button, closed on Escape and the URL lost ?create', async () => {
@@ -99,7 +102,7 @@ export async function run(stack: DevStack): Promise<void> {
       await page.goto(accountUrl, { waitUntil: 'domcontentloaded' });
       await answerAboutForm(page, 'later');
       await page.getByRole('button', { name: 'Create app' }).click();
-      await escapeCloses(page, 'create-name', 'create');
+      await escapeCloses(page, 'Create an app', 'create-name', 'create');
     });
   } finally {
     await vite.close();

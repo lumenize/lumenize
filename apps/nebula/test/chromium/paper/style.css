@@ -1,0 +1,5 @@
+/* An app's stylesheet, as `container/app/src/style.css` has it, scanning this page alone. */
+@import "tailwindcss" source(none);
+@plugin "daisyui";
+@source "./*.vue";
+@source "../../../../../packages/ui/src";

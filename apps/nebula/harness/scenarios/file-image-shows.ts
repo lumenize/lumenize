@@ -36,6 +36,10 @@
  *  7. **B sees an empty frame.** B's page shows three of the entry's values through `FileImage`.
  *     Each emits `PermissionDeniedError` and keeps a natural width of zero. *Reds when the mesh node
  *     signs a read without the tree's `read`, or when `FileImage` shows what it cannot read.*
+ *  8. **A fresh page prints every picture, on the page and in a `Modal`.** It calls
+ *     `loadFileImages()` and is printed to a PDF, which draws forty different pictures each time. *Reds
+ *     when the build drops the styles that `Modal` carries, or when a picture far down the page is
+ *     left out.*
  *
  * It claims its own app on a deployed target too, since B is a Registry member no lease's reset
  * removes.
@@ -57,6 +61,7 @@ import { scenarioApp } from '../lib/kept-apps';
 import { acceptInviteInBrowser, drawPngs, invitedLink, openConnected, launchChromium, bootStudioVite, holdFrames, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { debugLines, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { within } from '../lib/within';
+import { readPdf } from '../../test/chromium/paper/read-pdf';
 import { refreshAccessToken } from '../../test/lib/email-login';
 import type { EmailSession } from '../../test/lib/email-login';
 
@@ -75,11 +80,12 @@ const fixture = (name: string) => readFileSync(fileURLToPath(new URL(`../fixture
  */
 const APP_VUE = `<script setup lang="ts">
 import { ref } from 'vue';
-import { FileImage } from '@lumenize/ui';
+import { FileImage, loadFileImages, Modal } from '@lumenize/ui';
 import { client, store } from './nebula';
 import EntryPhotos from './components/EntryPhotos.vue';
 
-const entryId = new URLSearchParams(location.search).get('entry');
+const asked = new URLSearchParams(location.search);
+const entryId = asked.get('entry');
 const shown = ref<{ resource: string; validFrom: string; files: any[] } | null>(null);
 const refusals: string[] = [];
 /** The entry shown as the store holds it, so a write shows before it commits. */
@@ -88,6 +94,7 @@ const stored = () => (storeId.value ? store.resources.Entry[storeId.value] : und
 Object.assign(window, {
   __lmz: { client, store },
   __refusals: refusals,
+  __loadFileImages: loadFileImages,
   __show: (resource: string, validFrom: string, files: any[]) => { shown.value = { resource, validFrom, files }; },
   __showStored: (resource: string) => { storeId.value = resource; },
 });
@@ -95,7 +102,13 @@ Object.assign(window, {
 
 <template>
   <main class="p-4">
-    <EntryPhotos v-if="entryId" :entry-id="entryId" />
+    <Modal v-if="entryId && asked.has('modal')" aria-labelledby="entry-title">
+      <div class="modal-box">
+        <h2 id="entry-title">The entry</h2>
+        <EntryPhotos :entry-id="entryId" />
+      </div>
+    </Modal>
+    <EntryPhotos v-else-if="entryId" :entry-id="entryId" />
     <section v-if="shown" data-testid="shown" class="flex flex-col gap-2">
       <FileImage
         v-for="f in shown.files"
@@ -124,7 +137,7 @@ Object.assign(window, {
 </template>
 `;
 
-declare global { interface Window { __lmz?: { client: any; store: any }; __refusals: string[]; __show: (resource: string, validFrom: string, files: _File[]) => void; __showStored: (resource: string) => void } }
+declare global { interface Window { __lmz?: { client: any; store: any }; __refusals: string[]; __loadFileImages: () => Promise<void>; __show: (resource: string, validFrom: string, files: _File[]) => void; __showStored: (resource: string) => void } }
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -315,6 +328,19 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(frames.length, shown.length);
       assert.ok(frames.every((f) => f.width === 0 && f.height > 0), `each frame should be empty and keep its size: ${JSON.stringify(frames)}`);
     });
+
+    // Mutation: take the print styles off `Modal` → its PDF holds the pictures of one screen.
+    // Mutation: resolve `loadFileImages` at once → each PDF holds the pictures near the viewport.
+    for (const where of ['page', 'modal']) {
+      await limb(`a fresh page prints every picture (${where})`, async () => {
+        const page = await openDev(await owner.page.context().newPage(), `?entry=${entry}&${where}`);
+        await page.locator('img').nth(PICTURES - 1).waitFor({ state: 'attached', timeout: 30_000 });
+        await within(page.evaluate(() => window.__loadFileImages()), 'loadFileImages', 40_000);
+        const pdf = readPdf(await page.pdf({ format: 'Letter' }));
+        assert.equal(pdf.pictureWidths.length, PICTURES, `the pictures the PDF draws, on ${pdf.pages} pages`);
+        await page.close();
+      });
+    }
   } finally {
     for (const d of drivers) d.dispose();
     await vite.close();

@@ -3,7 +3,9 @@ import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { playwright } from '@vitest/browser-playwright';
 import swc from 'unplugin-swc';
 import vue from '@vitejs/plugin-vue';
+import tailwindcss from '@tailwindcss/vite';
 import { installLocalhostLookup } from './harness/lib/localhost-lookup.ts';
+import { printPaper, whatMovesAsModalOpens } from './test/chromium/paper/open-paper.ts';
 
 // Every `*.lumenize.localhost` host resolves to loopback for this Node process, as it does on macOS
 // and in Chromium: global setup, the vite proxy and the chromium lane's server reach the local
@@ -264,10 +266,11 @@ export default defineConfig({
       // Studio's vite in front of it. Distinct from the Node-side `browser`
       // project above (which lives under test/browser/**). swc for the @mesh()
       // decorators NebulaClient carries. The vue plugin compiles every `.vue` file as
-      // Vapor, for the construct fixtures under test/chromium/vapor/.
+      // Vapor, for the construct fixtures under test/chromium/vapor/. Tailwind compiles the
+      // stylesheet of the page print.test.ts prints, the one page here that has any.
       {
         extends: true,
-        plugins: [vue({ features: { vapor: true } }), swcPlugin],
+        plugins: [vue({ features: { vapor: true } }), swcPlugin, tailwindcss()],
         // Single Vue reactivity graph: the factory imports @vue/reactivity
         // directly while the Q1–Q5 harness loads the
         // compiler-included vue.esm-bundler build. Dedupe defends against Vite's
@@ -315,6 +318,7 @@ export default defineConfig({
               contextOptions: { storageState: './test/chromium/.wrangler/storage-state.json' },
             }),
             headless: true,
+            commands: { printPaper, whatMovesAsModalOpens },
             instances: [{ browser: 'chromium' }],
           },
         },

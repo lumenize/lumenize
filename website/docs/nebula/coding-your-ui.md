@@ -253,6 +253,7 @@ An overlay a person closes is a `Modal` from `@lumenize/ui`. The component opens
 
 - **Mount it by `v-if` on what the URL says.** It takes no `open` prop. A shared link then opens it, and Back closes it.
 - **Answer `@close` by taking the parameter out of the URL.** The Modal emits `close` when the person closes it, by Escape or by a button inside a `<form method="dialog">`. A page that takes the Modal away itself fires no `close`.
+- **Name it by its heading.** `aria-labelledby` holds the heading's `id`, and a screen reader then says which window opened.
 
 ```vue @check-example('apps/nebula/test/chromium/modal/DealDetail.vue')
 <script setup lang="ts">
@@ -276,9 +277,9 @@ function closeDeal() {
 </script>
 
 <template>
-  <Modal v-if="dealId" @close="closeDeal">
+  <Modal v-if="dealId" aria-labelledby="deal-title" @close="closeDeal">
     <div class="modal-box">
-      <h3 class="text-lg font-bold">Deal {{ dealId }}</h3>
+      <h3 id="deal-title" class="text-lg font-bold">Deal {{ dealId }}</h3>
       <form method="dialog" class="modal-action">
         <button class="btn">Close</button>
       </form>

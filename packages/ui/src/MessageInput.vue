@@ -12,10 +12,13 @@
  * hold, shows why, and nothing is sent until it is removed. Enter sends and Shift+Enter adds a line. The default slot is
  * the send button's content.
  *
+ * A send leaves focus in the text box, and so does a `disabled` the page sets while it writes the
+ * post: the box is then read-only, since a browser takes focus from a disabled one.
+ *
  * It needs the page's store, which `createLumenizeUi` provides, as `FileImage` does, and is written
  * `<script setup>` with no `vapor` so each app's build compiles it as it compiles its own components.
  */
-import { computed, inject, reactive, ref } from 'vue';
+import { computed, inject, nextTick, reactive, ref } from 'vue';
 import { MAX_FILE_BYTES, clientOf, type _File } from '@lumenize/resources/frontend';
 import { LUMENIZE_STORE } from './store-key';
 
@@ -42,6 +45,8 @@ const draft = ref('');
 const chips = ref<Chip[]>([]);
 const sending = ref(false);
 const picker = ref<HTMLInputElement | null>(null);
+const box = ref<HTMLTextAreaElement | null>(null);
+const chipList = ref<HTMLUListElement | null>(null);
 
 // While a send waits for its uploads, the chips it will clear stay as they are.
 const locked = computed(() => props.disabled || sending.value);
@@ -81,13 +86,19 @@ function onPaste(event: ClipboardEvent): void {
   add(event.clipboardData.files);
 }
 
-function remove(chip: Chip): void {
+/** Focus goes to the next file's button, or the last one's, or the text box once none is left. */
+async function remove(chip: Chip): Promise<void> {
   if (locked.value) return;
+  const at = chips.value.findIndex((c) => c.key === chip.key);
   chips.value = chips.value.filter((c) => c.key !== chip.key);
+  await nextTick();
+  const buttons = [...chipList.value?.querySelectorAll('button') ?? []];
+  (buttons[at] ?? buttons.at(-1) ?? box.value)?.focus();
 }
 
 async function send(): Promise<void> {
   if (!canSend.value) return;
+  box.value?.focus(); // the button that may have it is about to be disabled
   sending.value = true;
   try {
     const values = await Promise.all(chips.value.map((c) => c.stored));
@@ -106,7 +117,7 @@ async function send(): Promise<void> {
 
 <template>
   <form class="flex flex-col gap-2" @submit.prevent="send" @dragover.prevent @drop.prevent="add($event.dataTransfer?.files)">
-    <ul v-if="chips.length" class="flex flex-wrap gap-2" data-testid="attachment-chips">
+    <ul v-if="chips.length" ref="chipList" class="flex flex-wrap gap-2" data-testid="attachment-chips">
       <li
         v-for="chip in chips"
         :key="chip.key"
@@ -116,7 +127,7 @@ async function send(): Promise<void> {
         :data-error="chip.error"
       >
         <span class="truncate max-w-48">{{ chip.name }}</span>
-        <span v-if="chip.error" class="text-xs" data-testid="attachment-error">{{ chip.error }}</span>
+        <span v-if="chip.error" role="alert" class="text-xs"><span class="sr-only">{{ chip.name }}: </span><span data-testid="attachment-error">{{ chip.error }}</span></span>
         <button type="button" class="btn btn-ghost btn-xs" :aria-label="`Remove ${chip.name}`" :disabled="locked" @click="remove(chip)">×</button>
       </li>
     </ul>
@@ -124,11 +135,13 @@ async function send(): Promise<void> {
       <button type="button" class="btn btn-ghost" aria-label="Add files" data-testid="attach-button" :disabled="locked" @click="picker?.click()">+</button>
       <input ref="picker" type="file" multiple class="hidden" data-testid="attach-input" @change="onPick" />
       <textarea
+        ref="box"
         v-model="draft"
         class="textarea flex-1 resize-none max-h-40 field-sizing-content"
         rows="1"
+        aria-label="Message"
         :placeholder="placeholder"
-        :disabled="locked"
+        :readonly="locked"
         @keydown.enter.exact.prevent="send"
         @paste="onPaste"
       ></textarea>

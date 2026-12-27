@@ -7,6 +7,7 @@
  * the real agent can't be made to fall silent. The `/live` scenario `app-chat-page` runs one.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page as screen, userEvent } from '@vitest/browser/context';
 import { effectScope, nextTick, shallowRef } from 'vue';
 import { AppChat, createLumenizeUi } from '@lumenize/ui';
 import { APP_CHATS_NODE_ID, buildOrgTreeView, ROOT_NODE_ID, type FactoryResult, type OrgNodes, type _File } from '@lumenize/resources/frontend';
@@ -234,6 +235,22 @@ describe('a chat whose orgTree node was deleted, and then made again', () => {
     await vi.waitFor(() => { expect(shown('chat-name')?.textContent).toBe('Someone'); });
     await write('And here?');
     await vi.waitFor(() => { expect(nodes()).toEqual([first, second, second, third]); });
+  });
+});
+
+describe('the message box of the chat on show', () => {
+  // MUTATIONS: disable the box while a post goes out, and focus falls to the page. Leave the box
+  // with its placeholder alone to name it.
+  it('is called "Message", and keeps focus as posts go out one after another', async () => {
+    const { posts } = standInForWrites();
+    const box = (await formOnShow()).querySelector('textarea')!;
+    await expect.element(screen.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+    await userEvent.type(box, 'Is there milk?{Enter}');
+    await vi.waitFor(() => { expect(posts()).toHaveLength(1); });
+    await vi.waitFor(() => { expect(box.value).toBe(''); });
+    await userEvent.keyboard('And eggs?{Enter}');
+    await vi.waitFor(() => { expect(posts()).toHaveLength(2); });
+    expect(document.activeElement).toBe(box);
   });
 });
 
