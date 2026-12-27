@@ -172,8 +172,8 @@ export async function run(stack: DevStack): Promise<void> {
     // The page has drawn its form, so an install made before its mount would be in the page by now.
     assert.equal(await page.locator('#lumenize-ui').count(), 0, 'the login page must hold no toast list');
 
-    // ⚠️ Arm the waiter BEFORE the click — the EmailTestDO pushes to already-connected sockets and
-    // never replays. Filtered by RECIPIENT only: the address is unique per run, which discriminates
+    // ⚠️ Arm the waiter BEFORE the click — a waiter hears only what arrives once
+    // it has begun. Filtered by RECIPIENT only: the address is unique per run, which discriminates
     // unconditionally, whereas an `instance` tag would have to anticipate which branch the server
     // takes (`live.md` — a waiter armed on the wrong tag waits out its whole timeout and reports a
     // delivery failure for what is a filter bug).

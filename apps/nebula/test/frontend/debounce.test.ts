@@ -1054,3 +1054,37 @@ describe('conflict re-submission (use-this chain plumbing for the conflict-outco
     expect(h.submitted.at(-1)!.ifUnchangedSince).toBe('srv-final');
   });
 });
+
+describe('whenSettled (what a file read waits on)', () => {
+  // Mutation: tell the waiters at every release, not at an idle key → it resolves with the first version.
+  it('waits for a write buffered behind the one sent, and resolves with the version that write made', async () => {
+    const h = makeHarness();
+    const d = deferredResponder();
+    h.setResponder(d.responder);
+    h.seed('entry', 'e1', { text: '' });
+    expect(h.queue.whenSettled('e1'), 'nothing was written').toBeUndefined();
+    h.type('entry', 'e1', { text: 'a' }, { quietMs: 0 });
+    await flushMicrotasks();
+    h.type('entry', 'e1', { text: 'a', photo: 'p1' }, { quietMs: 0 });
+    const told: string[] = [];
+    void h.queue.whenSettled('e1')!.then((v) => told.push(v));
+    d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
+    await flushMicrotasks();
+    expect(told, 'the photo has not committed yet').toEqual([]);
+    d.pending[1]!.resolve([{ resolution: 'committed', validFrom: 'srv-2' }]);
+    await flushMicrotasks();
+    expect(told).toEqual(['srv-2']);
+    expect(h.queue.whenSettled('e1')).toBeUndefined();
+  });
+
+  // Mutation: tell the waiters only at a commit → it never resolves.
+  it('resolves with the version the write named when the write fails', async () => {
+    const h = makeHarness({ timeoutMs: 500 });
+    h.setResponder(() => new Promise(() => {}));
+    h.seed('entry', 'e1', { text: '' });
+    h.type('entry', 'e1', { text: 'a' }, { quietMs: 0 });
+    const settled = h.queue.whenSettled('e1')!;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(await settled).toBe('validFrom-v1');
+  });
+});

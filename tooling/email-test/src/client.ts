@@ -130,6 +130,16 @@ const RECONNECT_DELAYS_MS = [100, 250, 500, 1000, 2000];
 const REPLAY_ANSWER_MS = 5000;
 
 /**
+ * The mail that has answered a wait in this process, each with the turn it did so on. A wait takes a
+ * turn as it begins, so it can tell mail an earlier wait took from mail a wait beside it also took.
+ */
+const answered = new Map<string, number>();
+let turn = 0;
+
+/** One stored mail, however many times the Worker sends it. */
+const storedMailKey = (email: StoredEmail): string => `${email.messageId ?? ''} ${email.receivedAt}`;
+
+/**
  * Connect to the deployed EmailTestDO over WebSocket, clear existing mail, and
  * wait for the next email to arrive.
  *
@@ -140,7 +150,15 @@ const REPLAY_ANSWER_MS = 5000;
  * elapsed time, so the two clocks need not agree). This call returns before its socket is open and
  * the caller sends at once, so a fast mail can be stored before the socket exists: on 2026-11-24 an
  * invite was stored 640 ms after its send and its waiter never heard it. The replay covers that
- * stretch, and nothing older.
+ * stretch.
+ *
+ * ⚠️ **A replay can also reach back to mail from before the wait.** The deployed Worker's clock reads
+ * behind as it answers, by nothing on one request and 900 ms on the next (2026-12-26, where 900 ms was
+ * the longest tried, so no bound is known), and its window starts that much early. **A mail that answered an earlier wait in this process is
+ * therefore passed over**, which is what stops an invite's waiter resolving with the claim mail the
+ * same address was sent half a second before, whose link is spent. Mail that no wait took is not
+ * covered: where a send goes unread and another to the same address follows at once, add `instance`,
+ * or wait for the first.
  *
  * **A socket that fails to open or drops is opened again, until the wait's `timeout`,** and the
  * same replay covers mail that landed while none was open.
@@ -173,6 +191,7 @@ export function waitForEmail(options: WaitForEmailOptions, transport: EmailTestT
   const marks: EmailWaitMarks = {};
   const deliveryEvents: DeliveryEvent[] = [];
   const startedAt = Date.now();
+  const began = ++turn;
   let ws: WebSocket | undefined;
   let settled = false;
   // Set by `cleanup()`. A wait that resolved keeps its socket until then, since a caller may read
@@ -269,6 +288,10 @@ export function waitForEmail(options: WaitForEmailOptions, transport: EmailTestT
         // Another test's email on the shared socket — keep waiting, don't
         // resolve with it and don't consume our timer.
         if (settled || !matchesRecipient(parsed)) return;
+        const key = storedMailKey(parsed);
+        const takenOn = answered.get(key);
+        if (takenOn !== undefined && takenOn < began) return;
+        if (takenOn === undefined) answered.set(key, ++turn);
         marks.receivedAt = Date.now();
         settle({ email: parsed });
       });
@@ -283,7 +306,7 @@ export function waitForEmail(options: WaitForEmailOptions, transport: EmailTestT
     void (async () => {
       // ⚠️ The clear does NOT protect this waiter, and reading it that way is how a caller talks
       // itself out of `to`. The DO pushes an email to open sockets ONLY as it arrives, and replays
-      // to this waiter only what arrived since this call began. So a previous run's
+      // to this waiter what arrived since this call began, give or take its clock. So a previous run's
       // mail can never resolve us however full the bucket is. What the clear actually does is
       // reset the STORED list the `/emails` HTTP endpoint reads — and it wipes a bucket shared
       // with every concurrent test, which is why supplying `to` skips it.

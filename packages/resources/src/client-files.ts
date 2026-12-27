@@ -42,6 +42,9 @@ export interface FileUrlOptions {
 export interface ClientFilesHost {
   /** The mesh node's answer to `resources.files.tickets`, decided against the page's version. */
   tickets(request: FileTicketsRequest): Promise<FileTicketsAnswer>;
+  /** While this page has a write to `resourceId` that has not settled, a promise of the version the
+   *  resource is at once it has. `undefined` when there is none. */
+  whenWritesSettle(resourceId: string): Promise<string> | undefined;
   /** The page's own origin, such as `https://dev.crm.acme.lumenize.dev`, where `/files/{id}` lives. */
   origin(): string;
   fetch: typeof fetch;
@@ -144,6 +147,11 @@ export class ClientFiles {
    * so an `<img>` shows it; any other file's is `application/octet-stream`, which a link saves.
    * The `url` calls a task makes share one request for tickets. The caller releases the address
    * with `URL.revokeObjectURL` once nothing shows it.
+   *
+   * A page's own write shows before it commits, beside the `validFrom` of the version it changes, so
+   * a page asks for a file it just added under a version that does not hold it. A refusal of a read
+   * asked while such a write is on its way therefore waits for the write, and the file is asked for
+   * once more under the version the write made. Where the write made none, the refusal stands.
    */
   async url(version: { id: string; validFrom: string }, file: _File, options?: FileUrlOptions): Promise<string> {
     if (typeof version?.id !== 'string' || version.id === '' || typeof version.validFrom !== 'string' || version.validFrom === '') {
@@ -154,7 +162,13 @@ export class ClientFiles {
     const shown = !options?.original && file.display ? file.display : file;
     const request = { resourceId: version.id, validFrom: version.validFrom, fileId: shown.id };
     // The ticket is asked for just before the bytes, so it cannot lapse while the call waits.
-    const ticket = ticketOf(await untilAborted(this.#readTicket(request), signal));
+    const settled = this.#host.whenWritesSettle(version.id);
+    let answer = await untilAborted(this.#readTicket(request), signal);
+    if (settled && answer && 'error' in answer) {
+      const validFrom = await untilAborted(settled, signal);
+      if (validFrom !== version.validFrom) answer = await untilAborted(this.#readTicket({ ...request, validFrom }), signal);
+    }
+    const ticket = ticketOf(answer);
     const res = await this.#fetchFile('GET', shown.id, ticket, undefined, signal);
     if (!res.ok) throw await refusalOf(res, 'read');
     const bytes = await res.blob();

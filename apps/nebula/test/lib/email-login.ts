@@ -557,8 +557,8 @@ export async function loginViaEmail(options: EmailLoginOptions): Promise<EmailSe
   } = options;
   const origin = baseUrl.replace(/\/$/, '');
 
-  // Attach the listener BEFORE sending — the EmailTestDO pushes only to
-  // already-connected sockets and never replays stored mail.
+  // Attach the listener BEFORE sending — a waiter hears only what arrives once it
+  // has begun.
   // ⚠️ `_scopeless`: the request names no scope, so its mail cannot be tagged with one. A waiter
   // filtered on `authScope` here hangs for its full timeout and reads as a slow boot.
   return withMailbox(email, async () => {

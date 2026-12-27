@@ -241,6 +241,10 @@ export class EmailTestDO extends DurableObject {
    * time and not a timestamp, so its clock and this one need not agree, and asks once its socket
    * is open, so the stretch covers the connect. Mail the waiter already saw is sent again, and it
    * takes the first that matches as it always has.
+   *
+   * ⚠️ Deployed, `Date.now()` here reads behind by a varying amount, 900 ms at the longest tried
+   * (2026-12-26), so the window can also carry mail from just before the wait. That way round no mail is missed, and
+   * `waitForEmail` passes over mail an earlier wait took.
    */
   #replay(ws: WebSocket, attachment: WsAttachment, replayMs: number): void {
     const since = new Date(Date.now() - replayMs).toISOString();

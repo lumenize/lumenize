@@ -857,6 +857,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     clientStopped: queue.clientStopped,
     flush: queue.flush,
     transactionDebounce: queue.transactionDebounce,
+    whenSettled: queue.whenSettled,
     dispose: queue.dispose,
   };
 }

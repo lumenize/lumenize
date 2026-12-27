@@ -69,11 +69,14 @@ export async function run(stack: DevStack): Promise<void> {
   const t2 = `${galaxy}.t2`;
   const evil = testSlug('rhe');
 
-  /** The link an invite mails, armed before the send and filtered by its unique recipient. */
+  /**
+   * The link an invite mails, armed before the send. X, Y and P are each sent several letters, so the
+   * waiter names the scope the invite is into as well as the recipient.
+   */
   const inviteLink = async (
     admin: { accessToken: string; sub: string }, scope: string, email: string, scopeAdmin = false,
   ): Promise<string> => {
-    const waiter = waitForEmail({ testToken, to: email, timeout: 120_000 });
+    const waiter = waitForEmail({ testToken, instance: scope, to: email, timeout: 120_000 });
     try {
       const summary = await inviteViaMesh(stack, admin, scope, [{ email, scopeAdmin }]);
       assert.equal(summary.errors.length, 0, `the invite into ${scope} failed: ${JSON.stringify(summary.errors)}`);
@@ -87,6 +90,7 @@ export async function run(stack: DevStack): Promise<void> {
   /** Press a link's button and come back with every refresh cookie it set, by scope. */
   const cookiesFrom = async (link: string, fetchImpl: typeof fetch = fetch): Promise<Map<string, string>> => {
     const res = await consumeLink(link, fetchImpl, { nickname: 'Rh' });
+    assert.equal(res.status, 200, `the link's button answered ${res.status}: ${await res.clone().text()}`);
     const set = setCookieHeaders(res);
     const out = new Map<string, string>();
     for (const scope of [acme, galaxy, t1, t2, evil]) {
@@ -184,7 +188,7 @@ export async function run(stack: DevStack): Promise<void> {
 
   const q = uniqueTestEmail();
   await inviteLink(atAcme, t1, q); // never opened
-  const qWaiter = waitForEmail({ testToken, to: q, timeout: 120_000 });
+  const qWaiter = waitForEmail({ testToken, instance: '_scopeless', to: q, timeout: 120_000 });
   let qLink: string;
   try {
     await requestMagicLink({ baseUrl: origin, email: q });

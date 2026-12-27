@@ -140,6 +140,8 @@ interface KeyState {
   /** An edit arrived while a parked batch held this key, so the key is written again after the
    *  batch when the batch carries its own value. */
   editedWhileParked?: boolean;
+  /** Each {@link createDebounceQueue} `whenSettled` call waiting for this key to be idle. */
+  waitingForIdle?: Array<(validFrom: string) => void>;
 }
 
 type Explicit = { value?: unknown; hasValue: boolean; op?: unknown };
@@ -252,6 +254,17 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   function isIdle(rt: string, rid: string): boolean {
     const ks = keys.get(keyOf(rt, rid));
     return !ks || (!ks.dirty && isFree(ks));
+  }
+
+  /**
+   * When a write to `rid` is waiting or sent, a promise of the version the resource is at once every
+   * one of them has settled: the last commit's, or the version it was at when none committed.
+   * `undefined` when nothing is unsettled.
+   */
+  function whenSettled(rid: string): Promise<string> | undefined {
+    const ks = keys.get(resourceKeyFor(rid));
+    if (!ks || isIdle(ks.rt, rid)) return undefined;
+    return new Promise((resolve) => { (ks.waitingForIdle ??= []).push(resolve); });
   }
 
   /** First-divergence baseline capture. No-op once initialized. */
@@ -618,6 +631,10 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     // A batch parked behind this key takes it first and whole, so the edits it folded in leave
     // with it. Sent alone below, the key would carry the batch's own op out on its own.
     wakeParked();
+    // A disposed queue sends nothing more, so no later release would tell them.
+    if (disposed || isIdle(ks.rt, ks.rid)) {
+      for (const tell of ks.waitingForIdle?.splice(0) ?? []) tell(ks.baselineValidFrom!);
+    }
     if (ks.dirty && !disposed && !heldByParked(ks)) {
       // Buffered edits chain off the just-advanced baseline.
       if (!canSend()) return; // held; reconnect flushes
@@ -795,5 +812,6 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     transactionDebounce,
     dispose,
     isIdle,
+    whenSettled,
   };
 }

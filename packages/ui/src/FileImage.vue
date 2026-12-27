@@ -57,7 +57,8 @@ function load(): void {
 
 watch([() => props.resource, () => props.file.id, () => props.file.display?.id, () => props.original], load);
 // A picture already shown keeps its bytes when the resource moves on, since a file's bytes never
-// change. One not yet shown asks again, under the version now on the page.
+// change. One not yet shown asks again, under the version now on the page. A picture the page just
+// added needs no help here: `files.url` waits for the write that adds it.
 watch(() => props.validFrom, () => { if (!src.value) load(); });
 onMounted(load);
 onBeforeUnmount(release);
