@@ -15,6 +15,7 @@ paths:
   - "apps/nebula/src/git-tool.ts"
   - "apps/nebula/src/file-tools.ts"
   - "apps/nebula/src/model-paths.ts"
+  - "apps/nebula/src/platform-files.ts"
   - "apps/nebula/src/tool-output.ts"
   - "apps/nebula/container/app/**"
   - "website/docs/nebula/**"

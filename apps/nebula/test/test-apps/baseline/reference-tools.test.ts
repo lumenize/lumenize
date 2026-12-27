@@ -1,6 +1,6 @@
 /**
- * The model's tools that read a reference and the workspace: `read_file` under the mount and in
- * parts, `list_files`, `grep` and `remove_reference`.
+ * The model's tools that read a reference, the workspace and the platform's own files: `read_file`
+ * under a mount and in parts, `list_files`, `grep` and `remove_reference`.
  *
  * Why this lane: which tool the real model calls, and with which path, cannot be asked of it, so a
  * refusal here could not fail against a running stack. The lane has no network, so the test writes
@@ -9,6 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ATTACHMENT_PICTURE_LIMIT } from '../../../src/attachments';
+import { PLATFORM_FILES } from '../../../src/platform-embed';
 import { TOOL_OUTPUT_MAX_BYTES } from '../../../src/tool-output';
 import { images, PNG, scriptedApp, type Call, type Part, type ToolCall } from './scripted-app';
 
@@ -188,6 +189,49 @@ describe('grep', { timeout: 60_000 }, () => {
     const [, all] = await a.turn([write('docs/long.md', `${WORD} ${'x'.repeat(TOOL_OUTPUT_MAX_BYTES)}\n`), grep(WORD, '.')]);
     expect(matchesOf(all)).toContain(`docs/long.md:1:${WORD} xxx`);
     expect(matchesOf(all)).toMatch(/\[cut: the first 262144 of \d+ bytes\. Search a narrower path/);
+    a.dispose();
+  });
+});
+
+describe('the platform\'s own files', { timeout: 60_000 }, () => {
+  const DOCS = Object.keys(PLATFORM_FILES).filter((path) => path.startsWith('.platform/docs/'));
+  const bytes = (path: string) => new TextEncoder().encode(PLATFORM_FILES[path]).length;
+
+  // Mutation: look for the mount in the workspace → `no such folder`. Mutation: count characters →
+  // a page with a dash in it lists too small a size.
+  it('list_files answers the mount and a folder in it', async () => {
+    const a = await scriptedApp();
+    const [mount, docs, skills, gone, file] = await a.turn([list('.platform'), list('./.platform/docs/'), list('.platform/skills'), list('.platform/doc'), list('.platform/AGENTS.md')]);
+    expect(entriesOf(mount).sort()).toEqual([`AGENTS.md (${bytes('.platform/AGENTS.md')} bytes)`, `docs/ (${DOCS.length} files)`, expect.stringMatching(/^skills\/ \(\d+ files\)$/)]);
+    expect(entriesOf(docs).sort()).toEqual(DOCS.map((path) => `${path.slice('.platform/docs/'.length)} (${bytes(path)} bytes)`).sort());
+    expect(entriesOf(skills)).toContain('define-ontology/ (1 files)');
+    expect(gone!.error).toBe('no such folder: .platform/doc');
+    expect(file!.error).toBe('.platform/AGENTS.md is a file, not a folder');
+    a.dispose();
+  });
+
+  // Mutation: count lines from 0 → the read starts a line early. Mutation: take the pattern as an
+  // expression → `loadFileImages()` matches a line without its parentheses.
+  it('grep finds a line of the docs, and read_file reads on from it', async () => {
+    const a = await scriptedApp();
+    const heading = '## Print, or save as a PDF';
+    const [found, call, any, limited, none, gone] = await a.turn([
+      grep(heading, '.platform/docs'), grep('loadFileImages()', '.platform/docs/coding-your-ui.md'),
+      grep('^## PRINT', './.platform', { regex: true, ignoreCase: true }), grep('the', '.platform', { limit: 2 }),
+      grep(WORD, '.platform'), grep('the', '.platform/doc'),
+    ]);
+    const [, path, line] = /^(.*):(\d+):## Print, or save as a PDF$/.exec(matchesOf(found))!;
+    expect(path).toBe('.platform/docs/coding-your-ui.md');
+    const calls = matchesOf(call).split('\n');
+    expect(calls.length).toBeGreaterThan(0);
+    for (const match of calls) expect(match).toContain('loadFileImages()');
+    expect(matchesOf(any)).toBe(matchesOf(found));
+    expect(matchesOf(limited).split('\n')).toEqual([expect.stringContaining('.platform/'), expect.stringContaining('.platform/'), '[stopped at 2 matches; there are more]']);
+    expect(matchesOf(none)).toBe('');
+    expect(gone!.error).toBe('no such file or folder: .platform/doc');
+    const [part, folder] = await a.turn([read(path!, Number(line)), read('.platform/docs')]);
+    expect(await a.inside((g) => g.readBlob(resultOf<{ oid: string }>(part).oid))).toMatch(new RegExp(`^${heading}\n`));
+    expect(folder!.error).toBe('.platform/docs is a folder; list_files lists it');
     a.dispose();
   });
 });

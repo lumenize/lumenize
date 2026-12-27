@@ -1,12 +1,13 @@
 /**
  * The model's tools for whole folders, `list_files`, `grep` and `remove_reference`, and the read
- * of a file inside a reference. The first two serve the workspace and the references alike. Each
- * names a path as the model types it, in its answer and in its errors, since the model passes one
- * back.
+ * of a file inside a reference. The first two serve the workspace, the references and the platform's
+ * own files (`platform-files.ts`) alike. Each names a path as the model types it, in its answer and
+ * in its errors, since the model passes one back.
  */
 import type { Workspace } from '@cloudflare/computer';
 import { ATTACHMENT_PICTURE_LIMIT } from './attachments';
 import { isMissing, REFERENCES_MOUNT, resolveModelPath, resolveReference } from './model-paths';
+import { inPlatform, platformEntries, platformMatches, platformPaths } from './platform-files';
 import { sniffImage } from './profile-pictures';
 import { clipOutput, firstBytes, GREP_LIMIT } from './tool-output';
 
@@ -34,6 +35,7 @@ const isText = async (fs: Fs, path: string): Promise<boolean> =>
 export async function listFolder(fs: Fs, path: string): Promise<FileListing> {
   const { rel, abs } = resolveModelPath(path);
   const answer = (lines: string[]) => ({ path: rel || '.', entries: clipOutput(lines.join('\n'), 'List a folder inside this one.') });
+  if (inPlatform(rel)) return answer(platformEntries(rel));
   const stat = await statIfAny(fs, abs);
   if (!stat && rel === REFERENCES_MOUNT) return answer([]);
   if (!stat) throw new Error(`no such folder: ${path}`);
@@ -59,6 +61,27 @@ export interface GrepAnswer { path: string; matches: string }
 /** What a `grep` looks for, beside its pattern. */
 export interface GrepOptions { regex?: boolean; ignoreCase?: boolean; limit?: number }
 
+/** A file to search: its path as the model types it, and the lines in it that match, up to `limit`. */
+interface Searched { path: string; matches: (limit: number) => Promise<Array<{ line: number; text: string }>> }
+
+/** The files at `rel` or beneath it, or `undefined` when nothing is there. One that is not text matches nothing. */
+async function filesToSearch(fs: Fs, rel: string, abs: string, pattern: string, options: Omit<GrepOptions, 'limit'>): Promise<Searched[] | undefined> {
+  if (inPlatform(rel)) {
+    const paths = platformPaths(rel);
+    return paths.length === 0 ? undefined
+      : paths.map((path) => ({ path, matches: async (limit) => platformMatches(path, pattern, { ...options, limit }) }));
+  }
+  const stat = await statIfAny(fs, abs);
+  if (!stat) return undefined;
+  const files = stat.isDirectory
+    ? (await fs.find(abs, undefined, { exclude: NO_GIT })).filter((found) => found.type === 'file').map((found) => found.path)
+    : [abs];
+  return files.map((file) => ({
+    path: `${rel}${file.slice(abs.length)}`.replace(/^\//, ''),
+    matches: async (limit) => (await isText(fs, file) ? fs.grep(pattern, file, { ...options, limit }) : []),
+  }));
+}
+
 /**
  * Each line under `path` that holds `pattern`, as `path:line:text`. Only text files are searched,
  * and no `.git/`. Each file is searched on its own, since the file system's `grep` would search a
@@ -68,19 +91,12 @@ export async function searchFiles(fs: Fs, pattern: string, path: string, options
   const { rel, abs } = resolveModelPath(path);
   const { limit = GREP_LIMIT, regex, ignoreCase } = options;
   if (!Number.isInteger(limit) || limit < 1) throw new Error(`limit is a number of matches, 1 or more: ${limit}`);
-  const stat = await statIfAny(fs, abs);
-  if (!stat) throw new Error(`no such file or folder: ${path}`);
-  const files = stat.isDirectory
-    ? (await fs.find(abs, undefined, { exclude: NO_GIT })).filter((found) => found.type === 'file').map((found) => found.path)
-    : [abs];
+  const files = await filesToSearch(fs, rel, abs, pattern, { regex, ignoreCase });
+  if (!files) throw new Error(`no such file or folder: ${path}`);
   const lines: string[] = [];
   for (const file of files) {
-    if (!await isText(fs, file)) continue;
-    const shown = `${rel}${file.slice(abs.length)}`.replace(/^\//, '');
     // One past the limit, so the answer says when there are more.
-    for (const match of await fs.grep(pattern, file, { regex, ignoreCase, limit: limit + 1 - lines.length })) {
-      lines.push(`${shown}:${match.line}:${match.text}`);
-    }
+    for (const match of await file.matches(limit + 1 - lines.length)) lines.push(`${file.path}:${match.line}:${match.text}`);
     if (lines.length > limit) break;
   }
   const more = lines.length > limit;

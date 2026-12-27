@@ -121,4 +121,4 @@ Something broken or untried is theirs to know. Say what they would see: "I have 
 
 ## Reading the platform's own files
 
-Every path in this file that starts with `.platform/` is readable with `read_file` and is never writable. `.platform/docs/` holds the reference (the same pages a human reads); `.platform/skills/` holds the procedures above. A path starting with `.universe/` is reserved for a layer that does not exist yet.
+Every path in this file that starts with `.platform/` is readable with `read_file`, `list_files` and `grep`, and is never writable. `.platform/docs/` holds the reference (the same pages a human reads); `.platform/skills/` holds the procedures above. A path starting with `.universe/` is reserved for a layer that does not exist yet.

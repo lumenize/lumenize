@@ -11,6 +11,9 @@ export const ONTOLOGY_TYPES_PATH = `${ONTOLOGY_PATH}/${ONTOLOGY_TYPES_FILE}`;
 /** The first segment of a model's path to a reference, a clone of a repo from outside Lumenize. */
 export const REFERENCES_MOUNT = '.references';
 
+/** The first segment of a model's path to the platform's own docs and skills, which `platform-files.ts` reads. */
+export const PLATFORM_MOUNT = '.platform';
+
 /** Where every reference is kept. It sits outside `/workspace`, so no build reads one and the
  *  workspace's git never tracks one; the exec's sync still carries it into each build box. */
 export const REFERENCES_DIR = '/references';

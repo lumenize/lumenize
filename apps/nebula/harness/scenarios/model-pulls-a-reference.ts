@@ -19,6 +19,9 @@
  *     `list_files` a last post asks for answers no entry. *Reds when the folder stays.*
  *  5. **Every git call ran under the poster's claims,** with the agent as actor. *Reds when a turn
  *     runs a tool without the post's claims, or when the `clone` or the `pull` is missing.*
+ *  6. **The model searches the platform's own docs.** The `grep` a post asks for answers a line of
+ *     `.platform/docs/`, and the reply names that page. *Reds when the search looks in the workspace,
+ *     where those pages are not.*
  *
  * Which command the model picks cannot be asked of it, so the git tool's refusals gate in the lane
  * that scripts the model (`test/test-apps/baseline/git-tool.test.ts` and `reference-tools.test.ts`).
@@ -111,6 +114,15 @@ export async function run(stack: DevStack): Promise<void> {
         for (const command of ['clone', 'pull']) assert.ok(gitCalls(all, command).length > 0, `no ${command} was recorded`);
         const calls = all.filter((c) => c.name === 'git' && c.result !== undefined);
         assert.deepEqual(calls.map((c) => [c.claims?.sub, c.claims?.act?.sub]), calls.map(() => [sub, NEBULA_SUB]), 'whose claims each git call ran under');
+      });
+
+      // Mutation: look for `.platform/` in the workspace → the search answers an error.
+      await limb('the model searches the platform\'s own docs', async () => {
+        const { text, calls } = await ask('Call grep on .platform/docs for the text MissingFileImagesError, and tell me which page of the docs explains it. Change nothing.');
+        const searches = calls.filter((c) => c.name === 'grep' && /^(\.\/)?\.platform\b/.test((c.args as { path?: string }).path ?? ''));
+        assert.ok(searches.some((c) => /^\.platform\/docs\/coding-your-ui\.md:\d+:/m.test((c.result as { matches?: string } | undefined)?.matches ?? '')),
+          `a search of the docs should answer a line: ${JSON.stringify(calls.map((c) => [c.name, c.args, c.error]))}`);
+        names(text, 'coding.your.ui');
       });
       finish();
     } finally {

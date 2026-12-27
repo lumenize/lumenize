@@ -19,7 +19,8 @@ import { gitSubcommand, gitWroteWorkspace, type GitResult } from './git-tool';
 import { assertModelPath, isMissing, resolveModelPath } from './model-paths';
 import { ran, type ChatMessage, type StoredImagePart, type StoredRound } from './model-reply';
 import { TURN_SUMMARIES } from './participants';
-import { PLATFORM_AGENTS_MD, PLATFORM_FILES } from './platform-embed';
+import { PLATFORM_AGENTS_MD } from './platform-embed';
+import { inPlatform, readPlatformFile } from './platform-files';
 import type { QueryResourcesArgs, WriteAnswer } from './resource-tools';
 import { modelText, readLines } from './tool-output';
 import { writtenSince } from './written-since';
@@ -94,14 +95,9 @@ function noSuchFile(path: string, e: unknown): unknown {
 
 /** The file at a path `read_file` was given, whole: the platform's own, a reference's or the app's. */
 async function openFile(host: StudioHost, path: string): Promise<string | PictureRead> {
-  const rel = path.replace(/^(\.\/)+/, '');
-  if (rel.startsWith('.platform/')) {
-    const content = PLATFORM_FILES[rel];
-    if (content === undefined) throw new Error(`no such platform file: ${rel}`);
-    return content;
-  }
+  const { rel, inReferences } = resolveModelPath(path);
+  if (inPlatform(rel)) return readPlatformFile(rel);
   if (rel.startsWith('.universe/')) throw new Error(UNIVERSE_RESERVED_MESSAGE);
-  const { inReferences } = resolveModelPath(path);
   try { return await (inReferences ? host.readReference(path) : host.readSource(path)); } catch (e) { throw noSuchFile(path, e); }
 }
 

@@ -272,14 +272,14 @@ export const CODEGEN_TOOLS = [
       name: 'list_files',
       description:
         'List one folder: each file with its size, and each folder with the number of files beneath ' +
-        'it. "." is the workspace, and ".references" lists the references. .git is left out, and a ' +
-        'symbolic link shows its target.',
+        'it. "." is the workspace, ".references" lists the references, and ".platform" lists the ' +
+        'platform\'s reference and skills. .git is left out, and a symbolic link shows its target.',
       parameters: {
         type: 'object',
         additionalProperties: false,
         required: ['path'],
         properties: {
-          path: { type: 'string', description: 'The folder, e.g. "src" or ".references/<name>/docs".' },
+          path: { type: 'string', description: 'The folder, e.g. "src", ".platform/docs" or ".references/<name>/docs".' },
         },
       },
     },
@@ -298,7 +298,7 @@ export const CODEGEN_TOOLS = [
         required: ['pattern', 'path'],
         properties: {
           pattern: { type: 'string', description: 'The text to find, taken literally unless regex is true.' },
-          path: { type: 'string', description: 'A folder or a file, e.g. "src" or ".references/<name>".' },
+          path: { type: 'string', description: 'A folder or a file, e.g. "src", ".platform/docs" or ".references/<name>".' },
           regex: { type: 'boolean', description: 'Read pattern as a JavaScript regular expression.' },
           ignoreCase: { type: 'boolean', description: 'Match upper and lower case alike.' },
           limit: { type: 'integer', description: `The most matches to answer. Left out, ${GREP_LIMIT}.` },
