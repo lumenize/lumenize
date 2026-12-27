@@ -126,6 +126,28 @@ describe('Identity authority — mint only at authority points', () => {
       expect(await getRegistry().checkSlugAvailable(second)).toBe(true);
     });
 
+    // MUTATION: bind each superseded scope on its own → the Accept fails on "too many SQL variables".
+    it('more claims than one statement binds values are all superseded', async () => {
+      const email = `m6-${crypto.randomUUID().slice(0, 8)}@example.com`;
+      const kept = uniqueUniverse();
+      const keepLink = await claimUniverse(SELF, kept, email);
+      const others = Array.from({ length: 110 }, () => uniqueUniverse());
+      await (runInDurableObject as any)(getRegistry(), (_i: any, c: any) => {
+        const one = (sql: string, ...args: string[]) => c.storage.sql.exec(sql, ...args).one();
+        const { emailId } = one('SELECT emailId FROM Emails WHERE email = ?', email);
+        const { expiresAt } = one('SELECT MAX(expiresAt) AS expiresAt FROM MagicLinks WHERE universeGalaxyStarId = ?', kept);
+        others.forEach((scope, i) => {
+          c.storage.sql.exec('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', scope);
+          c.storage.sql.exec('INSERT INTO Memberships (sub, emailId, universeGalaxyStarId, scopeAdmin, createdAt) VALUES (?,?,?,1,?)',
+            `${scope}-${i}`, emailId, scope, '2026-01-01T00:00:00.000Z');
+          c.storage.sql.exec("INSERT INTO MagicLinks (tokenHash, email, universeGalaxyStarId, purpose, expiresAt) VALUES (?,?,?,'claim',?)", `${scope}-${i}`, email, scope, expiresAt);
+        });
+      });
+      expect((await membershipScopes(email)).length, 'the control: they are all there').toBe(111);
+      await clickLink(SELF, keepLink);
+      expect(await membershipScopes(email)).toEqual([kept]);
+    });
+
     it('a session minted from the superseded claim no longer refreshes', async () => {
       const email = `m6-${crypto.randomUUID().slice(0, 8)}@example.com`;
       const keep = uniqueUniverse();
@@ -355,6 +377,23 @@ describe('Logout deletes the KV record', () => {
     await registry.logoutSessions([await hashString(admin.refreshToken)], false);
     const after = await refresh(SELF, uni, refreshCookie(uni, admin.refreshToken));
     expect(after.status).toBe(401);
+  });
+
+  // MUTATION: bind each token's hash on its own → "too many SQL variables", after KV has let them all
+  // go. The rows stay, and the next refresh brings each token back.
+  it('a revoke ends more sessions of one person than one statement binds values', async () => {
+    const uni = uniqueUniverse();
+    const admin = await foundUniverse(SELF, uni, `many-sess-${crypto.randomUUID().slice(0, 8)}@example.com`);
+    const own = await hashString(admin.refreshToken);
+    const others = Array.from({ length: 120 }, () => crypto.randomUUID());
+    const left = async (): Promise<number> => (runInDurableObject as any)(getRegistry(), (_i: any, c: any) =>
+      c.storage.sql.exec('SELECT COUNT(*) AS n FROM RefreshTokenIndex WHERE sub = ?', admin.parsed.sub).one().n);
+    await (runInDurableObject as any)(getRegistry(), (_i: any, c: any) => {
+      for (const hash of others) c.storage.sql.exec('INSERT INTO RefreshTokenIndex (tokenHash, sub, expiresAt) VALUES (?,?,?)', hash, admin.parsed.sub, '2099-01-01T00:00:00.000Z');
+    });
+    expect(await left()).toBe(121);
+    await getRegistry().logoutSessions([own], true);
+    expect(await left()).toBe(0);
   });
 
   /**

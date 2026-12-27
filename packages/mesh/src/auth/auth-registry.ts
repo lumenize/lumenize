@@ -121,6 +121,10 @@ export interface ScopeDeletionPlan {
   affectedUsers: ScopeDeletionAffectedUsers;
 }
 
+/** One of the values in the JSON array bound here. It is one bound value however long the list is,
+ *  where a Durable Object's SQL takes 100 to a statement. */
+const IN_LIST = 'IN (SELECT value FROM json_each(?))';
+
 export class AuthRegistry extends DurableObject {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -1594,9 +1598,8 @@ export class AuthRegistry extends DurableObject {
 
     // Revoke first, OUTSIDE any transaction — these await KV. A session minted from a superseded
     // claim must not outlive it: the slug is about to be free for someone else to take.
-    const placeholders = retired.map(() => '?').join(',');
-    const retiredSubs = retired.length === 0 ? [] : [...this.ctx.storage.sql.exec(
-      `SELECT sub FROM Memberships WHERE universeGalaxyStarId IN (${placeholders})`, ...retired,
+    const retiredSubs = [...this.ctx.storage.sql.exec(
+      `SELECT sub FROM Memberships WHERE universeGalaxyStarId ${IN_LIST}`, JSON.stringify(retired),
     )].map((r) => r.sub as string);
     for (const sub of retiredSubs) {
       await this.#invalidateRefreshTokensForSub(sub, 'pending-claim-superseded');
@@ -2029,10 +2032,7 @@ export class AuthRegistry extends DurableObject {
       );
     }
     if (confirmed.length > 0) {
-      const placeholders = confirmed.map(() => '?').join(',');
-      this.ctx.storage.sql.exec(
-        `DELETE FROM RefreshTokenIndex WHERE tokenHash IN (${placeholders})`, ...confirmed,
-      );
+      this.ctx.storage.sql.exec(`DELETE FROM RefreshTokenIndex WHERE tokenHash ${IN_LIST}`, JSON.stringify(confirmed));
       // The input gate stood open across the deletes above, so a writer's put could land after them
       // and its check read the row before this un-index, keeping the put. That put came before the
       // un-index, so this second delete, after it, removes it; a put checked after the un-index finds
@@ -2292,20 +2292,18 @@ export class AuthRegistry extends DurableObject {
    */
   #affectedUsers(scopes: string[], callerEmailLc: string): ScopeDeletionAffectedUsers {
     if (scopes.length === 0) return { total: 0, sample: [] };
-    // Scope names come from our own `Scopes` table, but bind them anyway — never concatenate into SQL.
-    const placeholders = scopes.map(() => '?').join(',');
-    const args = [...scopes, callerEmailLc];
+    const args = [JSON.stringify(scopes), callerEmailLc];
 
     const totalRows = [...this.ctx.storage.sql.exec(
       `SELECT COUNT(DISTINCT e.email) AS total FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
-       WHERE m.universeGalaxyStarId IN (${placeholders}) AND e.email != ?`,
+       WHERE m.universeGalaxyStarId ${IN_LIST} AND e.email != ?`,
       ...args,
     )];
 
     const sample = [...this.ctx.storage.sql.exec(
       `SELECT e.email AS email, MIN(m.universeGalaxyStarId) AS instanceName
        FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
-       WHERE m.universeGalaxyStarId IN (${placeholders}) AND e.email != ?
+       WHERE m.universeGalaxyStarId ${IN_LIST} AND e.email != ?
        GROUP BY email ORDER BY email LIMIT 25`,
       ...args,
     )].map(r => ({ instanceName: r.instanceName as string, email: r.email as string }));

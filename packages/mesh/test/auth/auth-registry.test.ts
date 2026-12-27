@@ -389,6 +389,23 @@ describe('AuthRegistry', () => {
       expect(executed.affected.map((a: any) => a.instanceName)).toEqual(['d5.app.dev']);
     });
 
+    // A Durable Object's SQL takes 100 bound values to a statement, and a workspace can hold more tenants.
+    // MUTATION: bind each scope on its own → "too many SQL variables", and nobody can delete this app.
+    it('plan and execute: an app with more tenants than one statement binds values', async () => {
+      const r = freshRegistry();
+      const owner = crypto.randomUUID();
+      const stars = Array.from({ length: 120 }, (_, i) => `d9.app.tenant-${i}`);
+      await seed(r, ['d9', 'd9.app', ...stars], [
+        { sub: owner, scope: 'd9', email: 'o@x.com', scopeAdmin: true },
+        ...stars.map((scope, i) => ({ sub: crypto.randomUUID(), scope, email: `t${i}@x.com`, scopeAdmin: true })),
+      ]);
+      const plan = await r.planScopeDeletion('d9.app', CLAIMS(ADMIN_OVER('d9'), owner));
+      expect([plan.affected.length, plan.affectedUsers.total]).toEqual([121, 120]);
+      await r.executeScopeDeletion('d9.app', ACTING(owner, 'd9'));
+      const left = await (runInDurableObject as any)(r, (_i: any, c: any) => [...c.storage.sql.exec('SELECT universeGalaxyStarId AS s FROM Scopes')].map(({ s }: any) => s));
+      expect(left.filter((s: string) => s.startsWith('d9'))).toEqual(['d9']);
+    });
+
     it('warning is BOUNDED — >25 attached users yield a full count and a <=25 sample', async () => {
       const r = freshRegistry();
       const owner = crypto.randomUUID();
