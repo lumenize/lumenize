@@ -1052,9 +1052,6 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
   - **The app's agent needs it too.** Its queries use `$contains`, which is case-sensitive and cannot look inside an array, so it cannot find an ingredient. Until this is built, do not tell user-developers that asking the agent is another way to search for a word.
   - **Not measured:** anything deployed, a page that uses it, the check of what the asking person may read, and results that stay current as others save.
   - **Trigger:** an app whose first result is too slow for its people, an app well past 5,000 entries, or an agent that has to find a word in its app's records.
-- [ ] **RM417. A deployed Star is checked for compression (2026-12-26).** It is left from RM408, whose report is `experiments/rm408-search/RESULTS.md`. The phone's 4.5 s to a first result holds only if the socket compresses. With compression refused it took 8.2 s, and nobody has checked a deployed Star. If it does not compress, ask Larry again whether the page's search is quick enough.
-  - **The guidance on a page's keyword search was this row's too, until 2026-12-27.** It is `coding-your-ui.md` § *Search a list by keyword*.
-  - **When:** before Jennifer's slice 7, which builds the search.
 
 ## Nebula Studio UI
 
