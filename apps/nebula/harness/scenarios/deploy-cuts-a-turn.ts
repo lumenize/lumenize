@@ -4,20 +4,22 @@
  * The real-eviction scene for a turn that is stored as it goes. Jennifer founds an app with Studio
  * open, a socket on the Galaxy, and asks for a change long enough to span a deploy. Once the turn's
  * first round is stored, the test Worker is deployed again with an immediate code update, which
- * restarts the Galaxy at once and drops its sockets. A Studio's reconnect, Jennifer's or Austen's,
- * runs the Galaxy's constructor again, and its `onStart` takes the turn up again. The scenario then only watches:
- * its subscriptions were opened before the deploy, and it makes no call to the Galaxy until the
- * turn's reply arrives or a bound passes.
+ * restarts the Galaxy at once and drops its sockets. Austen posts as that deploy uploads the new code,
+ * seconds before the restart. A Studio's reconnect, Jennifer's or Austen's, runs the Galaxy's
+ * constructor again, and its `onStart` takes the turn up again. The scenario then only watches: its
+ * subscriptions were opened before the deploy, and it makes no call to the Galaxy until the agent posts
+ * or a bound passes.
  *
  * It gates on what holds whatever the model writes:
  *
- *  1. **The turn ends in its reply**, which answers the post, with no call from the scenario.
- *     If the bound passes, one call is made, and if the reply follows it, that is reported
- *     and the scenario fails: a deploy then cuts a turn that nothing goes on with.
- *  2. **The Galaxy started again between the first round and the reply.** The Worker's logs hold a
+ *  1. **Both posts are answered**, with no call from the scenario. The turn that was cut may answer
+ *     both, or the turn after it may answer Austen's. If the bound passes, one call is made, and if a
+ *     reply follows it, that is reported and the scenario fails: a deploy then cuts a turn that nothing
+ *     goes on with.
+ *  2. **The Galaxy started again between Austen's post and the first reply.** The Worker's logs hold a
  *     Galaxy start for this app, and the line that says the turn was taken up again, each logged between
- *     the moment the first round was stored and the reply's. Without a start the deploy came too
- *     late to cut the turn, and the run is inconclusive, which fails as such.
+ *     those moments. Without a start the deploy came too late to cut the turn, and the run is
+ *     inconclusive, which fails as such.
  *
  * It reports what the eviction cost: each Studio's connection states, and the calls that were cut off.
  *
@@ -58,6 +60,9 @@ const FIRST_ROUND_MS = 4 * 60_000;
 const REQUEST = 'Make these changes one at a time, and build after each one: add a heading that says "Deals", '
   + 'then a short paragraph under it saying what the app is for, then a footer with the year. Report when done.';
 
+/** What Austen asks for as the deploy goes out. */
+const LATE_REQUEST = 'Please put my name, Austen, in the footer too.';
+
 /** Poll `check` until it holds or `ms` passes; answers whether it held. */
 async function eventually(check: () => boolean, ms: number): Promise<boolean> {
   const deadline = Date.now() + ms;
@@ -97,66 +102,90 @@ export async function run(stack: DevStack): Promise<void> {
     const before = new Set(rounds.resourceIds);
     const posted = await studio.postUserMessage(REQUEST);
     const posts = new Set([...thread.resourceIds ?? [], posted]);
-    // The agent posts once here, so a post that is not one of those before is the turn's reply.
-    const replyId = (): string | undefined => (thread.resourceIds ?? []).find((id) => !posts.has(id));
+    // Nobody else posts here, so a post that is not one of these is the agent's.
+    const replyIds = (): string[] => (thread.resourceIds ?? []).filter((id) => !posts.has(id));
     const newRounds = (): string[] => (rounds.resourceIds ?? []).filter((id) => !before.has(id));
     // A turn that ends before it stores a round still posts a reply, which says why.
-    await eventually(() => newRounds().length > 0 || replyId() !== undefined, FIRST_ROUND_MS);
-    if (replyId() !== undefined) {
-      const { value } = (await threadOf(studio)).find(({ id }) => id === replyId())!;
+    await eventually(() => newRounds().length > 0 || replyIds().length > 0, FIRST_ROUND_MS);
+    if (replyIds().length > 0) {
+      const { value } = (await threadOf(studio)).find(({ id }) => id === replyIds()[0])!;
       throw new Error(`the turn ended before the deploy began, so it cannot be cut: ${value.content}`);
     }
     assert.ok(newRounds().length > 0, 'the turn stored no round');
 
     console.log('  · the turn has stored its first round; redeploying the test Worker with an immediate code update…');
     const appDir = fileURLToPath(new URL('../..', import.meta.url));
+    let late: Promise<string> | undefined;
     const deployed = await new Promise<number | null>((resolve) => {
-      const child = spawn('npm', ['run', 'deploy:test', '--', '--durable-objects-code-update-mode', 'immediate'], { cwd: appDir, stdio: 'inherit' });
+      const child = spawn('npm', ['run', 'deploy:test', '--', '--durable-objects-code-update-mode', 'immediate'], { cwd: appDir, stdio: ['inherit', 'pipe', 'inherit'] });
+      let said = '';
+      child.stdout.on('data', (chunk: Buffer) => {
+        process.stdout.write(chunk);
+        said += chunk.toString();
+        // wrangler prints this as it starts to send the new code, some seconds before it is live.
+        if (!late && said.includes('Total Upload:')) {
+          late = cast.austen.client.postUserMessage(LATE_REQUEST).then((id) => { posts.add(id); return id; });
+          late.catch(() => { /* awaited below, where it fails the run */ });
+        }
+      });
       const bound = setTimeout(() => { child.kill('SIGINT'); }, 15 * 60_000);
       child.on('close', (code) => { clearTimeout(bound); resolve(code); });
     });
     assert.equal(deployed, 0, `npm run deploy:test exited ${deployed}`);
 
-    // ── LIMB 1: the reply arrives with no call from here ──
+    assert.ok(late, 'the deploy never said that it was uploading, so Austen posted nothing');
+    const latePost = await late;
+
+    // ── LIMB 1: both posts are answered with no call from here ──
     let continuedByUs = false;
-    if (!await eventually(() => replyId() !== undefined, MESSAGE_BOUND_MS)) {
+    if (!await eventually(() => replyIds().length > 0, MESSAGE_BOUND_MS)) {
       console.log('  · no reply within the bound; posting once, to see whether a call continues the turn');
       posts.add(await studio.postUserMessage('Are you still working on that?'));
-      continuedByUs = await eventually(() => replyId() !== undefined, MESSAGE_BOUND_MS);
+      continuedByUs = await eventually(() => replyIds().length > 0, MESSAGE_BOUND_MS);
     }
     console.log(`  · the Studios' sockets went ${JSON.stringify(states)}`);
     assert.ok(!continuedByUs, 'the turn continued only after a call from the scenario: a deploy cut it and nothing went on with it');
-    const reply: StudioPost | undefined = (await threadOf(studio)).find(({ id }) => id === replyId());
+    // This read is a call, but it wakes nothing: the Galaxy has just stored a reply, and begins the next
+    // turn, where a post still waits for one, as that turn ends.
+    const chat = await threadOf(studio);
+    const reply: StudioPost | undefined = chat.find(({ id }) => id === replyIds()[0]);
     assert.ok(reply, 'the turn\'s reply never arrived');
     assert.equal(reply.meta.recordedClaims.sub, NEBULA_SUB);
-    assert.deepEqual(reply.value.answers, [posted], 'the reply must answer the post');
-    console.log(`  ✓ limb 1 — the turn ended in its reply (stop ${(await summaryOf(studio, reply))?.stop}) with no call from the scenario`);
+    const answers = reply.value.answers ?? [];
+    assert.ok(answers.includes(posted), 'the reply must answer the post its turn was begun by');
+    const lateAt = chat.find(({ id }) => id === latePost)!.meta.validFrom;
+    const together = answers.includes(latePost);
+    if (!together) {
+      assert.ok(await eventually(() => replyIds().length > 1, MESSAGE_BOUND_MS), 'Austen\'s post, made as the deploy went out, was never answered');
+      const next = (await threadOf(studio)).find(({ id }) => id === replyIds().find((one) => one !== reply.id))!;
+      assert.deepEqual(next.value.answers, [latePost], 'the next reply must answer Austen\'s post');
+    }
+    console.log(`  ✓ limb 1 — the turn ended in its reply (stop ${(await summaryOf(studio, reply))?.stop}), and Austen's post was answered by ${together ? 'the same one' : 'the next'}, with no call from the scenario`);
 
-    // Read while the clients are still connected: when the first round was stored, and what the eviction cut.
+    // Read while the clients are still connected: what the eviction cut.
     const { snapshots } = await studio.resources.querySnapshots({
       typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, filter: { 'value.message': reply.id }, allowScan: true,
     });
-    const firstRoundAt = snapshots.map(({ meta }) => meta.validFrom).sort()[0]!;
     const cutOff = snapshots.flatMap(({ value, meta }) => (meta.validTo.startsWith('9999')
       ? (value as StoredRound).calls.filter((c) => c.error === CUT_OFF).map(() => (value as StoredRound).index) : []));
 
-    // ── LIMB 2: the Galaxy started again between the first round and the reply ──
+    // ── LIMB 2: the Galaxy started again between Austen's post, the scenario's last call, and the reply ──
     // The restarted Galaxy's start and the turn's lines after it are all logged in the
     // reconnecting Studio's upgrade, whose lines arrive deployed only when its socket closes
     // (`live-scenarios.md` § *Reading the Worker's logs*), so every socket closes first. A line
     // can also come later through Workers Logs, so the limb waits for every line it reads.
     cast.dispose();
     disposed = true;
-    const between = (l: DebugLine): boolean => l.at > firstRoundAt && l.at < reply.meta.validFrom;
+    const between = (l: DebugLine): boolean => l.at > lateAt && l.at < reply.meta.validFrom;
     const restartsOf = (all: DebugLine[]) => all.filter((l) => l.namespace === 'nebula.Galaxy.onStart' && l.data.name === scope && between(l));
     const takenUpOf = (all: DebugLine[]) => all.filter((l) => l.namespace === 'nebula.Galaxy.turn' && l.message === 'turn taken up again' && l.data.instanceName === scope && between(l));
     const lines = await waitForDebugLines(stack, (all) => restartsOf(all).length > 0 && takenUpOf(all).length > 0,
-      'a Galaxy start and the turn taken up again between the first round and the reply', LOG_WAIT_MS).catch(() => debugLines(stack.logs()));
-    assert.ok(restartsOf(lines).length > 0, 'INCONCLUSIVE: no Galaxy start was logged between the first round and the reply, so the deploy did not cut the turn');
+      'a Galaxy start and the turn taken up again between Austen\'s post and the reply', LOG_WAIT_MS).catch(() => debugLines(stack.logs()));
+    assert.ok(restartsOf(lines).length > 0, 'INCONCLUSIVE: no Galaxy start was logged between Austen\'s post and the reply, so the deploy did not cut the turn');
     assert.ok(takenUpOf(lines).length > 0, 'the restarted Galaxy must log that it took the turn up again');
     // Counted by when each was logged: deployed, the tail and Workers Logs can both deliver one line.
     const distinct = (ls: DebugLine[]): number => new Set(ls.map((l) => l.at)).size;
-    console.log(`  ✓ limb 2 — ${distinct(restartsOf(lines))} Galaxy start(s) between the first round and the reply, and the turn was taken up again ${distinct(takenUpOf(lines))} time(s)`);
+    console.log(`  ✓ limb 2 — ${distinct(restartsOf(lines))} Galaxy start(s) between Austen's post and the reply, and the turn was taken up again ${distinct(takenUpOf(lines))} time(s)`);
     // What the eviction cost, reported and never gated.
     console.log(`  · calls cut off, by round: ${JSON.stringify(cutOff)}`);
   } finally {

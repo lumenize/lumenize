@@ -28,7 +28,8 @@
 // On `test-nebula`, these are standing too while old test hosts hold storage (2026-11-30):
 // `the root could not be written`, `tree setup failed`, `the about node could not be written`
 // (2026-12-07), `chat ontology install failed` and `call failed` (2026-12-17),
-// `no such column: typeName` in `new Subscriptions`, and `no such column: latest` (2026-12-22).
+// `no such column: typeName` in `new Subscriptions`, `no such column: latest` (2026-12-22), and
+// `tree restore failed` (2026-12-26).
 // A scanner requests a host an old run named, such as
 // `www.crm.test-1007-….lumenize-test.dev`, the Worker forwards it to that app's Galaxy though no
 // such app is registered, and its `onStart` meets tables in the shape October's code built. One

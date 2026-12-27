@@ -12,8 +12,8 @@
 **What the two may share (Larry, 2026-12-05):**
 
 - **Components.** The chat's UI may become components that Studio and an app both use.
-- **The chat's data model.** RM29 made a post and a round platform types, `_ChatMessage` and `_ChatRound`, and RM401 moves Studio's chat onto them.
-- **The agent loop.** RM29 wrote one that both agents can run on, and RM401 moves Studio's agent onto it, for as long as sharing holds. DI9 of [rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md) says what Studio hands in, and when a part is split (Larry, 2026-12-23).
+- **The chat's data model.** RM29 made a post and a round platform types, `_ChatMessage` and `_ChatRound`, and RM401 moved Studio's chat onto them.
+- **The agent loop.** RM29 wrote one that both agents can run on, and RM401 moved Studio's agent onto it. [rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md) says in its DI12 what Studio hands in. No part had to be split.
 - **Docs for each piece of the surface, and not the standing guidance whole.** Studio's agent is told how to build an app, and an app's agent has no use for that. The docs for one piece of the surface are shared by every agent that has that piece. Both agents work with resources and make calls, so both read the same docs for those. Both must also know how and when to write code instead of calling a tool (RM30).
 
 **RM29 moved to [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-12-19** (Larry). The reason then was Jennifer's Gigi Kaizen, whose agent was also to be its search. Since 2026-12-23 its search is the page's own, and the agent is something a person chooses ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *What Gigi Kaizen waits for*). What stays here is RM30 and what the two agents share beyond that.
@@ -50,7 +50,7 @@
 
 **What it needs:**
 
-- **A `callAsync` for a node that holds a sandbox, working name `callFromDW`.** The host takes the script's awaited call over Workers RPC. It sends an ordinary `lmz.call` under `Resources.actUnderClaimsOf` for the post the turn took up, so identity never comes from the sandbox. It keeps the Promise under a `callId` and settles it from the call's result handler, as `MeshClient`'s `#callAsync` does. A call to the host's own name is delivered in place by `isForThisNode` in `packages/mesh/src/lmz-api.ts`, so nothing special-cases it. The name is undecided. If generated code sees only the resources sugar, it never spells the call, and the name is the host's alone. The same awaitable would remove `apps/nebula/src/first-calls.ts`, so decide it together with RM400 of [roadmap-backlog.md](roadmap-backlog.md).
+- **A `callAsync` for a node that holds a sandbox, working name `callFromDW`.** The host takes the script's awaited call over Workers RPC. It sends an ordinary `lmz.call` under `Resources.actUnderClaimsOf` for the post the script's tool call names, so identity never comes from the sandbox. It keeps the Promise under a `callId` and settles it from the call's result handler, as `MeshClient`'s `#callAsync` does. A call to the host's own name is delivered in place by `isForThisNode` in `packages/mesh/src/lmz-api.ts`, so nothing special-cases it. The name is undecided. If generated code sees only the resources sugar, it never spells the call, and the name is the host's alone. The same awaitable would remove `apps/nebula/src/first-calls.ts`, so decide it together with RM400 of [roadmap-backlog.md](roadmap-backlog.md).
 - **A look at whether every Durable Object gets the awaitable.** Since 2026-12-25 `mesh.md` lets one wait in memory for a quick answer, through its result handler, and keeps `callAsync` on the Client (Larry). The script is a safe case for an awaitable, since the script and its Promise die in the same eviction. The risk is in the rest of our code. An LLM's habit is to `await`, and the code after an `await` is lost when the object restarts, where a handler still runs. No local test shows that unless it forces a restart. Before July 2026 nodes had an awaitable, `callRaw`, and `dev-studio.ts` used it to await a container's boot.
 - **The plane's door admits a chain a node started.** `#caller()` in `packages/resources/src/resources.ts` throws unless a Client started the chain, and `transaction` calls it for the address it leaves out of the fan-out. The subscribes stay for Clients only.
 
@@ -59,7 +59,7 @@
 - **Code mode is also for the loop that builds an app, and Studio's guidance does not ask for it yet.** Today the loop's model calls one tool for each operation, such as `write_file`, `build` and `run_in_tab`. On 2026-12-14 a `shared-lists-turn` build took 26 to 64 rounds that way. `run_in_tab` is code the model writes, but it runs in a persona's tab to test the app. It replaces none of the loop's tools.
 - **The script runs in a facet on the Galaxy, and the Galaxy hands it a handle to the loop's tools.** The loop's tools already run inside the Galaxy. So a call on that handle goes from the facet to its own host, with no hop to another mesh node.
 - **The Galaxy still waits on the facet.** It awaits the script's run in memory, so the amendment to ADR-003 in *What it needs* is needed here too.
-- **The other needs listed in *What it needs* stand for this loop.** A tool the script calls runs under the claims of the post the turn took up, as each of the loop's tools does today. Identity never comes from the script.
+- **The other needs listed in *What it needs* stand for this loop.** A tool the script calls runs under the claims of the post that the script's own tool call names, as each of the loop's tools does today. Identity never comes from the script.
 - **`@cloudflare/codemode` is not required.** Larry's reason not to use it is the handle above: our own facet gets the loop's tools with no network hop. The package stays unchecked below.
 
 **What the Freehand paper measured (read 2026-12-17):** Zeng et al., *Freehand: The Bitter Lesson Comes to Agent Harnesses* (arXiv 2612.02442, code at `github.com/microsoft/FreeHand`), tests a harness that makes almost no decisions for the model. Its thesis is the one Larry has held for six months: decisions a harness makes before the model sees the task help weaker models and hold back frontier ones. What follows comes from the README and about half of the paper's text. The rest of the paper was not read.
@@ -88,12 +88,12 @@
 
 **Open:**
 
-- **What a woken turn does with a script that was cut off after it wrote.** Proposed: each call is recorded on the turn's `Round`, the model is told what ran, and the script is never run again.
+- **What a woken turn does with a script that was cut off after it wrote.** Proposed: each call is recorded on the turn's `_ChatRound`, the model is told what ran, and the script is never run again.
 - **Whether the `onNewOntologyVersion` hook moves to the same call path in this work.**
 - **Whether Studio's own loop moves to code mode in this work or in a later one.** Its tools are in-process today, which makes it the larger move.
 - **Which of the needs above a handle with no hop removes for Studio's own loop.** The `callAsync` for a node that holds a sandbox carries a call to another mesh node, and the loop's tools make none.
 - **Whether Studio's script calls the loop's tools on the Galaxy's handle or with `lmz.call`.** On the handle, they need no `@mesh()`, and `LOOP_TOOL_ENTRIES`'s JSDoc in `galaxy.ts` says `buildForTurn`, `invite` and `runInTab` have none. With `lmz.call` they would need it. The person's own browser could then call them too, because the script runs with that person's claims.
-- **Whether the facet's memory and the turn's `Round`s are enough for a woken turn, or memory has to be written before each call.**
+- **Whether the facet's memory and the turn's `_ChatRound`s are enough for a woken turn, or memory has to be written before each call.**
 
 **Checked 2026-12-05:**
 
@@ -117,7 +117,7 @@
 
 **Trigger:** the first multi-user session that hits single-flight in anger.
 
-**Today a turn is single-flight.** A post that arrives mid-turn starts no turn of its own. The running turn's closing step, or the decision after it, answers it under the claims recorded on the post ([nebula-agent-posts-as-itself.md](archive/nebula-agent-posts-as-itself.md)). Larry judges that unacceptable beyond pre-alpha. Every human post also gets a turn, which costs more and is affordable with pre-alpha's few users.
+**Today a turn is single-flight, and takes in each post that arrives while it runs.** The model is shown the post before its next call, and one reply answers every post (RM401). So a post waits for the call that is running, and no longer for the turn to end. Before RM401 it waited for the turn, and Larry judged that unacceptable beyond pre-alpha. Every human post also gets a turn, which costs more and is affordable with pre-alpha's few users.
 
 **Larry's direction (2026-10-10): the agent hands long work to sub-agents and stays the chat's supervisor.** Its own turns then stay short, so a post during one waits seconds rather than minutes. A sub-agent acts under the permissions of whoever said yes to its work.
 
@@ -165,15 +165,12 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Trigger:** evictions that leave posts waiting long enough for someone to notice during pre-alpha. Larry, 2026-11-11: if it proves a problem, it moves to the top of this list.
 
-**Until then:** an evicted turn's post shows as waiting in Studio, and the decision after the next post's turn can take it up and work it.
-
 **What the turn-stored build settled, for a turn that has a row** ([archive/nebula-turn-stored-round-by-round.md](archive/nebula-turn-stored-round-by-round.md)). The Galaxy's `onStart` continues a turn an eviction cut off, whatever runs its constructor: a Studio reconnecting, a page load, an alarm, a teardown. A turn that cannot go on ends in a line of ours. Our own code writes the post that ends a turn whose run passed the deadline or threw, and ends a turn whose model call was cut off twice at one round. The deadline frees the latch by ending the turn and deleting its row.
 
-**An app's chat has this check from the start (RM29, 2026-12-23).** A post's turn is written to the chat's record on the Star in the same synchronous step as the post's commit, and the next one's in the step that ends the turn before it. So the Star's `onStart` finds every turn that is due. RM401 does the same for Studio's chat.
+**An app's chat has this check from the start (RM29, 2026-12-23).** A post's turn is written to the chat's record on the Star in the same synchronous step as the post's commit, and the next one's in the step that ends the turn before it. So the Star's `onStart` finds every turn that is due. RM401 did the same for Studio's chat, so no restart leaves a post waiting there either.
 
 **What is left, for Studio's chat:**
 
-- **A post no turn had taken up** when the Galaxy went away, a decision an eviction cut off between turns among them. It waits until someone posts again.
 - **A cut-off turn on a Galaxy nothing reaches** waits until something runs its constructor; an alarm could continue it sooner.
 - **What reconciles on wake.** An eviction skips the run's `finally`, so a build box can outlive its build. On wake, destroy any running container no build owns, and name the Workspace's uncommitted changes against the last commit, so the next turn, or the person, starts from something named.
 
@@ -183,17 +180,13 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Goal:** a person who wants to correct or build on an earlier chat message replies to it, and Studio shows the reply with the message it answers. Studio offers no way to edit a message, its author's own included (Larry, 2026-11-12).
 
-**Why not editing.** Any chat member may `put` any message, since a `put` needs only `write` on `chat`. An edit of an agent message makes it the editor's post by its record: it stops answering what it named, so that post waits again, and the edited message starts a turn under the editor's claims ([nebula-agent-posts-as-itself.md](archive/nebula-agent-posts-as-itself.md) § *Build notes*, and `waitingPosts` in `apps/nebula/src/participants.ts`). That is traceable and gives nobody claims they lack, but a typo fix re-runs work.
+**No message can be edited** (RM401). A message is a `_ChatMessage`, and a page may only create one. It has no `replyTo`. This item adds one as an optional field, so an app's chat can have replies too.
 
-**Today:** Studio has no edit control, so an edit comes only from code calling the client API. A message already carries `replyTo`, which the agent's messages set.
-
-**Also fixes:** the original poster's page hanging on *Studio is thinking…* after such an edit. `postAnswered` turns false again when the answer's snapshot stops recording the agent, and `App.vue`'s watch handles only the change to true.
+**Today:** the agent's posts say in `answers` which posts they answer. A person's post names none.
 
 **Open:** whether the affordance is a reply, which sets `replyTo` on the new post, or a quote, which copies the earlier message's text into it. Larry leaned toward the reply.
 
-**Not this item:** refusing the edit below Studio. RM57 has that, and RM401 builds it (Larry, 2026-12-23).
-
-**Once RM401 lands,** no message can be edited. So what *Why not editing* and *Also fixes* describe can no longer happen. A message is then a `_ChatMessage`, which has no `replyTo`. This item adds one to it as an optional field, so an app's chat can have replies too.
+**Not this item:** refusing the edit below Studio. RM401 did that, and RM57 has what is left.
 
 ## RM396: An app's agent speaks at a time it chose
 
@@ -217,7 +210,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **What RM29 does first.** Studio's agent offers such an idea at the end of a reply, when the app has gained something new ([rm2-rm29-every-app-includes-an-agent.md](archive/rm2-rm29-every-app-includes-an-agent.md), D80). That takes guidance alone.
 
-**Trigger:** RM401 has landed. Studio's turns then run on code that can take a turn with no post to answer.
+**Trigger:** none left. Studio's turns run on code that can take a turn with no post to answer (RM401).
 
 **What is open:**
 
@@ -252,7 +245,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **What it has to answer:**
 
-- **What a turn does today when the thread passes the model's context.** `codegen-loop.ts` has no history budget, and what the model call answers then has not been checked (2026-11-24).
+- **What a turn does today when the thread passes the model's context.** `studioMessages` in `studio-agent.ts` has no history budget, and what the model call answers then has not been checked (2026-11-24).
 - **What it retires.** `#thread()` reads a page at a time once the summary stands in for older posts, and the exception goes.
 - **Whether Studio's thread still holds every post,** or shows the summary with older posts read on request.
 
@@ -261,10 +254,9 @@ const { respond } = await env.AI.run('typesafe/jev', {
 Each of these is smaller than an item, and is about the chat or the agent loop the two agents may share. They moved here on 2026-12-05.
 
 - **RM55. Nebula as permission broker in chat** (Larry, 2026-08-26 — the model that replaced the withdrawn ADR-019). When a participant's ask needs reads their `sub` lacks, Nebula is refused AS them (run-as-the-subject), then asks a permission holder: *"answer on your behalf and post it here, or upgrade {person}?"* — and acts on the reply. The loop itself lands in `tasks/archive/nebula-agent-posts-as-itself.md`: held claims, a yes acted on under its poster's claims, and the first refusal it brokers, an invite. **Still open here:** a tool that reads a tenant Star, so the questions in `docs/vision/agent-first-ui.md` § *Austen joins* can be answered, and offering to upgrade the person instead of answering for them. RM29 built both for an app's agent (2026-12-23): it asks a person who can say yes in a chat it shares with them, and acts under the claims of that person's yes. What is left here is Studio's.
-- **RM56. A reply UI like Discord's, in Studio's chat and in generated apps' (Larry, 2026-11-11).** A post quotes the post it replies to, and a click jumps to it. Today nothing writes `replyTo` on a person's post, and an agent message's byline stands in, *Lumenize, re: {author}* (`tasks/archive/nebula-agent-posts-as-itself.md`'s D23). It adds a reply affordance to the composer, a person's post naming the post it replies to, and the agent reading that in a decision. That file also defers a structured yes to the first call that discloses tenant data. Larry dropped it on 2026-12-22, since a plain yes in the chat is enough. Jumping to a post rides the URL ([ADR-017](../docs/adr/017-the-url-is-the-view-state.md)). **Trigger:** pre-alpha threads with three or more people getting hard to follow. **RM29 leaves this open for both chats (2026-12-23).** A person's post in an app's chat names no post it replies to, and `AppChat` draws the agent's byline as Studio does.
-- **RM57. Only a message's author, or nobody, can change it — refused by Resources, not by Studio (Larry, 2026-11-12).** Every chat message lives at the one `chat` node, where a `put` needs only `write`, so any member can rewrite any message, the agent's included. A `ServedBuild` sits there too, and is as open. An agent turn's `Round`s sit at a node of their own where members cannot write ([archive/nebula-turn-stored-round-by-round.md](archive/nebula-turn-stored-round-by-round.md) D14). An edited agent message becomes the editor's post, the post it answered waits again, and the edit starts a turn under the editor's claims. Refusing it in the orgTree means each message, or each author's messages, sits at a node of its own with its own grant, so the chat's content moves down the tree. That is a large change and not soon. Until then Studio offers no edit control, which is RM16. **RM401 closes this for messages and rounds (Larry, 2026-12-23).** A platform type lists the ops a page may send for it, and Resources refuses any other. An app's chat has had this since RM29 (2026-12-23): a page may create a `_ChatMessage` and do nothing else to one, and may write no `_ChatRound`. RM401 stores Studio's messages as that same type ([rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md) § *The types*). Nothing moves in the tree. **What is left once RM401 lands** is `ServedBuild`, which is in the Galaxy's own ontology. Row RM398 of [roadmap-backlog.md](roadmap-backlog.md) would let it have such a list there.
-- **RM58. A decision's model call sends no heartbeat (2026-11-12, the agent-loop build's verifier panel).** `#decisionFor` in `apps/nebula/src/galaxy.ts` calls the model outside `withHeartbeat`, so a waiting post hears nothing from the end of the previous turn until the decision posts or its turn's first keepalive, 22.5 s in. A slow decision can then paint `failed` on a post about to be taken up. A heartbeat needs a message id and a post to name, and a decision has neither yet.
-- **RM60. `callModel` has no timeout — a hung model call runs to the 14-minute generation deadline.** The call in `apps/nebula/src/model-call.ts` takes a limit on silence (`silentMs`), and Studio passes none, and the deadline that eventually releases the single-flight latch never aborts the call. Today the client's idle window is the only thing that notices, and the turn heartbeat (`turn-heartbeat.ts`, 2026-09-03) is BOUNDED by that deadline precisely so it cannot mask this. A per-call `AbortSignal.timeout` would fail a dead model call in seconds rather than minutes — but it changes model-lane failure semantics (a slow-but-alive generation would be cut off), so it is a decision about the codegen loop, not a patch. Token streaming, which changes the same call, landed 2026-09-03 (`model-stream.ts`) without deciding this: a stalled stream still runs to the generation deadline exactly as a stalled whole response did, so the question is unchanged — and a per-call bound could now also be a per-idle-gap bound on the stream, which is the kinder form.
+- **RM56. A reply UI like Discord's, in Studio's chat and in generated apps' (Larry, 2026-11-11).** A post quotes the post it replies to, and a click jumps to it. Today a person's post names no post it replies to, and an agent message's byline stands in, *Lumenize, re: {author}* (`tasks/archive/nebula-agent-posts-as-itself.md`'s D23). It adds a reply affordance to the composer, a person's post naming the post it replies to, and the agent being shown that. That file also defers a structured yes to the first call that discloses tenant data. Larry dropped it on 2026-12-22, since a plain yes in the chat is enough. Jumping to a post rides the URL ([ADR-017](../docs/adr/017-the-url-is-the-view-state.md)). **Trigger:** pre-alpha threads with three or more people getting hard to follow. **RM29 leaves this open for both chats (2026-12-23).** A person's post in an app's chat names no post it replies to, and `AppChat` draws the agent's byline as Studio does.
+- **RM57. Only the platform can change a `ServedBuild` — refused by Resources, not by Studio (Larry, 2026-11-12).** It is the record of the build that `.dev` serves. It sits at the `messages` node, where an `update` needs only `write`, so anyone who can post can overwrite it. The row was about every chat message until RM401. A page may now only create a `_ChatMessage`, and may write no `_ChatRound`. `ServedBuild` is in the Galaxy's own ontology, which has no such list. Row RM398 of [roadmap-backlog.md](roadmap-backlog.md) would let it have one.
+- **RM60. `callModel` has no timeout — a hung model call runs to the 14-minute generation deadline.** The call in `apps/nebula/src/model-call.ts` takes a limit on silence (`silentMs`), which an app's agent passes (`MODEL_SILENT_MS` in `star.ts`) and Studio does not. The turn's heartbeat goes on through the call, so a page shows a turn at work until the deadline ends it. A per-call `AbortSignal.timeout` would fail a dead model call in seconds rather than minutes — but it changes model-lane failure semantics (a slow-but-alive generation would be cut off), so it is a decision, not a patch. Token streaming, which changes the same call, landed 2026-09-03 (`model-stream.ts`) without deciding this: a stalled stream still runs to the generation deadline exactly as a stalled whole response did, so the question is unchanged — and a per-call bound could now also be a per-idle-gap bound on the stream, which is the kinder form.
   - **RM29 built the limit, for an app's agent alone** (2026-12-23). Both agents import the module that makes the call. The Star passes a limit of a minute on how long the model may send nothing. Studio passes none, so this row is still open for Studio. A limit on silence cuts off no reply that is still arriving.
   - **Workers AI gives up after a minute itself** (seen 2026-12-23). It then answers `499`, which `model-call.ts` now tries again. So a Studio turn whose call gets no reply at all no longer waits for the deadline, as long as the service answers.
 - **RM61. `this.svc.ai` capability — wrap the hand-rolled Workers-AI REST call (Mesh product feedback from Nebula).** `callModel` in `apps/nebula/src/model-call.ts` hand-rolls a `fetch()` to Workers AI (token-authed REST, `unwrapWorkersAiRest`) because the `env.AI` binding can't authenticate in the secret-less hosted lane (`tasks/archive/nebula-in-ci.md` Phase 2). Per ADR-007, the durable form is a **per-node `this.svc.ai` capability** composed in like `this.svc.sql`/`this.svc.email`. The wrap should NOT merely relocate the REST call — it should **move the blocking AI `fetch()` off the DO's wall-clock** (two-one-way to a Worker), so it isn't mistaken for a pure refactor (`mesh.md` § two-one-way + `durable-objects.md` § wall-clock). Deferred to its first real consumer; until then Nebula keeps the in-`callModel` REST seam.

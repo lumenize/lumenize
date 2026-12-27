@@ -368,12 +368,12 @@ What was passed over:
 
 ## RM22: The model reports what misled it
 
-**Goal:** a codegen tool, `report_finding`, that the model calls when a doc misled it or an API misbehaved. The finding rides the turn's agent `Message`, so it joins the turn record pre-alpha's RM47 reads. It stays inside the tenant, the digest removes duplicates, and a person reads it before anything reaches a public tracker.
+**Goal:** a codegen tool, `report_finding`, that the model calls when a doc misled it or an API misbehaved. The finding rides the turn's `TurnSummary`, so it joins the turn record pre-alpha's RM47 reads. It stays inside the tenant, the digest removes duplicates, and a person reads it before anything reaches a public tracker.
 
 **Trigger:** the daily digest (RM19), which files what a person approves. Moved here from pre-alpha's RM47 on 2026-11-18: the same doc gaps recur, so a few weeks unrecorded lose little.
 
 - **It never files a GitHub issue from inside a tenant's Galaxy.** That would cross the tenant boundary carrying text someone may have injected, and its likeliest failure is pasting a user-developer's ontology into a public issue.
-- **Its parts have different homes.** The record field rides the `Message`. The filing a person approves belongs to the digest. The instruction telling the model when to report is guidance, and goes where `studio-guidance.md` places it.
+- **Its parts have different homes.** The record field rides the `TurnSummary`. The filing a person approves belongs to the digest. The instruction telling the model when to report is guidance, and goes where `studio-guidance.md` places it.
 - **A broken link in the platform guidance is not its job.** That tree's generator resolves every link at build time and fails on a bad one.
 
 ## RM32: A URL-synced view-state store

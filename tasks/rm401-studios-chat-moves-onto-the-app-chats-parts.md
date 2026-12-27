@@ -1,6 +1,6 @@
 # Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Ready to build. Pass 1 is done. Larry read the last of it on 2026-12-25, and had no comments. Three Stage 1 reviews ran, and their findings are applied. Stage 2 ran on 2026-12-26, for architecture, security and tests, and its findings are applied too. It added D35 to D44, changed DI4, DI9, DI12 and DI14, and changed every phase. No question is open. RM413 was built first and is done, and this file was checked against its code. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
+**Status:** Built, 2026-12-26. § *Build notes* has what each phase found, and § *Phase Retro* what the build taught. It waits for Larry's read of the hand-off before it is archived. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
 
 ## Conventions
 
@@ -971,6 +971,33 @@ The saved requests also differ in `"stream": true`, which is no change. Both com
 - **`waiting-posts-answered`:** a call with no record of its post; one post named by the reply; a page that never takes a post for answered.
 - **`rounds-as-they-land`, `cast-from-a-tab`:** a round stored only at the end; a clock that starts again with each run.
 
+### Phase 5
+
+**For the human**
+
+- **An app or a workspace with more than a hundred tenants could not be deleted.** The deployed run's own cleanup found it, on an old test account. The Registry passed one value for each tenant to a query, and Cloudflare allows 100 to a statement. The fault is older than this build. It is fixed, and in a commit of its own, `25d8969`. The same fault was in ending the sessions of a person who has more than a hundred.
+
+**Retro notes**
+
+- **`client-outcome` is a flake.** It failed once in the closing sweep, before its own code ran, and passed on the rerun with nothing changed. Its local server never started, because Cloudflare's API refused the one call that wrangler makes for it. The servers started seconds before and after it were not refused. We do not know why this one was.
+- **`deploy-cuts-a-turn` did not yet do what this phase asks of it.** Phase 4 gave it the new log lines and left out the post made as the deploy goes out. Austen now makes that post while the new code uploads, some seconds before the restart.
+
+**The runs, and the evidence for each criterion**
+
+- **The deploy.** `deploy-test.sh` printed `Test worker live and matches HEAD` for phase 4's commit, and again for `25d8969`.
+- **The scenarios.** The 34 that this build wrote or changed ran in one command, two at a time: `34/34 passed in 46.9 min`, with none run again. 19 of them claim an app of their own. The run ordered 23 certificates, and the ones before it had left room.
+- **`deploy-cuts-a-turn`, alone.** The Galaxy started twice while the turn ran, and the turn went on both times. One reply answered both posts, with no call from the scenario. `redeploy-strands-no-client` passes too.
+- **Workers Issues.** One is new since the pass began: `tree restore failed`. Each one that the pass's own log holds names an app that a run in October left, whose tables have an older shape. Phase 1 added the line, and `scripts/issues.mjs` lists it now with the others of that cause.
+- **The tool that reads turns back.** `prod.ts turns` wrote six turns of two apps on the test target, each with how it ended, its rounds and its calls.
+- **The roadmap.** Each row that § *Relationships* names says what is true now. RM401's own row has moved to the shipped list. RM58 is gone, since this build did all of it, and RM57 is about a `ServedBuild` alone. RM414 and RM415 are new. `npm run audit:roadmap-ids` passes.
+- **The closing suites, on the final code.** `npm test` and `npm run type-check` exit 0. Each workspace has as many test files as before phase 1. `apps/nebula` went from 2,098 tests to 2,042, since the tests of the old turns went with their code. `packages/mesh` has 1,188, up three for the fix in the Registry. `packages/resources` has 466, up one. The other workspaces have the same counts, and 236 code examples pass. The `chromium` and `ui-smoke` projects have 24 files and 94 tests.
+- **The closing sweep, on the final code.** 122 scenarios pass, `client-outcome` on its second run. The two that redeploy the Worker are parked, and ran deployed as above.
+
+**The mutations run**
+
+- **`auth-registry`, `identity-mint-point`:** one value bound for each scope of a deletion; one for each session that is ended; one for each claim that is superseded. Each fails on the message the test target gave, `too many SQL variables`.
+- **`deploy-cuts-a-turn`:** a turn taken up again forgets the posts still waiting. It fails on Austen's post, which was never answered.
+
 ### The verifier panel
 
 Four verifiers each read one phase, on phase 4's tree. They passed phase 3, and found something missing in each of the others. A new reader then read the fixes. No finding needs Larry's decision.
@@ -998,3 +1025,38 @@ Four verifiers each read one phase, on phase 4's tree. They passed phase 3, and 
 - **`org-tree`, `app-agent-company`:** a post under any id; a person's name as it was chosen.
 - **`tab-call`, `agent-turn-parts`:** a late `git` still finds the run; a run goes on the list after its first step; the log line without what was to be stored, or with the ids alone; no line for a turn stopped by a failed box, or for one that repeats itself.
 - **The scenarios:** the line of a running turn not drawn; a link that names one turn shows another's words; the line's words changed.
+
+## Phase Retro
+
+**1. What did we learn?**
+
+- **Words that hold for one agent need not hold for the other.** RM413 had proved the words about an early "Sure." on an app's agent. In Studio the same words failed in 43 turns of 60, since a "Sure." is mostly the only post to answer there (D49).
+- **Whatever a person chooses, and a prompt prints on a line, can forge a line.** That was a file's name, a post's id, a person's name, and a fence in the app's own source. The first fix closed the file's name alone, and the next reader found the others (D50).
+- **The model applies an instruction about its calls to its replies as well.** Told to name the post in each call, it wrote post ids to people (D51).
+- **Sending the reasoning back costs nothing more** with today's default model (D34).
+- **A deployed run's cleanup is a check too.** It found that a large app could not be deleted, which no scenario had asked.
+
+**2. What did we struggle with?**
+
+- **The machine.** Docker Desktop held 446 GB of images that old local stacks had left, and four suites at once drove free space to 1.9 GB. RM414 has the images.
+- **A scenario that has to post while a turn runs.** The first request was so small that the turn had ended before the second person could post.
+- **Moving a suite of old tests.** Many passed by way of a stub, and failed for good reasons on a real Galaxy.
+
+**3. Did any tests fail unexpectedly?**
+
+- **`app-agent-takes-no-early-yes` is a flake.** It failed once in phase 1, when the model service refused fifteen chats at once, and has passed since with nothing changed.
+- **`client-outcome` is a flake as well.** Cloudflare's API refused one call as its local server started.
+- **Three scenarios failed in phase 1's sweep, and each was wrong itself.** Two used a post as an example of a type that is the app's own.
+- **The whole suite found what the narrow runs had not.** It found an old log line's name in phase 1, and tests of the old turns in phase 4.
+
+**4. Impact on follow-on work?**
+
+- RM50, the wipe, can go ahead for what this task changed in the stored types.
+- RM415 is new: Studio's agent calls people "human 2". So is RM414.
+- An item about replies to a post, and one about the agent speaking first, no longer wait for anything here.
+
+**5. Process changes?** Each is a proposal, and none is applied.
+
+- **`studio-guidance.md` gains a rule:** "Text that a person chose MUST go into what a model reads through `apps/nebula/src/prompt-text.ts`: a name through `oneLine`, a post through `setIn`, and a file through `fenced`."
+- **`live-scenarios.md` gains a sentence** beside its rules on an absent line: "A limb that looks for something's absence on a page MUST first have seen it there." The panel found limbs that had not.
+- **`/build-task` step 3 gains a sentence** where it asks for a new reader: "Ask that reader, of each fix, where else the same thing is still open." It is how the other forgeries were found.
