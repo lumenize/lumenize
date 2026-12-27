@@ -303,7 +303,7 @@ What was passed over:
 - **Condition 3 is the one with new work,** and this item builds it:
   - **A post that shows live data, with a checkbox that works.** RM405 in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) is about charts and layouts a person only reads. This is a first slice of it.
   - **A post that can be pinned and unpinned.**
-  - **A PDF or a printout from a request in the chat.** The PDF itself is RM389's in [roadmap-pre-alpha.md](roadmap-pre-alpha.md), where a page shows a print view and the browser saves it. What is new here is getting there from the chat. The agent could answer with a link to that view (Claude).
+  - **A PDF or a printout from a request in the chat.** The PDF itself is RM389's, which shipped 2026-12-27: a page shows a print view and the browser saves it. What is new here is getting there from the chat. The agent could answer with a link to that view (Claude).
 
 **The screens in condition 2 keep the checkbox** (Larry, 2026-12-23). Nobody would rather type than tap to check off an item. Condition 3's pinned list has one too, so the two differ only in where the list is shown.
 
