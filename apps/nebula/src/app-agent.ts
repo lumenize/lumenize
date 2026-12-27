@@ -6,7 +6,7 @@ import { InvalidArgumentError, isAgentSub, isPersonSub, newContinuation } from '
 import type { Continuation, LmzApi } from '@lumenize/mesh';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
-import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
+import type { Profile } from '@lumenize/mesh/auth/profile';
 import { AGENT_SETTINGS_ID, ANYONE, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
 import type { GrantedPerson, OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
 import { actForPost, Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
@@ -20,7 +20,8 @@ import type { ModelCaller } from './model-call';
 import type { ChatMessage, StoredImagePart } from './model-reply';
 import { APP_AGENT_MD } from './platform-embed';
 import { CLEF_POSTS, isForAgent, tagsAgent, tagsOf } from './post-for-agent';
-import { asJson, fenced, oneLine } from './prompt-text';
+import { labelsOf, NAMELESS, ProfileNames, type ProfileNamesResults } from './profile-names';
+import { asJson, fenced } from './prompt-text';
 import { queryResources, readResource, resourceToolDefinitions, writeResources } from './resource-tools';
 import { clipValue, readLines } from './tool-output';
 import { withFileNames, writtenSince } from './written-since';
@@ -135,10 +136,10 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
     argsType: 'FindPeopleArgs', line: 'Looking something up', withoutPost: true,
     run: async ({ plane, sources }, { name: part }) => {
       const people = everyoneIn(plane.requests.orgTree(undefined).getState());
-      await sources.ask({ names: sources.oldNames(profilesOf(people)) });
+      await sources.ask({ names: sources.names.old(profilesOf(people)) });
       const wanted = part?.trim().toLowerCase();
       const named = people.map(({ sub, profileId }) => {
-        const name = sources.nameOn(profileId);
+        const name = sources.names.on(profileId);
         return { sub, ...(name ? { name } : {}) };
       });
       return clipValue({ people: named.filter(({ name }) => !wanted || name?.toLowerCase().includes(wanted)) }, 'Name a part of the name you are looking for.');
@@ -220,23 +221,15 @@ export function withEdit(notes: string, { anchor, replacement }: NotesEdit): str
   return wanted === '' ? edited.split('\n').filter((line) => !/^\s*[-*]?\s*$/.test(line)).join('\n') : edited;
 }
 
-/** What the Star keeps of a Profile's answer, and when it last wrote it down. */
-interface KnownProfile { name?: string; keptAt: string }
-
-/** How long a kept name is good for, where no turn in a chat with the person has asked since. */
-const NAME_KEPT_MS = 24 * 60 * 60 * 1000;
-
 /** The app's `_AgentSettings`, which its Star acts on before it calls the model. */
 export interface AgentSettings { tags?: string[]; suggestionChance?: number; speaksFirstAfterDays?: number; openingLine?: string }
 
 const SETTINGS_KEY = 'agent-settings';
-const profileKey = (profileId: string): string => `profile:${profileId}`;
 const invitedKey = (sub: string): string => `invited:${sub}`;
 
 /** Where the answers to an app's agent's own calls land: to what it asks as a turn starts, each with
  *  the id of the wait that asked, and to an `invite`, with the chat and the call that wait for it. */
-export interface AppAgentResults {
-  onProfileRead(wait: string, profileId: string, answer?: ProfileSnapshot | Error): void;
+export interface AppAgentResults extends ProfileNamesResults {
   onSettings(wait: string, answer?: Snapshot | null | Error): void;
   onFiles(wait: string, answer?: QueryPage | Error): void;
   /** An answer about the notes, to a read of them or to a write. It is kept nowhere. */
@@ -259,6 +252,7 @@ export class AppAgentSources {
   /** The app's Galaxy, such as `acme.groceries`. */
   readonly app: string;
   readonly files: FilesCopy;
+  readonly names: ProfileNames;
   readonly results: AppAgentResults;
   readonly #kv: DurableObjectStorage['kv'];
   readonly #lmz: () => LmzApi;
@@ -272,6 +266,7 @@ export class AppAgentSources {
     this.app = app;
     this.#lmz = lmz;
     this.#firstCalls = new FirstCalls(`${log}.firstCalls`, waitMs);
+    this.names = new ProfileNames({ kv, lmz, firstCalls: this.#firstCalls });
     this.files = new FilesCopy({
       kv, prefix: 'agents-file:', lmz, typeName: '_AgentsFile', log: `${log}.files`,
       from: { binding: 'GALAXY', instanceName: app, nodeId: AGENTS_FILES_NODE_ID },
@@ -280,14 +275,7 @@ export class AppAgentSources {
       if (JSON.stringify(value) !== JSON.stringify(kv.get<T>(key))) kv.put(key, value);
     };
     this.results = {
-      onProfileRead: (wait, profileId, answer) => this.#firstCalls.answered(wait, profileKey(profileId), answer!, ({ value: { nickname, name } }) => {
-        // Most turns hear the name they had, and write nothing. A person chooses their own.
-        const chosen = nickname || name;
-        const shown = chosen && oneLine(chosen);
-        if (this.#nameIsOld(profileId) || this.nameOn(profileId) !== shown) {
-          kv.put(profileKey(profileId), { ...(shown ? { name: shown } : {}), keptAt: new Date().toISOString() } satisfies KnownProfile);
-        }
-      }),
+      onProfileRead: (wait, profileId, answer) => this.names.onProfileRead(wait, profileId, answer),
       onSettings: (wait, answer) => this.#firstCalls.answered(wait, 'settings', answer!, (snapshot) => keep(SETTINGS_KEY, snapshot?.value ?? {})),
       onFiles: (wait, answer) => this.#firstCalls.answered(wait, 'files', answer!, (page) => this.files.take(page)),
       onNotes: (wait, answer) => this.#firstCalls.answered(wait, 'notes', answer),
@@ -303,12 +291,9 @@ export class AppAgentSources {
     const lmz = this.#lmz();
     const here = () => newContinuation() as Continuation<AppAgentNode>;
     const galaxy = newContinuation() as Continuation<{ resources: ResourcesRequests }>;
-    const calls = new Map<string, (wait: string) => void>();
+    const calls = new Map(this.names.calls(names));
     if (settings) calls.set('settings', (wait) => lmz.call('GALAXY', this.app, galaxy.resources.read(undefined, AGENT_SETTINGS_ID), here().agentResults.onSettings(wait)));
     if (files) calls.set('files', (wait) => this.files.ask(here().agentResults.onFiles(wait)));
-    for (const id of names) {
-      calls.set(profileKey(id), (wait) => lmz.call('PROFILE', id, (newContinuation() as Continuation<Profile>).read(), here().agentResults.onProfileRead(wait, id)));
-    }
     const make = () => this.#firstCalls.make(calls);
     // An agent principal's claims never leave its mesh node, so where a turn answers nobody the Star
     // asks as itself.
@@ -365,7 +350,7 @@ export class AppAgentSources {
     const lmz = this.#lmz();
     const { profileId } = lmz.callContext.originAuth!.claims as unknown as AuthClaims;
     lmz.call('AUTH_FACADE', undefined,
-      (newContinuation() as Continuation<AuthFacade>).invite(lmz.instanceName!, [{ email }], this.nameOn(profileId)),
+      (newContinuation() as Continuation<AuthFacade>).invite(lmz.instanceName!, [{ email }], this.names.on(profileId)),
       (newContinuation() as Continuation<AppAgentNode>).agentResults.onInvited(chat, call));
   }
 
@@ -383,19 +368,6 @@ export class AppAgentSources {
   invitedProfile(sub: string): string | undefined { return this.#kv.get<string>(invitedKey(sub)); }
 
   settings(): AgentSettings { return this.#kv.get<AgentSettings>(SETTINGS_KEY) ?? {}; }
-
-  /** The name on a Profile, as it last answered. A grant may name no Profile, and then nobody knows. */
-  nameOn(profileId: string | undefined): string | undefined {
-    return profileId === undefined ? undefined : this.#kv.get<KnownProfile>(profileKey(profileId))?.name;
-  }
-
-  /** The ones of these Profiles whose name the Star lacks, or has kept for more than a day. */
-  oldNames(profileIds: string[]): string[] { return profileIds.filter((id) => this.#nameIsOld(id)); }
-
-  #nameIsOld(profileId: string): boolean {
-    const known = this.#kv.get<KnownProfile>(profileKey(profileId));
-    return !known || Date.parse(known.keptAt) + NAME_KEPT_MS < Date.now();
-  }
 }
 
 /**
@@ -413,9 +385,6 @@ export function skillLine({ path, text }: Pick<CopiedFile, 'path' | 'text'>): st
 /** The most of a chat's earlier posts a turn is sent, in characters. The newest are kept. */
 const EARLIER_POSTS_CHARS = 60_000;
 
-/** What is shown for a person whose Profile holds no name, or has never answered. */
-const NAMELESS = 'someone who has given no name yet';
-
 /** What stands in the place of a post to answer, in a turn where the agent speaks first. */
 const SPEAK_FIRST = '# You speak first\n\nThis chat has gone quiet, so there is no post to answer. Write one now, with an idea that the app\'s guidance has for a quiet chat. Nobody asked for this, so you can\'t read or change the app\'s data until they answer.';
 
@@ -432,10 +401,18 @@ interface AppPromptTurn extends AppTurn { fileBytes: ReadFile; thread: Post[] }
 /** The Profiles these people's grants name. */
 const profilesOf = (people: GrantedPerson[]): string[] => people.flatMap(({ profileId }) => (profileId ? [profileId] : []));
 
-/** The agent's own name, and the name of each person in a chat by their `sub`, as the Star has them now. */
+/** The agent's own name, and the name of each person in a chat by their `sub`, as the Star has them now.
+ *  `nameOf` is for a value in JSON, and `labelOf` for a line or a sentence of ours ({@link labelsOf}). */
 function namesIn(people: GrantedPerson[], sources: AppAgentSources, agent: string) {
-  const names = new Map(people.map(({ sub, profileId }) => [sub, sources.nameOn(profileId)]));
-  return { own: sources.nameOn(agent) || NEW_AGENT_NAME, nameOf: (sub: string): string => names.get(sub) || NAMELESS };
+  const own = sources.names.on(agent) || NEW_AGENT_NAME;
+  const names = new Map(people.map(({ sub, profileId }) => [sub, sources.names.on(profileId)]));
+  const labels = labelsOf(names, own);
+  return {
+    own,
+    nameOf: (sub: string): string => names.get(sub) || NAMELESS,
+    // Someone who has left the chat has posts in it still, and no grant that names their Profile.
+    labelOf: (sub: string): string => labels.get(sub) ?? NAMELESS,
+  };
 }
 
 /**
@@ -452,26 +429,26 @@ export async function postsForAgent({ plane, sources, agent, chat, posts }: AppT
   const thread = postsIn(plane, chat);
   const asked = posts.map(({ id }) => thread.findIndex((post) => post.id === id));
   const mayTag = asked.some((at) => thread[at]!.value.content.includes('@'));
-  await actForPost(plane, agent, posts[0], () => sources.ask({ settings: mayTag, names: [agent, ...sources.oldNames(profilesOf(people))] }));
-  const { own, nameOf } = namesIn(people, sources, agent);
+  await actForPost(plane, agent, posts[0], () => sources.ask({ settings: mayTag, names: [agent, ...sources.names.old(profilesOf(people))] }));
+  const { own, labelOf } = namesIn(people, sources, agent);
   const types = Object.keys(plane.installedOntology().fields ?? {}).filter((name) => !name.startsWith('_'));
   const forAgent = await Promise.all(asked.map((at) => {
     const { id, value: { content } } = thread[at]!;
     if (tagsAgent(content, sources.settings().tags)) return true;
     return isForAgent({ ...caller, about: { ...caller.about, post: id } }, {
-      app: sources.app.split('.')[1]!, types, agentName: own, people: people.map(({ sub }) => nameOf(sub)),
+      app: sources.app.split('.')[1]!, types, agentName: asJson(own), people: people.map(({ sub }) => labelOf(sub)),
       posts: thread.slice(0, at + 1).slice(-CLEF_POSTS)
-        .map(({ meta, value }) => ({ from: writtenByAgent(meta) ? own : nameOf(meta.recordedClaims.sub), text: withFileNames(value) })),
+        .map(({ meta, value }) => ({ from: writtenByAgent(meta) ? asJson(own) : labelOf(meta.recordedClaims.sub), text: withFileNames(value) })),
     });
   }));
   return posts.filter((_, i) => forAgent[i]);
 }
 
 /** One post as the model is sent it: a JSON object on a line of its own, so no post can be written to
- *  look like two. */
+ *  look like two. The agent's own hold `you`, and a person's holds their `sub`, whatever name they chose. */
 const lineOf = ({ id, validFrom, meta, value }: Post, { own, nameOf }: ReturnType<typeof namesIn>): string => asJson({
   id, at: validFrom,
-  ...(writtenByAgent(meta) ? { from: `${own} (you)` } : { from: nameOf(meta.recordedClaims.sub), sub: meta.recordedClaims.sub }),
+  ...(writtenByAgent(meta) ? { from: own, you: true } : { from: nameOf(meta.recordedClaims.sub), sub: meta.recordedClaims.sub }),
   text: value.content,
   ...(value.attachments?.length ? { files: value.attachments } : {}),
 });
@@ -499,21 +476,21 @@ async function notesAbout({ plane, sources, agent, posts, thread }: AppPromptTur
  * message also says who reads the reply. Without it, a model that answers Sam sometimes tells him what is
  * on his own list, and so tells Sally.
  */
-async function whatToAnswer(turn: AppPromptTurn, { notes, nameOf, lead, others, shownBytes }: {
-  notes: Awaited<ReturnType<typeof notesAbout>>; nameOf: (sub: string) => string; lead: string; others: string; shownBytes: number;
+async function whatToAnswer(turn: AppPromptTurn, { notes, labelOf, lead, others, shownBytes }: {
+  notes: Awaited<ReturnType<typeof notesAbout>>; labelOf: (sub: string) => string; lead: string; others: string; shownBytes: number;
 }): Promise<{ parts: string[]; pictures: StoredImagePart[] }> {
   const { plane, chat, posts, thread, fileBytes } = turn;
   const people = peopleIn(plane, chat);
   const asked = thread.filter(({ id }) => posts.some((post) => post.id === id));
   const { text: files, pictures } = await promptAttachments(asked.flatMap(({ value }) => value.attachments ?? []), fileBytes, shownBytes);
-  const list = asked.map(({ id, meta }) => `- the post \`${id}\`, from ${nameOf(meta.recordedClaims.sub)}`).join('\n');
+  const list = asked.map(({ id, meta }) => `- the post \`${id}\`, from ${labelOf(meta.recordedClaims.sub)}`).join('\n');
   return {
     parts: [
-      ...notes.map(({ sub, text }) => `# Your notes about ${nameOf(sub)}\n\n${fenced(text)}`),
+      ...notes.map(({ sub, text }) => `# Your notes about ${labelOf(sub)}\n\n${fenced(text)}`),
       `# What to answer\n\n${asked.length > 0 ? `${lead}\n\n${list}\n\n${others}` : 'None of those posts is for you.'}`,
-      ...writtenSince(turn, nameOf),
+      ...writtenSince(turn, labelOf),
       ...(files ? [files] : []),
-      ...(people.length > 1 ? [`# Who reads your reply\n\n${people.map(({ sub }) => nameOf(sub)).join(', ')}. What you tell one of them, you tell them all.`] : []),
+      ...(people.length > 1 ? [`# Who reads your reply\n\n${people.map(({ sub }) => labelOf(sub)).join(', ')}. What you tell one of them, you tell them all.`] : []),
     ],
     pictures,
   };
@@ -534,16 +511,16 @@ export async function appAgentMessages(turn: AppPromptTurn & { draw: number }): 
     actForPost(plane, agent, posts[0], () => sources.ask({ settings: true, files: true, names: [agent, ...profilesOf(people)] })),
   ]);
   const names = namesIn(people, sources, agent);
-  const { own, nameOf } = names;
+  const { own, labelOf } = names;
   const { openingLine, suggestionChance = 0, tags } = sources.settings();
   const { parts, pictures } = posts.length > 0
-    ? await whatToAnswer(turn, { notes, nameOf, lead: 'Your reply answers:', others: 'The other posts are answered already, or are for someone else.', shownBytes: 0 }) : { parts: [SPEAK_FIRST], pictures: [] };
+    ? await whatToAnswer(turn, { notes, labelOf, lead: 'Your reply answers:', others: 'The other posts are answered already, or are for someone else.', shownBytes: 0 }) : { parts: [SPEAK_FIRST], pictures: [] };
 
   const lines = thread.map((post) => lineOf(post, names));
   // The first post to answer and what came after it are always sent, and so many of the ones before it.
   let from = posts.length > 0 ? thread.findIndex(({ id }) => id === posts[0]!.id) : lines.length;
   // The page shows a chat with one person under this line, and "the second one" can answer it.
-  if (people.length === 1) { lines.unshift(asJson({ from: `${own} (you)`, text: openingLineOf(own, openingLine) })); from++; }
+  if (people.length === 1) { lines.unshift(asJson({ from: own, you: true, text: openingLineOf(own, openingLine) })); from++; }
   for (let chars = 0; from > 0 && (chars += lines[from - 1]!.length) <= EARLIER_POSTS_CHARS;) from--;
 
   const guidance = sources.files.open('AGENTS.md');
@@ -556,7 +533,7 @@ export async function appAgentMessages(turn: AppPromptTurn & { draw: number }): 
       role: 'system',
       content: [
         APP_AGENT_MD.trim(),
-        `Your name is ${own}. A post that says ${tagsOf(tags).map((tag) => `@${tag}`).join(' or ')} is talking to you, whatever your name is.`,
+        `Your name is ${asJson(own)}. A post that says ${tagsOf(tags).map((tag) => `@${tag}`).join(' or ')} is talking to you, whatever your name is.`,
         ...(guidance ? [`# The app's guidance\n\n${guidance.text.trim()}`] : []),
         ...(skills.length > 0 ? [`# Skills\n\nEach says when to use it. Open its file then, and do as it says.\n\n${skills.join('\n')}`] : []),
         `# The app's data\n\nThese files say what it holds. \`types.d.ts\` has a type for each kind of resource, and \`index.ts\` says what the app sets up as it starts.\n\n${source.join('\n\n')}`,
@@ -565,7 +542,7 @@ export async function appAgentMessages(turn: AppPromptTurn & { draw: number }): 
     {
       role: 'user',
       content: withPictures([
-        `# This chat\n\n${people.length === 1 ? 'One person is' : 'These people are'} here with you:\n\n${people.map(({ sub }) => `- ${nameOf(sub)}, whose \`sub\` is \`${sub}\``).join('\n')}`,
+        `# This chat\n\n${people.length === 1 ? 'One person is' : 'These people are'} here with you:\n\n${people.map(({ sub }) => `- ${labelOf(sub)}, whose \`sub\` is \`${sub}\``).join('\n')}`,
         ...(from < lines.length ? [`# The posts so far\n\n${from > 0 ? 'Older ones are left out. ' : ''}The oldest comes first.\n\n${lines.slice(from).join('\n')}`] : []),
         ...parts,
         ...(posts.length > 0 ? [draw < suggestionChance ? SUGGEST_NOW : SUGGEST_NONE] : []),
@@ -579,7 +556,7 @@ export async function appAgentLaterMessages(turn: AppPromptTurn & { shownBytes: 
   const { plane, sources, agent, chat, thread, shownBytes } = turn;
   const notes = await notesAbout(turn);
   const names = namesIn(peopleIn(plane, chat), sources, agent);
-  const { parts, pictures } = await whatToAnswer(turn, { notes, nameOf: names.nameOf, lead: 'Your reply answers these too:', others: 'Any other new post is for someone else.', shownBytes });
+  const { parts, pictures } = await whatToAnswer(turn, { notes, labelOf: names.labelOf, lead: 'Your reply answers these too:', others: 'Any other new post is for someone else.', shownBytes });
   return [{
     role: 'user',
     content: withPictures([

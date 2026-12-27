@@ -115,7 +115,7 @@ describe('a turn\'s messages as a Messages request', () => {
 
   it('marks the layer before the chat history, so the next turn reads what this one wrote', () => {
     const layer = 'The tool contract.\n\nThe platform layer.\n\nThe app\'s AGENTS.md.';
-    const history = `${HISTORY_HEADER}\n- human 1 (post p1): Build a list app.\n- agent (answers p1): Built it.`;
+    const history = `${HISTORY_HEADER}\n- "Jennifer" (post p1): Build a list app.\n- agent (answers p1): Built it.`;
     const first = toMessagesRequest([{ role: 'system', content: `${layer}\n` }, { role: 'user', content: 'Build a list app.' }], []);
     const next = toMessagesRequest([{ role: 'system', content: `${layer}\n\n${history}` }, { role: 'user', content: 'Add a due date.' }], []);
     // The cache matches only where an earlier request put its mark, so both turns must mark the same text.

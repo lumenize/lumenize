@@ -162,6 +162,14 @@ export async function run(stack: DevStack): Promise<void> {
     const parties = deriveParticipants(reply.meta.recordedClaims);
     assert.deepEqual(parties.map((p) => [p.sub, p.kind]), [[NEBULA_SUB, 'agent']], 'the reply\'s one party is the agent');
 
+    // The agent knows people by the names they chose. Nothing but her Profile says "Austen" to it.
+    const whoMsg = await owner.client.postUserMessage(
+      'Who asked what this app does so far? Answer with their name and nothing else, and change no code.');
+    const who = await waitForReply(owner, ownerSub, whoMsg, REPLY_TIMEOUT_MS);
+    const named = (who.value as { content: string }).content;
+    assert.match(named, /\bAusten\b/, 'the agent names whoever asked');
+    console.error(`  ✓ asked who wrote a post, the agent says: ${JSON.stringify(named.slice(0, 160))}`);
+
     // ── ALL FOUR parties visible to ALL THREE humans, attribution derived per message ──
     for (const [who, sub, client] of [
       ['owner', ownerSub, owner] as const, ['coach', coachSub, coach] as const, ['austen', austenSub, austen] as const,

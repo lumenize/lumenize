@@ -2,10 +2,24 @@
  * What Studio shows under a reply's *thought process*, put together from the turn's rounds and its
  * `TurnSummary` as someone opens it. Pure and client-safe.
  */
-import { formatProblems, problemsOfRecord } from './build-report';
+import { problemsOfRecord, type BuildProblems } from './build-report';
 import type { TurnSummary } from './chat-constants';
 import type { StoredRound } from './model-reply';
 import { turnCalls } from './participants';
+import { fenced } from './prompt-text';
+
+/**
+ * The problems as the model reads them after a build: the refusals under their own heading,
+ * marked as not the model's to judge, then the type findings. Empty when there are none.
+ */
+export function formatProblems(p: BuildProblems): string[] {
+  const parts: string[] = [];
+  if (p.refusals.length > 0) {
+    parts.push(`Refused by the source check — the build cannot land until each is fixed:\n${fenced(p.refusals.join('\n'))}`);
+  }
+  if (p.findings.length > 0) parts.push(`Type findings:\n${fenced(p.findings.join('\n'))}`);
+  return parts;
+}
 
 /** What separates the parts, and one round's reasoning from the next's. */
 const BREAK = '\n\n— — —\n\n';
@@ -31,7 +45,7 @@ export function thoughtProcess(rounds: ReadonlyArray<{ value: unknown }>, summar
     : formatProblems(problemsOfRecord(build)).join('\n') || `checked clean (${build.checked.join(', ') || 'nothing to check'})`;
   return [
     ...(reasoning ? [`🧠 Reasoning\n\n${reasoning}`] : []),
-    ...[...written].map(([path, content]) => `📝 ${path}\n\`\`\`\n${content}\n\`\`\``),
+    ...[...written].map(([path, content]) => `📝 ${path}\n${fenced(content)}`),
     `🔧 ${summary.detail ?? summary.stop}\nFiles: ${summary.appliedPaths.join(', ') || '(none)'} — ${check}`,
   ].join(BREAK);
 }

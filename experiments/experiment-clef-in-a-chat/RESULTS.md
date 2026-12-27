@@ -46,6 +46,18 @@ The agent answers when `probabilities.assistant` is 0.3 or more:
 - **It costs almost nothing.** A chat was about 210 tokens, which is a two-hundredth of a cent.
 - **It gives the same answer each time.** An earlier run asked every question of the first two sets three times, and no probability moved by more than 0.001.
 
+## With the names in quotes (2026-12-27)
+
+Each person chooses the name that Clef 2 reads, and a name can hold a whole sentence. So the shipped prompt now has each one in quotes. `names.mjs` sends every chat both ways, with the question above:
+
+| Form | Missed, of the posts for the agent | Answered, of the posts between people |
+|---|---|---|
+| Names bare | 4 of 57 | 2 of 57 |
+| People's names in quotes | 5 of 57 | 3 of 57 |
+| The agent's name in quotes too, as shipped | 3 of 57 | 3 of 57 |
+
+The bare names answered one more post than in the table above, "which one did your sister recommend again?". Nothing here says why.
+
 ## What it shows
 
 - **The wording matters more than the threshold.** RM6's draft, written for another vendor's model, asks whether the newest message is addressed to another person. On the harder set it scored a post for the agent above one between people 8 times in 10, where the best wording did so 94 times in 100. A plain "should Basil answer?" had the agent answer 7 of the first 30 posts between people at 0.5.

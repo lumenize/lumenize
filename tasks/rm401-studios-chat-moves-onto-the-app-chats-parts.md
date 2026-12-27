@@ -480,6 +480,7 @@ This task makes sentences of an ADR, a few vision docs, a few rules and a skill 
 | D50 | **A page can create a post only under a v4 UUID, and a name or a file's name is one line in what a model is sent** (Claude, 2026-12-26). The rule on ids holds for each platform type that a page may create, as one already did for the id of an orgTree node. | Clean the id where it is printed — a call names its post by that id, so a cleaned one names nothing. Each new place that prints an id would also have to remember to. |
 | D51 | **Studio's agent is told never to write out a post's id in a reply** (Claude, 2026-12-26). An app's agent has had the same rule. | Leave it — told to name the post in each call, the model also named it to the person: "Nothing was changed for post 4bfb7586". Nobody in the chat can see an id. |
 | D52 | **Whatever text a person chose goes into a prompt through `prompt-text.ts`, in an app's chat as in Studio's, and `studio-guidance.md` says so** (Larry, 2026-12-26). A post in an app's chat goes in as JSON with every line break escaped. The app's own source, and the agent's notes about a person, each go in a block that the text can't close. | Leave the rule to the comments in that file — only someone who already looks there reads them, and a case that is missed shows no error. |
+| D53 | **Studio's agent knows people by the names they chose, and a name or a file's name stands in quotes in a line of ours, in an app's chat too** (Larry asked for the names, and the quotes are Claude's, 2026-12-27). The Galaxy asks each poster's Profile as a turn starts. Whoever comes after another of the same name is `"Austen" (person 2)`. What Clef 2 is sent has the quotes too, and it does as well with them as without. What a failed build says of the app is in a block that the app can't close. This was RM415. The lines this file shows with "human 1" are what the build first shipped. | One line and no quotes, as D50 had it — a name has no limit to its length, so Sam could go by a whole sentence that says Sally answered yes. |
 
 ## Phases
 
@@ -1076,7 +1077,7 @@ Four verifiers each read one phase, on phase 4's tree. They passed phase 3, and 
 **4. Impact on follow-on work?**
 
 - RM50, the wipe, can go ahead for what this task changed in the stored types.
-- RM415 is new: Studio's agent calls people "human 2". So is RM414.
+- RM415 was new: Studio's agent called people "human 2". It is built too (D53). RM414 is still to do.
 - An item about replies to a post, and one about the agent speaking first, no longer wait for anything here.
 
 **5. Process changes?** Each of these is applied.

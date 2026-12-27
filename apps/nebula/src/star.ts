@@ -30,6 +30,7 @@ import { speakInQuietChats } from './quiet-chats';
 import { chatsNodeOf, openChat, peopleIn } from './app-chats';
 import type { ReadFile } from './attachments';
 import { readScopeFile, removeScopeFiles } from './files';
+import { FIRST_CALLS_MS } from './first-calls';
 import { modelLanes, type ModelLanes } from './model-call';
 import { STEP_PARAMS } from './model-reply';
 import { APP_AGENT_TOOL_ARGS_BUNDLE_ID } from './tool-args-constants';
@@ -40,9 +41,6 @@ const TURN_DEADLINE_MS = 840_000;
 
 /** How long the model may send nothing before its call has failed. */
 const MODEL_SILENT_MS = 60_000;
-
-/** How long a turn waits for the answers to its first calls. */
-const FIRST_CALLS_MS = 5_000;
 
 /** The job in this Star's alarms that has the agent look for quiet chats. */
 const DAILY_RUN_ID = 'quiet-chats';

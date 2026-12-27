@@ -54,7 +54,7 @@ export function moreParts(parts: TurnParts<AppAgentHost>, kv: DurableObjectStora
     {
       ...define('read_test', 'path'), mayRepeat: true, line: 'Reading',
       run: (_, { path }: { path: string }) => (path.endsWith('.png')
-        ? { file: { id: 'a-picture', name: path }, picture: { type: 'image', mediaType: 'image/png', bytes: PNG.length, fileId: 'a-picture' } }
+        ? { file: { id: 'a-picture', name: path, type: 'image/png' }, picture: { type: 'image', mediaType: 'image/png', bytes: PNG.length, fileId: 'a-picture' } }
         : { path, oid: `oid-of-${path}` }),
       forModel: (_, { path, oid }) => {
         did('content', { path });

@@ -5,6 +5,7 @@
  */
 import { debug } from '@lumenize/debug';
 import { askOnce, type ModelCaller } from './model-call';
+import { bareName, oneLine } from './prompt-text';
 
 const CLEF_MODEL = '@cf/cloudflare/clef-2';
 
@@ -43,8 +44,7 @@ export function tagsAgent(text: string, tags: readonly string[] = []): boolean {
 /** Whether `name` is one of the tags already, whatever its letter case and with or without its spaces.
  *  A tag that is only its first word is another tag, so `@basilrathbone` needs one of its own. */
 export function isTag(name: string, tags: readonly string[] = []): boolean {
-  const bare = (text: string): string => text.normalize('NFC').toLowerCase().replace(/\s+/g, '');
-  return tagsOf(tags).some((tag) => bare(tag) === bare(name));
+  return tagsOf(tags).some((tag) => bareName(tag) === bareName(name));
 }
 
 /** A chat as Clef 2 is told of it. */
@@ -52,6 +52,7 @@ export interface ChatForClef {
   /** The app's slug, and the names of its types, which say what the app is for. */
   app: string;
   types: readonly string[];
+  /** Each name as a line of ours has it, in quotes (`labelsOf`). */
   agentName: string;
   people: readonly string[];
   /** The last {@link CLEF_POSTS} posts, in order. The question is about the last of them. */
@@ -79,12 +80,13 @@ export async function isForAgent(caller: ModelCaller, chat: ChatForClef): Promis
  *
  * ⚠️ The words decide how well this works, so measure a change to them on the experiment's chats.
  * These missed 4 of its 57 posts for the agent, and took 1 of 57 between people for one (measured
- * 2026-12-23). With the app's types left out, they missed 7 and took 2.
+ * 2026-12-23). With the app's types left out, they missed 7 and took 2. Names in quotes got
+ * as many right: 6 of the 114 were wrong with them and without (2026-12-27, `names.mjs` there).
  *
  * @throws when the call fails, takes longer than {@link CLEF_LIMIT_MS}, or answers no probability.
  */
 async function chanceForAgent(caller: ModelCaller, { app, types, agentName, people, posts }: ChatForClef): Promise<number> {
-  const said = posts.map(({ from, text }) => `${from}: ${text.slice(0, CLEF_POST_CHARS).replace(/\s+/g, ' ')}`);
+  const said = posts.map(({ from, text }) => `${from}: ${oneLine(text.slice(0, CLEF_POST_CHARS)).replace(/\s+/g, ' ')}`);
   const answer = await askOnce(caller, CLEF_MODEL, {
     model: 'clef-2',
     state: [

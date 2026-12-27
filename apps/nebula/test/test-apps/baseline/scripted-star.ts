@@ -12,6 +12,7 @@ import type { _File, SnapshotMeta } from '@lumenize/resources';
 import { contentText, type ChatMessage } from '../../../src/model-reply';
 import type { StoredRound } from '../../../src/model-reply';
 import type { ChatRecord } from '../../../src/agent-turn';
+import { NAMELESS } from '../../../src/profile-names';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '../../../src/chat-constants';
 import { writeAgentSettings, writeAgentsFile } from '../../lib/agents-file';
 import { createInvitedClient, createSubject, uniqueGalaxyScope, universeAdminClient } from '../../test-helpers';
@@ -62,7 +63,7 @@ export async function hear(person: Person, chat: string): Promise<Piece[]> {
 }
 
 /** A chat's post, as its line in a message to the model has it. */
-export interface PostLine { id?: string; at?: string; from: string; sub?: string; text: string; files?: unknown[] }
+export interface PostLine { id?: string; at?: string; from: string; you?: true; sub?: string; text: string; files?: unknown[] }
 
 /** The posts that a message to the model holds, in the order they stand in it. */
 export function linesIn({ content }: { content: unknown }): PostLine[] {
@@ -77,6 +78,8 @@ export function toAnswer(messages: ReadonlyArray<{ role: string; content: unknow
     .map(([, id]) => lines.find((line) => line.id === id)!);
 }
 
+/** A name as a sentence of ours has it. */
+const inLine = (name: string): string => (name === NAMELESS ? name : JSON.stringify(name));
 /** What a message says came after the agent's own posts: each of those, then what it says of each person.
  *  That is a sentence, or their name with the id and the words of each post, and a third entry where no
  *  turn answers it. {@link cameBefore} is the sentence for a post that came before the agent's own. */
@@ -84,12 +87,12 @@ export const writtenSince = (...told: Array<[own: string, ...people: Array<strin
   `# What has been written since your posts\n\n${told.map(([own, ...people]) => `You posted this:\n\n${JSON.stringify(own)}\n\n${people.map((person) => {
     if (typeof person === 'string') return `- ${person}`;
     const [name, ...posts] = person;
-    return `- ${name} has written ${posts.length > 0 ? `this since: ${posts.map(quoted).join('; then ')}` : 'nothing since, so has not answered it.'}`;
+    return `- ${inLine(name)} has written ${posts.length > 0 ? `this since: ${posts.map(quoted).join('; then ')}` : 'nothing since, so has not answered it.'}`;
   }).join('\n')}`).join('\n\n')}`;
 /** One post as {@link writtenSince} quotes it. */
 export const quoted = ([id, text, passedOver]: [id: string, text: string, passedOver?: true]): string => `${JSON.stringify(text)}, in the post \`${id}\`${passedOver ? ', which was for someone else' : ''}`;
 /** What {@link writtenSince} says, ahead of the rest, of a post to answer that came before the agent's own. */
-export const cameBefore = (name: string, post: [id: string, text: string]): string => `${name} wrote ${quoted(post)}, before you posted that. It is no answer to it, so do not take it for one.`;
+export const cameBefore = (name: string, post: [id: string, text: string]): string => `${inLine(name)} wrote ${quoted(post)}, before you posted that. It is no answer to it, so do not take it for one.`;
 /** That part of a message, from its heading to the next one. */
 export const partSince = ({ content }: { content: unknown }): string | undefined => (content as string).split(/\n\n(?=# )/).find((part) => part.startsWith('# What has been written since'));
 

@@ -4,12 +4,14 @@
  * and `codegen-loop.ts` holds the tools' definitions and the contract its model reads first.
  */
 import { debug } from '@lumenize/debug';
+import { NEBULA_SUB } from '@lumenize/mesh/auth';
 import { writtenByAgent, type InstallOntologyVersionAnswer, type Resources, type WireOperationDescriptor } from '@lumenize/resources';
 import { isOntologyHookError } from '@lumenize/resources/errors';
-import { asRan, everyPage, MODEL_CALL_FAILED, postsIn, type AgentTool, type CallAt, type EndedTurn, type Later, type Post, type RanCall, type StopReason, type TurnAt } from './agent-turn';
+import { actForPost, asRan, everyPage, MODEL_CALL_FAILED, postsIn, type AgentTool, type CallAt, type EndedTurn, type Later, type Post, type RanCall, type StopReason, type TurnAt } from './agent-turn';
 import { attachmentLabel, promptAttachments, withPictures, type AttachmentRead, type NamedFile, type ReadFile } from './attachments';
+import { labelsOf, type ProfileNames } from './profile-names';
 import { fenced, oneLine, setIn } from './prompt-text';
-import { buildIsClean, buildNeverRan, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed, stepOk, type BuildReport } from './build-report';
+import { buildIsClean, buildNeverRan, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed, stepOk, type BuildReport } from './build-report';
 import type { TurnSummary } from './chat-constants';
 import { CODEGEN_TOOLS, HISTORY_HEADER, TOOL_CONTRACT } from './codegen-loop';
 import type { FileListing, GrepAnswer, GrepOptions, PictureRead } from './file-tools';
@@ -21,6 +23,7 @@ import { PLATFORM_AGENTS_MD, PLATFORM_FILES } from './platform-embed';
 import type { QueryResourcesArgs, WriteAnswer } from './resource-tools';
 import { modelText, readLines } from './tool-output';
 import { writtenSince } from './written-since';
+import { formatProblems } from './thought-process';
 
 /**
  * What the tools of Studio's agent are handed, and all they may call of the Galaxy. Each method runs under
@@ -277,7 +280,7 @@ const pathsWritten = (calls: readonly RanCall[]): string[] => [...new Set(calls.
   return written ?? edited ?? kept ?? [];
 }))];
 
-const filesWritten = (calls: readonly RanCall[]): string => `Files written this turn: ${pathsWritten(calls).join(', ') || '(none)'}`;
+const filesWritten = (calls: readonly RanCall[]): string => `Files written this turn: ${oneLine(pathsWritten(calls).join(', ')) || '(none)'}`;
 
 /**
  * What the model is told after a build whose container step failed: the box did not run, so nothing the
@@ -285,7 +288,7 @@ const filesWritten = (calls: readonly RanCall[]): string => `Files written this 
  */
 function buildUnavailableFeedback({ container }: BuildReport, before: readonly RanCall[]): string {
   return (
-    `The build box did not run, so nothing was built:\n\`\`\`\n${(container as { tail: string }).tail}\n\`\`\`\n\n` +
+    `The build box did not run, so nothing was built:\n${fenced((container as { tail: string }).tail)}\n\n` +
     `${filesWritten(before)}\n\n` +
     `This is not something the code can fix. Do not call build again this turn: finish any edits ` +
     `you still need, then reply to the user with what you changed and that nothing was built this turn.`
@@ -297,7 +300,7 @@ function buildUnavailableFeedback({ container }: BuildReport, before: readonly R
 function buildReportFeedback(report: BuildReport, before: readonly RanCall[]): string {
   const parts: string[] = [];
   for (const [name, step] of [['ontology', report.ontology], ['bundle', report.bundle]] as const) {
-    if (stepFailed(step)) parts.push(`${name} step failed:\n\`\`\`\n${(step as { tail: string }).tail}\n\`\`\``);
+    if (stepFailed(step)) parts.push(`${name} step failed:\n${fenced((step as { tail: string }).tail)}`);
   }
   parts.push(...formatProblems(problemsOf(report)));
   return (
@@ -320,14 +323,14 @@ function installFeedback(install: InstallOutcome): string | undefined {
     if (!isOntologyHookError(error)) return undefined;
     return (
       `The build landed, but .dev did not install its ontology version: the onNewOntologyVersion hook ` +
-      `in src/ontology/index.ts failed, so .dev still runs the version before it.\n\`\`\`\n${error.message}\n\`\`\`\n\n` +
+      `in src/ontology/index.ts failed, so .dev still runs the version before it.\n${fenced(error.message)}\n\n` +
       `Fix the hook and call build again.`
     );
   }
   if (install.refused.length === 0) return undefined;
   return (
     `.dev installed ontology version ${install.version}, but the host refused some of its hook's calls, ` +
-    `so they changed nothing:\n\`\`\`\n${modelText(install.refused)}\n\`\`\`\n\n` +
+    `so they changed nothing:\n${fenced(modelText(install.refused))}\n\n` +
     `Fix them in src/ontology/index.ts and call build again.`
   );
 }
@@ -347,15 +350,20 @@ export interface StudioTurn extends TurnAt {
   thread: Post[];
   /** Reads a file that a post holds. */
   readFile: ReadFile;
+  names: ProfileNames;
 }
 
 /** What the app holds as a turn starts: the text of each file the model is sent, where there is one. */
 export interface AppSource { agentsFile?: string; ontologyTypes?: string; rootComponent?: string }
 
-/** The name each person goes by in what the model is sent: `human 1` is whoever posted first. */
-function speakers(posts: readonly Post[]): (sub: string) => string {
-  const subs = [...new Set(posts.filter(({ meta }) => !writtenByAgent(meta)).map(({ meta }) => meta.recordedClaims.sub))];
-  return (sub) => `human ${subs.indexOf(sub) + 1}`;
+/** Each person who wrote one of `posts`, by their `sub`, with the Profile they posted under. */
+const postersOf = (posts: readonly Post[]): Map<string, string> =>
+  new Map(posts.filter(({ meta }) => !writtenByAgent(meta)).map(({ meta: { recordedClaims: { sub, profileId } } }) => [sub, profileId]));
+
+/** What each of those people goes by in what the model is sent, in the order they first posted. */
+function speakers(posters: Map<string, string>, names: ProfileNames): (sub: string) => string {
+  const labels = labelsOf([...posters].map(([sub, profileId]) => [sub, names.on(profileId)]));
+  return (sub) => labels.get(sub)!;
 }
 
 /** What the brackets after a turn's reply say it came to. */
@@ -407,12 +415,14 @@ async function whatToAnswer(turn: StudioTurn, { nameOf, lead, shownBytes }: { na
 
 /**
  * What the model is sent as a turn starts. The system message holds the guidance and then the chat up to
- * the first post to answer. It only grows from one turn to the next, so the model's provider can keep what
- * it has read of it. The user message holds what changes: the app's types and root component, the rest of
- * the chat, and on its last line, the posts to answer.
+ * the first post to answer. It only grows from one turn to the next, until the guidance or someone's name
+ * changes, so the model's provider can keep what it has read of it. The user message holds what changes:
+ * the app's types and root component, the rest of the chat, and on its last line, the posts to answer.
  */
 export async function studioMessages(turn: StudioTurn, { agentsFile, ontologyTypes, rootComponent }: AppSource): Promise<ChatMessage[]> {
-  const nameOf = speakers(turn.thread);
+  const posters = postersOf(turn.thread);
+  await actForPost(turn.plane, NEBULA_SUB, turn.posts[0], () => turn.names.ask([...posters.values()]));
+  const nameOf = speakers(posters, turn.names);
   const lines = linesOf(turn, nameOf);
   const first = turn.thread.findIndex(({ id }) => id === turn.posts[0]!.id);
   const { parts, pictures } = await whatToAnswer(turn, { nameOf, lead: 'Answer these posts:', shownBytes: 0 });
@@ -439,7 +449,9 @@ export async function studioMessages(turn: StudioTurn, { agentsFile, ontologyTyp
 
 /** What the model is sent of the posts that came while a turn ran, ahead of its next call. */
 export async function studioLaterMessages(turn: StudioTurn & { shownBytes: number }): Promise<ChatMessage[]> {
-  const nameOf = speakers(postsIn(turn.plane, turn.chat));
+  const posters = postersOf(postsIn(turn.plane, turn.chat));
+  await actForPost(turn.plane, NEBULA_SUB, turn.posts[0], () => turn.names.ask(turn.names.old([...posters.values()])));
+  const nameOf = speakers(posters, turn.names);
   const { parts, pictures } = await whatToAnswer(turn, { nameOf, lead: 'Answer these posts too:', shownBytes: turn.shownBytes });
   return [{ role: 'user', content: withPictures([`These posts came while you worked, oldest first:\n${linesOf(turn, nameOf).join('\n')}`, ...parts].join('\n\n'), pictures) }];
 }

@@ -25,7 +25,7 @@ const SEEDED = '<AppChat v-model:chat="chatId" />';
 function aGalaxy() {
   const scope = `u${crypto.randomUUID().slice(0, 8)}.app`;
   const within = <T>(fn: (galaxy: GalaxyLoopProbe) => T | Promise<T>): Promise<T> => (runInDurableObject as any)(
-    (env as any).GALAXY.getByName(scope), (galaxy: GalaxyLoopProbe) => asCaller(scope, () => fn(galaxy), galaxy as never),
+    (env as any).GALAXY.getByName(scope), (galaxy: GalaxyLoopProbe) => asCaller(scope, () => fn(galaxy), galaxy as never, 'GALAXY'),
   );
   const file = (path: string): Promise<string | null> => within((galaxy) => galaxy.readSource(path).catch(() => null));
   return {

@@ -105,7 +105,7 @@ export function chatOf(caseName, i) {
     doRead: (id) => resources.get(id), installedOntology: () => ({ version: 'v', files }), actUnderClaimsOf: (_id, _validFrom, _agent, fn) => fn(),
     doQueryCurrent: ({ filter }) => ({ snapshots: thread.filter(({ validFrom }) => !filter?.['meta.validFrom'] || validFrom >= filter['meta.validFrom'].$gte).map(({ id, meta, value }) => ({ resourceId: id, meta, value })) }),
   };
-  const sources = { ask: async () => {}, notes: async () => undefined, settings: () => ({ tags: ['basil'] }), nameOn: (id) => (id === AGENT ? 'Basil' : profiles.get(id)), files: { open: () => undefined, all: () => [] } };
+  const sources = { ask: async () => {}, notes: async () => undefined, settings: () => ({ tags: ['basil'] }), names: { on: (id) => (id === AGENT ? 'Basil' : profiles.get(id)), old: () => [] }, files: { open: () => undefined, all: () => [] } };
 
   const may = (sub, node) => !!resources.get(node)?.value.grants?.[sub];
   const requireRead = (sub, node) => { if (!may(sub, node)) throw new Error(`read permission required on node ${node}`); };

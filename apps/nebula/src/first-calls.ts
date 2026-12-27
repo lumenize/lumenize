@@ -12,6 +12,9 @@
  */
 import { debug } from '@lumenize/debug';
 
+/** How long a turn waits for the answers to its first calls. */
+export const FIRST_CALLS_MS = 5_000;
+
 export class FirstCalls {
   /** Each wait under way, by its id: what it does with a call that came back. */
   readonly #waits = new Map<string, (name: string, answer: unknown) => void>();

@@ -78,7 +78,7 @@ export async function run(stack: DevStack): Promise<void> {
         [{ name: 'notes.docx', mimeType: DOCX_TYPE, buffer: Buffer.from('PK\u0003\u0004 not a real document') }],
       );
       const file = docxPost.value.attachments![0]!;
-      const expected = `Attached notes.docx (${DOCX_TYPE}, id ${file.id}): you cannot read this kind of file. Ask for it as Markdown or text.`;
+      const expected = `Attached "notes.docx" (${DOCX_TYPE}, id "${file.id}"): you cannot read this kind of file. Ask for it as Markdown or text.`;
       const all = await waitForDebugLines(stack, (all) => all.some((l) => isAttachments(l, docxPost.id)), `the attachments line for ${docxPost.id}`);
       const line = all.find((l) => isAttachments(l, docxPost.id))!;
       assert.deepEqual(line.data.lines, [expected], 'the prompt\'s line for the .docx');

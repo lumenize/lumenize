@@ -18,6 +18,7 @@ import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 import { images, PNG, uploader, type Part } from './scripted-app';
 import { call } from './scripted-reply';
+import { NAMELESS } from '../../../src/profile-names';
 
 const uniqueScope = () => `att-${crypto.randomUUID().slice(0, 8)}.app`;
 
@@ -60,11 +61,11 @@ describe('the turn that answers a post gets its attachments', () => {
     const seen = await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Seen[];
     const user = seen[0]!.find((m) => m.role === 'user')!;
     const text = textOf(user.content);
-    expect(text).toContain(` human 1 (post ${asked}): Here are my files.`);
-    expect(text).toContain(`spec.md (text/markdown, id ${spec.id})`);
+    expect(text).toContain(` ${NAMELESS} (post ${asked}): Here are my files.`);
+    expect(text).toContain(`"spec.md" (text/markdown, id "${spec.id}")`);
     expect(text, 'the prompt holds the spec\'s text').toContain(SPEC);
-    expect(text, 'the prompt names the .docx unreadable').toContain(`Attached notes.docx (${DOCX_TYPE}, id ${docx.id}): you cannot read this kind of file. Ask for it as Markdown or text.`);
-    expect(text).toContain(`dot.png (image/png, id ${dot.id})`);
+    expect(text, 'the prompt names the .docx unreadable').toContain(`Attached "notes.docx" (${DOCX_TYPE}, id "${docx.id}"): you cannot read this kind of file. Ask for it as Markdown or text.`);
+    expect(text).toContain(`"dot.png" (image/png, id "${dot.id}")`);
     expect(images(user.content), 'the prompt\'s pictures').toEqual([`data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`]);
     client[Symbol.dispose]();
   });
@@ -118,7 +119,7 @@ describe('read_attachment and keep_attachment', () => {
     expect(calls[0]).toMatchObject({ name: 'read_attachment', result: { id: spec.id, name: 'spec.md', type: 'text/markdown' } });
     expect(calls[0]!.error).toBeUndefined();
     expect(calls[1], 'read_attachment of the picture').toMatchObject({ name: 'read_attachment', result: { file: { id: dot.id, name: 'dot.png' } } });
-    expect(calls[2]!.error).toBe(`notes.docx (${DOCX_TYPE}, id ${docx.id}): you cannot read this kind of file. Ask for it as Markdown or text.`);
+    expect(calls[2]!.error).toBe(`"notes.docx" (${DOCX_TYPE}, id "${docx.id}"): you cannot read this kind of file. Ask for it as Markdown or text.`);
     expect(calls[3], 'keep_attachment of the spec').toMatchObject({ name: 'keep_attachment', result: { kept: 'docs/spec/requirements.md' } });
     expect(calls[4]!.error, 'keeping the picture').toBe('keep_attachment copies a text, Markdown or SVG file, and dot.png is a picture');
     expect(calls[5]!.error, 'keeping the .docx').toBe(`keep_attachment copies a text, Markdown or SVG file, and notes.docx is a file you cannot read`);
@@ -126,14 +127,14 @@ describe('read_attachment and keep_attachment', () => {
     expect(calls[7]!.error, 'reading another app\'s file').toBe(`no post in this chat holds the file ${theirs.id}`);
     expect(calls[8]!.error, 'keeping another app\'s file').toBe(`no post in this chat holds the file ${theirs.id}`);
     // Mutation: drop the size check in `openAttachment` → the GIF answers as a picture.
-    expect(calls[9]!.error, 'reading a picture past the bound').toBe(`big.gif (image/gif, id ${big.id}): this picture is too large to show you. Ask for a smaller copy, such as a JPEG under 3.75 MiB.`);
+    expect(calls[9]!.error, 'reading a picture past the bound').toBe(`"big.gif" (image/gif, id "${big.id}"): this picture is too large to show you. Ask for a smaller copy, such as a JPEG under 3.75 MiB.`);
 
     // The model read the spec's text in the tool's result, and saw the picture in the message after it.
     const seen = await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Seen[];
     const last = seen.at(-1)!;
     // The later turn's history names the first post's files, and holds none of their bytes.
     const history = textOf(seen[0]!.find((m) => m.role === 'system')!.content);
-    expect(history, 'the history\'s attachment line').toContain(`  - attached spec.md (text/markdown, id ${spec.id})`);
+    expect(history, 'the history\'s attachment line').toContain(`  - attached "spec.md" (text/markdown, id "${spec.id}")`);
     expect(history).not.toContain('quokkaberry');
     // Mutation: leave the content out of the rebuilt tool result → the model never reads the spec.
     expect(last.some((m) => m.role === 'tool' && textOf(m.content).includes(JSON.stringify(SPEC).slice(1, -1))), 'the spec\'s text in the tool result').toBe(true);

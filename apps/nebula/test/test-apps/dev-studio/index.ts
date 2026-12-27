@@ -18,6 +18,7 @@ import type { ModelLanes } from '../../../src/model-call';
 import type { StoredRound } from '../../../src/model-reply';
 import { TURN_SUMMARIES, roundsOf } from '../../../src/participants';
 import { Star } from '../../../src/star';
+export { Profile } from '@lumenize/mesh/auth/profile';
 import { requireDominionHere } from '@lumenize/mesh';
 import type { TransactionResult } from '@lumenize/resources';
 import { TOOL_ARGS_BUNDLE_ID } from '../../../src/tool-args-constants';

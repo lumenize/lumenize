@@ -8,7 +8,7 @@ import { InvalidArgumentError } from '@lumenize/mesh/client';
 import type { _File } from '@lumenize/resources';
 import { firstBytes } from './tool-output';
 import type { ChatMessage, SentImagePart, SentMessage, StoredImagePart } from './model-reply';
-import { fenced, oneLine } from './prompt-text';
+import { asJson, fenced } from './prompt-text';
 
 /** The picture types the model reads as an image. An SVG is not among them: it is text, and the model reads it as text. */
 const MODEL_PICTURE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
@@ -66,9 +66,11 @@ export function shownPicture(file: _File): StoredImagePart & { fileId: string } 
   return { type: 'image', fileId: shown.id, mediaType: shown.type, bytes: shown.size };
 }
 
-/** `file` by name, type and id, as every line the model reads names it. The id is what the tools take. */
+/** `file` by name, type and id, as every line the model reads names it. The id is what the tools take. A
+ *  page sends all of them with a post, and nothing checks them there. So the name and the id are in quotes,
+ *  and only what looks like a type is shown of the type. */
 export function attachmentLabel(file: NamedFile): string {
-  return oneLine(`${file.name} (${file.type || 'no type'}${file.id === undefined ? '' : `, id ${file.id}`})`);
+  return `${asJson(file.name)} (${/^[\w.+-]+\/[\w.+-]+/.exec(file.type)?.[0] ?? 'no type'}${file.id === undefined ? '' : `, id ${asJson(file.id)}`})`;
 }
 
 /** What the model is told of a picture past {@link ATTACHMENT_PICTURE_LIMIT}, and what to ask for instead. */

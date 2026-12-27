@@ -84,7 +84,7 @@ describe('a file in the app\'s data', { timeout: 60_000 }, () => {
     const open = async (name: string) => ({ tool: 'read_attachment', args: await app.recipe(app.sally, app.lists, await large(name)) });
     await app.script([await open('two.png')], [await open('three.png'), await open('four.png')], [{ text: 'Three of them.' }]);
     const { calls } = await app.ask(app.sally, app.chat, 'and these?', { attachments: [await large('one.png')] });
-    expect(calls.map(({ error }) => error)).toEqual([undefined, undefined, expect.stringMatching(/^four\.png .*pictures of this turn already come to/)]);
+    expect(calls.map(({ error }) => error)).toEqual([undefined, undefined, expect.stringMatching(/^"four\.png" .*pictures of this turn already come to/)]);
     const urls = (await app.sent(2)).flatMap(({ parts }) => parts).flatMap((part) => ('image_url' in part ? [part.image_url.url] : []));
     expect(urls).toEqual(['one.png', 'two.png', 'three.png'].map(pictureUrl));
     app.dispose();
@@ -129,7 +129,7 @@ describe('a post\'s own files', { timeout: 60_000 }, () => {
     await app.reply(app.chat, second);
     const { parts: [text, ...pictures] } = (await app.sent(1)).at(-1)!;
     expect(pictures).toEqual(['two.png', 'three.png'].map((name) => ({ type: 'image_url', image_url: { url: pictureUrl(name) } })));
-    expect((text as { text: string }).text).toMatch(/Attached four\.png .*pictures of this turn already come to/);
+    expect((text as { text: string }).text).toMatch(/Attached "four\.png" .*pictures of this turn already come to/);
     app.dispose();
   });
 

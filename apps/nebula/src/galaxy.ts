@@ -48,6 +48,7 @@ import type { OntologyVersionRow } from './ontology-compile';
 import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
 import { readScopeFile, removeScopeFiles } from './files';
+import { FIRST_CALLS_MS, FirstCalls } from './first-calls';
 import {
   deleteReference, listFolder, readReferenceFile, searchFiles,
   type FileListing, type GrepAnswer, type GrepOptions, type PictureRead,
@@ -58,6 +59,7 @@ import { queryResources, readResource, writeResources, type QueryResourcesArgs, 
 import { runGitCommand, type GitResult } from './git-tool';
 import type { AgentSettings } from './app-agent';
 import { isTag } from './post-for-agent';
+import { ProfileNames, type ProfileNamesNode, type ProfileNamesResults } from './profile-names';
 import { PICTURE_MAX_BYTES, storePicture } from './profile-pictures';
 import { attachmentKind, readAttachment, shownPicture, type AttachmentRead, type ReadFile } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, buildNeverRan, problemsOf, stepOk, wsPath } from './build-report';
@@ -382,7 +384,7 @@ export function isStuckFlagError(err: unknown): boolean {
 
 // ─── Galaxy DO ───────────────────────────────────────────────────────
 
-export class Galaxy extends ScopedMeshDO implements ResourcesHost {
+export class Galaxy extends ScopedMeshDO implements ResourcesHost, ProfileNamesNode {
   // Cache over `ctx.storage` (the durable Workspace VFS) — reconstructed in onStart,
   // never the source of truth. `!`-asserted: onStart runs (inside the base
   // blockConcurrencyWhile) before any @mesh method. Read it through `#workspace()`,
@@ -691,6 +693,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     }
     return this.#commitSource(rel, await this.#readFile(file.id), `keep ${file.name} as ${rel}`);
   }
+
+  /** The names of the people who post in Studio's chat, as their Profiles last had them. */
+  readonly #names = new ProfileNames({
+    kv: this.ctx.storage.kv, lmz: () => this.lmz, firstCalls: new FirstCalls('nebula.Galaxy.firstCalls', FIRST_CALLS_MS),
+  });
 
   /** A file's bytes, read only under this Galaxy's own name, never one a post or the model gives. */
   #readFile: ReadFile = (id, first) => readScopeFile(this.env.BLOBS, this.lmz.instanceName!, id, first);
@@ -1967,14 +1974,15 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   protected turnParts(): TurnParts<StudioHost> {
     const plane = this.#resources;
     const readFile = this.#readFile;
+    const names = this.#names;
     return {
       ctx: this.ctx, lmz: () => this.lmz, plane, log: 'nebula.Galaxy', agent: () => NEBULA_SUB,
       roundsOn: ROUNDS_NODE_ID,
       tools: STUDIO_TOOLS, host: this.#studioHost(), toolArgs: () => this.#ensureToolArgsFacet(),
       // Every post in this chat is for the agent.
       postsForAgent: async ({ posts }) => posts,
-      firstMessages: async (turn) => studioMessages({ ...turn, plane, readFile }, await this.#appSource()),
-      laterMessages: (turn) => studioLaterMessages({ ...turn, plane, readFile }),
+      firstMessages: async (turn) => studioMessages({ ...turn, plane, readFile, names }, await this.#appSource()),
+      laterMessages: (turn) => studioLaterMessages({ ...turn, plane, readFile, names }),
       pictureBytes: (picture) => ('oid' in picture ? this.#blobBytes(picture.oid) : this.#readFile(picture.fileId)),
       // Everyone who can read the chat can read its rounds, so the model's words tell nobody more.
       sendsWords: () => true, sendsReasoning: true,
@@ -2127,6 +2135,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    */
   get resourcesResults(): ResourcesResults {
     return this.#resources.results;
+  }
+
+  /** Where a Profile's answer about its name lands. No `@mesh()`: a page that could call it would choose
+   *  what Studio's agent calls people. */
+  get agentResults(): ProfileNamesResults {
+    return this.#names;
   }
 
   /** Mount (or reuse) the tool-args typia validator facet — the COMMITTED precompiled

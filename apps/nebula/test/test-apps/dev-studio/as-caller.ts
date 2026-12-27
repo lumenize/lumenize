@@ -17,10 +17,11 @@ import type { CallContext } from '@lumenize/mesh';
 const ADMIN_SUB = '0ad31000-0000-4000-8000-000000000001';
 const ADMIN_PROFILE = '0ad31000-0000-4000-8000-000000000002';
 
-export function asCaller<T>(instance: string, fn: () => T, node?: { lmz: { __init(options: { instanceName: string }): void } }): T {
-  // A node learns its name from its first call. The dominion bypass is confined to that name, so
-  // an unnamed node would refuse this admin the chat floor.
-  node?.lmz.__init({ instanceName: instance });
+export function asCaller<T>(instance: string, fn: () => T, node?: { lmz: { __init(options: { instanceName: string; bindingName?: string }): void } }, bindingName?: string): T {
+  // A node learns its name and its binding from its first call. The dominion bypass is confined to that
+  // name, so an unnamed node would refuse this admin the chat floor. With no binding it can call no other
+  // node, and a turn asks each poster's Profile for their name.
+  node?.lmz.__init({ instanceName: instance, ...(bindingName ? { bindingName } : {}) });
   const context: CallContext = {
     callChain: [{ type: 'LumenizeClient', bindingName: 'GALAXY', instanceName: `${instance}/${ADMIN_SUB}.probe` }],
     originAuth: {

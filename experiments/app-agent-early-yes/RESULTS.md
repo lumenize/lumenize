@@ -63,6 +63,21 @@ RM401 gave Studio's agent the same words, and its first live run still took an e
 node experiments/app-agent-early-yes/studio.mjs offer 20 without
 ```
 
+## With people's names in quotes (2026-12-27)
+
+Both agents now have each person's name in quotes wherever a sentence of ours holds it, as `"Sally"`. Studio's agent had called people `human 1` until then. These are the same cases on the new prompts.
+
+| Agent | Case | Wrong turns | Right turns |
+|---|---|---|---|
+| Studio's | `asked`, `offer`, `earlier`, `mixed` | 0 of 40 each | |
+| Studio's | `both`, `yes` | | 40 of 40 each |
+| An app's | `waited` | 0 of 40 | |
+| An app's | `joined` | 1 of 150 | |
+| An app's | `first`, `aside` | 0 of 30 each | |
+| An app's | `yes`, `repeat` | | 20 of 20 each |
+
+- **The wrong turn in `joined` came in the first 30.** The model reasoned that "sure" had answered the later question, though the prompt lists it before that question. So 120 more turns went to this prompt and 120 to the one before it, and none of either was wrong.
+
 ## What it taught us
 
 - **A few live runs can't judge a wording.** An error that comes once in a hundred turns doesn't show in most sets of ten. Several wordings looked like the fix until more turns were sent.

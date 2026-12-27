@@ -11,10 +11,9 @@ import { APP_CHATS_NODE_ID, ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } fr
 import { AGENTS_FILES_NODE_ID } from '../../../src/chat-constants';
 import { cameBefore, hear, linesIn, partSince, scriptedStar, toAnswer, watchLogs, words, writtenSince } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest, type StarTest } from './index';
+import { NAMELESS } from '../../../src/profile-names';
 
 const { logged, untilHeld, untilLogged } = watchLogs();
-/** What the model is told a person is called who has given no name, as nobody here has. */
-const NAMELESS = 'someone who has given no name yet';
 /** The posts of each entry in the turns' log that has this message. */
 const postsLogged = (message: string): string[][] => logged('nebula.Star.turn', message).map(({ data }) => (data as { posts: string[] }).posts);
 

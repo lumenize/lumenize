@@ -144,19 +144,6 @@ export function boundRefusals(refusals: string[], budget = REFUSALS_BUDGET): str
   return left === 0 ? kept : [...kept, `…(${left} more ${left === 1 ? 'refusal' : 'refusals'} left out — fix these and build again to see ${left === 1 ? 'it' : 'them'})`];
 }
 
-/**
- * The problems as the model reads them after a build: the refusals under their own heading,
- * marked as not the model's to judge, then the type findings. Empty when there are none.
- */
-export function formatProblems(p: BuildProblems): string[] {
-  const parts: string[] = [];
-  if (p.refusals.length > 0) {
-    parts.push(`Refused by the source check — the build cannot land until each is fixed:\n\`\`\`\n${p.refusals.join('\n')}\n\`\`\``);
-  }
-  if (p.findings.length > 0) parts.push(`Type findings:\n\`\`\`\n${p.findings.join('\n')}\n\`\`\``);
-  return parts;
-}
-
 /** The problems on one line, as the chat history carries a turn's last build: `findings=…`, then
  *  `refusals=…`, each item joined by ` | `. A refusal gives only its first line, its kind, file,
  *  line and construct, since every later turn carries the history. Empty when none. */

@@ -93,7 +93,7 @@ describe('what the model is sent', { timeout: 60_000 }, () => {
     expect([notes, written, last].map((message) => JSON.parse(message!.content))).toEqual([
       { path: 'notes.md', content: 'what oid-of-notes.md holds' }, { path: 'b.md', oid: 'oid-of-b.md' }, { path: 'last.md', content: 'what oid-of-last.md holds' },
     ]);
-    expect(JSON.parse(picture!.content)).toEqual({ file: { id: 'a-picture', name: 'pic.png' }, shown: expect.any(String) });
+    expect(JSON.parse(picture!.content)).toEqual({ file: { id: 'a-picture', name: 'pic.png', type: 'image/png' }, shown: expect.any(String) });
     expect(JSON.parse(report!.content)).toEqual({ box: true, clean: false });
     expect(shown).toMatchObject({ role: 'user', content: expect.arrayContaining([{ type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/png;base64,/) } }]) });
     expect([fix, ...rest]).toEqual([{ role: 'user', content: 'Fix it, and build again.' }]);

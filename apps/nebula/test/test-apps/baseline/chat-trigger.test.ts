@@ -30,6 +30,7 @@ import { call, say } from './scripted-reply';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 import { STUDIO_ALT_MODEL, STUDIO_MODEL } from '../../../src/studio-model';
+import { NAMELESS } from '../../../src/profile-names';
 
 const uniqueChatScope = () => `ctr-${crypto.randomUUID().slice(0, 8)}.app`;
 const chatQuery = postsOf(MESSAGES_NODE_ID);
@@ -236,7 +237,7 @@ describe('the commit IS the codegen trigger', () => {
     // Mutation: withhold the current source from the assembly → red. The seed App.vue is
     // what a fresh Galaxy holds, so its text is the witness.
     expect(calls[0]![1]!.content).toContain('<AppChat v-model:chat="chatId" />');
-    expect(calls[0]![1]!.content).toContain(`human 1 (post ${q}): what does it do so far?`);
+    expect(calls[0]![1]!.content).toContain(`${NAMELESS} (post ${q}): what does it do so far?`);
     const tools = entries.filter((e) => e.namespace === 'nebula.Galaxy.turn' && e.message === 'request' && e.data?.instanceName === scope).map((e) => e.data!.tools);
     // The full tool set on a question's turn — no answer fork strips it (the deleted
     // `#answerTurn` sent no tools at all).

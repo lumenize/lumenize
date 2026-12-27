@@ -56,16 +56,16 @@ describe('a post\'s files in its turn\'s prompt', () => {
     // Mutation: drop `fenced` → the spec's own backticks close the block.
     expect(out.text, 'the prompt block').toBe([
       'Files attached to this request:',
-      '- spec.md (text/markdown, id f-spec), whose text is:\n````\nHas ``` three ticks\n````',
-      '- photo.png (image/png, id f-photo): picture 1 after this text',
-      `- Attached notes.docx (${DOCX}, id f-notes): you cannot read this kind of file. Ask for it as Markdown or text.`,
+      '- "spec.md" (text/markdown, id "f-spec"), whose text is:\n````\nHas ``` three ticks\n````',
+      '- "photo.png" (image/png, id "f-photo"): picture 1 after this text',
+      `- Attached "notes.docx" (${DOCX}, id "f-notes"): you cannot read this kind of file. Ask for it as Markdown or text.`,
     ].join('\n'));
     // Mutation: make `shownPicture` ignore `display` → the original is sent.
     expect(out.pictures, 'the pictures sent').toEqual([{ type: 'image', fileId: 'f-photo-d', mediaType: 'image/webp', bytes: 1 }]);
     expect(out.lines, 'the logged lines').toEqual([
-      'spec.md (text/markdown, id f-spec): text',
-      'photo.png (image/png, id f-photo): picture',
-      `Attached notes.docx (${DOCX}, id f-notes): you cannot read this kind of file. Ask for it as Markdown or text.`,
+      '"spec.md" (text/markdown, id "f-spec"): text',
+      '"photo.png" (image/png, id "f-photo"): picture',
+      `Attached "notes.docx" (${DOCX}, id "f-notes"): you cannot read this kind of file. Ask for it as Markdown or text.`,
     ]);
   });
 });
@@ -77,8 +77,8 @@ describe('a picture past the bound', () => {
     // Mutation: drop the size check → the GIF is sent as a picture.
     const built = await promptAttachments([gif, photo], async () => new Uint8Array());
     expect(built.lines, 'the lines past the bound').toEqual([
-      'Attached big.gif (image/gif, id f-gif): this picture is too large to show you. Ask for a smaller copy, such as a JPEG under 3.75 MiB.',
-      'photo.jpg (image/jpeg, id f-photo): picture',
+      'Attached "big.gif" (image/gif, id "f-gif"): this picture is too large to show you. Ask for a smaller copy, such as a JPEG under 3.75 MiB.',
+      '"photo.jpg" (image/jpeg, id "f-photo"): picture',
     ]);
     // Mutation: measure the original in place of what is shown → the photo becomes a line.
     expect(built.pictures, 'the display copy shown').toEqual([{ type: 'image', mediaType: 'image/jpeg', fileId: 'f-small', bytes: 300_000 }]);
@@ -89,8 +89,8 @@ describe('a picture past the bound', () => {
     // Mutation: never add a shown picture's bytes → the fourth is sent, and the request is refused.
     const built = await promptAttachments([...pictures, file({ id: 'f5', name: '5.png', type: 'image/png' })], async () => new Uint8Array());
     expect(built.pictures.map((p) => 'fileId' in p && p.fileId), 'the pictures sent').toEqual(['f1', 'f2', 'f3', 'f5']);
-    expect(built.lines[3], 'the fourth\'s line').toBe(`Attached 4.png (image/png, id f4): this picture is ${ATTACHMENT_PICTURE_LIMIT} bytes, and the pictures of this turn already come to ${3 * ATTACHMENT_PICTURE_LIMIT} of the ${TURN_PICTURE_LIMIT} bytes one turn may be shown. Work from those you have seen, and say which you have not: a later turn can open them.`);
-    expect(built.text).toContain('- 5.png (image/png, id f5): picture 4 after this text');
+    expect(built.lines[3], 'the fourth\'s line').toBe(`Attached "4.png" (image/png, id "f4"): this picture is ${ATTACHMENT_PICTURE_LIMIT} bytes, and the pictures of this turn already come to ${3 * ATTACHMENT_PICTURE_LIMIT} of the ${TURN_PICTURE_LIMIT} bytes one turn may be shown. Work from those you have seen, and say which you have not: a later turn can open them.`);
+    expect(built.text).toContain('- "5.png" (image/png, id "f5"): picture 4 after this text');
   });
 });
 
@@ -99,7 +99,7 @@ describe('a text file whose bytes cannot be read', () => {
     const spec = file({ id: 'f-spec', name: 'spec.md', type: 'text/markdown' });
     // Mutation: let the read's rejection through → the prompt is never built.
     const built = await promptAttachments([spec], async () => { throw new Error('no stored file'); });
-    expect(built.lines, 'the unread line').toEqual(['Attached spec.md (text/markdown, id f-spec): its bytes could not be read.']);
+    expect(built.lines, 'the unread line').toEqual(['Attached "spec.md" (text/markdown, id "f-spec"): its bytes could not be read.']);
     expect(built.text).toContain('its bytes could not be read');
   });
 });
