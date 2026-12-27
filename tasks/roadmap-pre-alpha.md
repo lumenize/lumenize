@@ -24,7 +24,7 @@
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
 | RM401 | **Studio's chat moves onto the parts an app's chat is built from** — the types of its posts, the code that runs a turn, and the page. Nobody can change a post then, and the chat loads far less | [rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md) | Ready to build. Both review stages are done, the last on 2026-12-26. | data |
-| RM407 | **Our components pass the keyboard and screen-reader checks** — the chat box keeps focus after a send, and a pop-up window has a name | § *RM407: Our components pass the keyboard and screen-reader checks* | None: its section is the spec | deploy |
+| RM407 | **Our components pass the keyboard and screen-reader checks** — the chat box keeps focus after a send, and a pop-up window has a name. Two fixes that printing needs land with it | § *RM407: Our components pass the keyboard and screen-reader checks* | None: its section is the spec | deploy |
 | RM389 | **A generated app saves an entry as a PDF** — the browser's own print does it, and one app of four made a complete PDF. Left are the guidance on printing, and fixes to `Modal` and `FileImage` | § *RM389: A generated app saves an entry as a PDF* | None: its section is the spec | deploy |
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
@@ -70,9 +70,14 @@
 - **A `Modal` that the page takes away loses focus.** That is what a Save button that closes the overlay does, and the Back button.
 - **A `Modal` still moves as it opens** when the person has asked for reduced motion. That comes from daisyUI.
 
+**Two fixes that printing needs land here too** (Larry, 2026-12-26), since this row already changes `Modal`. § *RM389: A generated app saves an entry as a PDF* has why:
+
+- **What is inside a `Modal` prints in full.** Today it prints one screen's worth and cuts off the rest.
+- **One call loads every `FileImage` on the page and resolves when all of them show,** so an app awaits it and then prints. Its name is Larry's to approve.
+
 **Not known:** what a real screen reader says. The check read the names Chromium computes.
 
-**Done when:** a test in `apps/nebula/test/chromium` renders each component, the app's chat included, and fails on each gap above before its fix. The example in `coding-your-ui.md` names its `Modal`.
+**Done when:** a test in `apps/nebula/test/chromium` renders each component, the app's chat included, and fails on each gap above before its fix. Another prints a long page of pictures, and the same page in a `Modal`, and finds every picture and every line in the PDF. The example in `coding-your-ui.md` names its `Modal`.
 
 ## RM389: A generated app saves an entry as a PDF
 
@@ -89,9 +94,9 @@
 
 **What is left:**
 
-- **The agent is told how to print.** The report has wording for `coding-your-ui.md`, and Larry has not reviewed it. Then `recipe-pdf-turn` runs a few times, to see whether the wording helps.
-- **What is inside a `Modal` prints in full.** Today it prints one screen's worth and cuts off the rest.
-- **A page can load every `FileImage` before it prints.** Today a picture far from the window prints as a broken one.
+- **The two fixes in § *RM407: Our components pass the keyboard and screen-reader checks* come first.** The report's wording teaches ways around both faults, so they leave it.
+- **The agent is told how to print, in `coding-your-ui.md`** (Larry agreed to the rest of the report's wording, 2026-12-26). What goes: the warning against a `Modal`, the scrolling to each picture, the line that an app can load no PDF library, and the one on blank lines. What comes: the call that loads the pictures, and a line that a printed page is designed as a page of its own.
+- **Then `recipe-pdf-turn` runs a few times,** to see whether the wording helps.
 - **Undecided:** the report also proposes a tool that shows the agent its page as it prints. The agent could see none of these faults.
 
 **Done when:** one turn on a local stack, asked for a recipe page with a PDF, leaves a preview where a persona picks what to include and saves it. The PDF holds all of what they picked, photos included, and nothing else.
