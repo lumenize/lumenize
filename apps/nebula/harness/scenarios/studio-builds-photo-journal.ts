@@ -1,7 +1,8 @@
 /**
- * **Asked for a journal whose entries take photos, the real model declares a `_File[]` field and
- * shows the photos with `FileImage`** — the model's half of the files path, which
- * `website/docs/nebula/files.md` teaches and the guidance tree carries as `.platform/docs/files.md`.
+ * **Asked for a journal whose entries take photos and save as a PDF, the real model declares a
+ * `_File[]` field, shows the photos with `FileImage`, and loads them all before it prints** — the
+ * model's half of what `website/docs/nebula/files.md` and § *Print, or save as a PDF* of
+ * `coding-your-ui.md` teach. The guidance tree carries both under `.platform/docs/`.
  *
  * One app, one real session, the real model over its configured lane, and the build box. The
  * request names the feature, so the model's freedom does not decide the outcome: a model that read
@@ -15,6 +16,9 @@
  *     holds a field typed `_File[]`. *Reds when the files page leaves `website/docs/nebula`.*
  *  2. **A component the turn wrote shows the photos with `FileImage`.** Among the `.vue` files the
  *     turns applied, one imports `FileImage` from `@lumenize/ui`. *Reds as limb 1 does.*
+ *  3. **The page loads every photo before it prints.** The file that calls `window.print()`
+ *     calls `loadFileImages()` too. Without that call the PDF lacks each photo nobody scrolled to,
+ *     and nothing says so. *Reds when the print section leaves `coding-your-ui.md`.*
  *
  * What the turns read and how each stopped are REPORTED, never gated.
  *
@@ -47,7 +51,7 @@ export async function run(stack: DevStack): Promise<void> {
       return r;
     };
     let reply = record(await anyStudioTurn(driver.client,
-      'Build me a photo journal. Each entry has a title, some text, and photos the person adds from their phone. Show each entry with its photos.'));
+      'Build me a photo journal. Each entry has a title, some text, and photos the person adds from their phone. Show each entry with its photos. Let me look at one entry as a printed page and save it as a PDF.'));
     if (![...applied].some((p) => p.endsWith('.vue'))) {
       console.error(`  ↳ the first turn wrote no component; it said ${JSON.stringify(reply.content.slice(0, 200))}`);
       reply = record(await anyStudioTurn(driver.client, 'That sounds right. Go ahead and build it now, using your best judgment for anything else.'));
@@ -55,7 +59,8 @@ export async function run(stack: DevStack): Promise<void> {
     const read = (path: string) =>
       driver.client.lmz.callAsync('GALAXY', scope, driver.client.ctn<Galaxy>().readSource(path)) as Promise<string>;
     const ontology = await read('src/ontology/types.d.ts').catch(() => '');
-    const components = await Promise.all([...applied].filter((p) => p.endsWith('.vue')).map(async (p) => ({ path: p, text: await read(p).catch(() => '') })));
+    const written = await Promise.all([...applied].filter((p) => /\.(vue|ts)$/.test(p)).map(async (p) => ({ path: p, text: await read(p).catch(() => '') })));
+    const components = written.filter((c) => c.path.endsWith('.vue'));
     console.error(`  ↳ the turns read: ${reads.join(', ') || 'nothing'}; stop=${reply.summary?.stop}`);
 
     // Mutation: remove from the embed the files page, the AGENTS.md pointer and bullet, and the
@@ -66,6 +71,13 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('a component the turn wrote shows the photos with FileImage', async () => {
       const shows = components.filter((c) => /import\s*\{[^}]*\bFileImage\b[^}]*\}\s*from\s*['"]@lumenize\/ui['"]/.test(c.text));
       assert.ok(shows.length > 0, `no component imports FileImage: ${components.map((c) => c.path).join(', ') || 'none written'}`);
+    });
+    // Mutation: remove from the embed the print section, the AGENTS.md line on printing and the
+    // files page's pointer to it → the model prints with `window.print()` alone.
+    await limb('what prints the page loads every photo first', async () => {
+      const prints = written.filter((c) => /\bwindow\.print\(/.test(c.text));
+      assert.ok(prints.length > 0, `nothing written calls window.print(): ${written.map((c) => c.path).join(', ') || 'none written'}`);
+      for (const c of prints) assert.match(c.text, /\bloadFileImages\(/, `${c.path} prints without loadFileImages()`);
     });
   } finally {
     driver.dispose();

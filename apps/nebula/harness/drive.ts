@@ -241,7 +241,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'model-sees-a-file': modelSeesAFile, // the real model reads a drawn word, a Markdown file's word, names a .docx unreadable, and keeps the spec under docs/spec/
   'model-pulls-a-reference': modelPullsAReference, // the real model clones a repo, reads a chapter and a picture in it, pulls a change and removes it
   'reset-then-build': resetThenBuild, // a build after `git reset --hard` serves the earlier edit, and the next turn's record names the moved head
-  'studio-builds-photo-journal': studioBuildsPhotoJournal, // the real model, asked for a photo journal, declares _File[] and shows the photos with FileImage (Docker, model)
+  'studio-builds-photo-journal': studioBuildsPhotoJournal, // the real model, asked for a photo journal, declares _File[], shows the photos with FileImage and loads them all before it prints (Docker, model)
   'downward-dominion': downwardDominion,        // real-login covering admin acts in a Star beneath; non-admin denied
   'superuser-end-to-end': superuserEndToEnd,    // real bootstrap login: verify → refresh → enumerate → Profile gate
   'passage-not-dominion': passageNotDominion,   // upward read RETURNS while upward write REFUSES; sibling Star refused
