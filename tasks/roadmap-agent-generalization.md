@@ -13,7 +13,7 @@
 
 - **Components.** The chat's UI may become components that Studio and an app both use.
 - **The chat's data model.** RM29 made a post and a round platform types, `_ChatMessage` and `_ChatRound`, and RM401 moved Studio's chat onto them.
-- **The agent loop.** RM29 wrote one that both agents can run on, and RM401 moved Studio's agent onto it. [rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md) says in its DI12 what Studio hands in. No part had to be split.
+- **The agent loop.** RM29 wrote one that both agents can run on, and RM401 moved Studio's agent onto it. [rm401-studios-chat-moves-onto-the-app-chats-parts.md](archive/rm401-studios-chat-moves-onto-the-app-chats-parts.md) says in its DI12 what Studio hands in. No part had to be split.
 - **Docs for each piece of the surface, and not the standing guidance whole.** Studio's agent is told how to build an app, and an app's agent has no use for that. The docs for one piece of the surface are shared by every agent that has that piece. Both agents work with resources and make calls, so both read the same docs for those. Both must also know how and when to write code instead of calling a tool (RM30).
 
 **RM29 moved to [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-12-19** (Larry). The reason then was Jennifer's Gigi Kaizen, whose agent was also to be its search. Since 2026-12-23 its search is the page's own, and the agent is something a person chooses ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *What Gigi Kaizen waits for*). What stays here is RM30 and what the two agents share beyond that.

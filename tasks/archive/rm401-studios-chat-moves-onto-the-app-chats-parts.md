@@ -1,6 +1,8 @@
 # Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Built, 2026-12-26. § *Build notes* has what each phase found, and § *Phase Retro* what the build taught. It waits for Larry's read of the hand-off before it is archived. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
+**Status:** Built on 2026-12-26 and archived on 2026-12-27, once Larry had read the hand-off. § *Build notes* has what each phase found, and § *Phase Retro* what the build taught. It built row RM401 of [roadmap-pre-alpha.md](../roadmap-pre-alpha.md), which comes before the wipe (RM50).
+
+**Where the code departs from the text below (2026-12-27).** Studio's agent is told the names people chose, such as `"Austen"`. The examples in § *Design intent* and § *Build notes* still show `human 1` and `human 2`, which is what it was told until D53.
 
 ## Conventions
 
@@ -42,29 +44,29 @@ It comes right after RM29, because until it lands each fix to one agent's turns 
 
 ## Relationships
 
-- **RM29, an agent in every app,** is [rm2-rm29-every-app-includes-an-agent.md](archive/rm2-rm29-every-app-includes-an-agent.md). Its DI8 has the two types, its DI22 the turn code, and its DI18, DI19 and DI31 the parts of the page.
-- **RM413** in [roadmap-pre-alpha.md](roadmap-pre-alpha.md) came first and is done, as § *Shipped* there says. One turn of an app's agent takes in every post that waits, and each tool call names the post it is for. This task brings the same to Studio's agent (DI13).
-- **RM50, the wipe,** is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md). DI11 says which part of this it has to wait for.
+- **RM29, an agent in every app,** is [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md). Its DI8 has the two types, its DI22 the turn code, and its DI18, DI19 and DI31 the parts of the page.
+- **RM413** in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md) came first and is done, as § *Shipped* there says. One turn of an app's agent takes in every post that waits, and each tool call names the post it is for. This task brings the same to Studio's agent (DI13).
+- **RM50, the wipe,** is in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md). DI11 says which part of this it has to wait for.
 - **RM360, stages for a big build,** is done for now (Larry, 2026-12-23). It is in the same file's § *Shipped*, and its experiments on Studio's agent have stopped. If they start again, this lands between two rounds of them, since it changes a little of what the model is sent (C4). A script of theirs that reads a turn's summary has to read it from its new type.
 - **RM47, reading turns back from production,** is in the same file. Its tool, `prod.ts turns`, reads a turn by the types this replaces, so it changes with them.
-- **RM57** in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) asks that nobody can change another person's message in Studio's chat. This does that. The row keeps `ServedBuild`, the record of a build that `.dev` serves, which anyone who can post can still overwrite.
+- **RM57** in [roadmap-agent-generalization.md](../roadmap-agent-generalization.md) asks that nobody can change another person's message in Studio's chat. This does that. The row keeps `ServedBuild`, the record of a build that `.dev` serves, which anyone who can post can still overwrite.
 - **RM16** in the same file lets a person reply to one post. That will be an optional field on `_ChatMessage`, so both chats can have it.
 - **RM15** in the same file would have the Galaxy look, as it starts, for a post that was left waiting. After this a restart leaves none behind (DI14). The row keeps the rest, such as a build box that outlived its build.
 - **RM402** in the same file has Studio's agent speak first in its own chat. It waits for this task, and needs the shared code's turn with no post to answer. Nothing here uses such a turn.
 - **RM58** in the same file says the page hears nothing while the model picks the next post. That call goes (DI13), so the row is done.
 - **RM6** in the same file lets a person say whom a post is for, with a tag such as `@lumenize`. Until then every post in Studio's chat goes to its agent (D17). It also puts a model in front of the turns, which decides as each post arrives whether the agent answers it. Its other question, whether a post interrupts the running turn or waits for it, is answered here: the turn takes the post in (DI13).
-- **RM407** in [roadmap-pre-alpha.md](roadmap-pre-alpha.md) fixes what a keyboard or a screen reader can't do with our components. After this, Studio's page gets each of those fixes too.
-- **RM22** in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) records what misled the model. Its field was to go on the agent's `Message`, and goes on `TurnSummary` instead.
-- **RM293** in [roadmap-backlog.md](roadmap-backlog.md) has Studio's agent keep notes about "the person whose post it took up". After this a turn can have posts of several people. So a note is about the person whose post the call names.
-- **RM30 and RM56** in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) speak of the one post a turn took up, and of the call that picks it. Their words change in the same way.
-- **RM385** in [roadmap-backlog.md](roadmap-backlog.md) says that a post which came during a turn is shown to the model without its files. Here its files come with it, so that line of the row is done.
-- **RM398** in [roadmap-backlog.md](roadmap-backlog.md) lets any type in an ontology say which ops a page may send for it. `ServedBuild` and `TurnSummary` could then have such a list.
+- **RM407** in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md) fixes what a keyboard or a screen reader can't do with our components. After this, Studio's page gets each of those fixes too.
+- **RM22** in [roadmap-pre-alpha-fast-follow.md](../roadmap-pre-alpha-fast-follow.md) records what misled the model. Its field was to go on the agent's `Message`, and goes on `TurnSummary` instead.
+- **RM293** in [roadmap-backlog.md](../roadmap-backlog.md) has Studio's agent keep notes about "the person whose post it took up". After this a turn can have posts of several people. So a note is about the person whose post the call names.
+- **RM30 and RM56** in [roadmap-agent-generalization.md](../roadmap-agent-generalization.md) speak of the one post a turn took up, and of the call that picks it. Their words change in the same way.
+- **RM385** in [roadmap-backlog.md](../roadmap-backlog.md) says that a post which came during a turn is shown to the model without its files. Here its files come with it, so that line of the row is done.
+- **RM398** in [roadmap-backlog.md](../roadmap-backlog.md) lets any type in an ontology say which ops a page may send for it. `ServedBuild` and `TurnSummary` could then have such a list.
 - **RM392** in the same file asks for one check, for all of Studio's source tools, that the person may post in the chat. The tools become one list here (DI9), and the check is made in one place for all of them. So this task does that line of the row and leaves the rest.
 - **RM394** in the same file changes how a local Studio calls its model. It names `Galaxy.modelLane()`, which this task replaces, so the row's words change.
 - **RM411** in the same file has harness scenarios share the steps they write out. Its scenarios move when they are edited for another reason. This task edits a few of them, `shared-lists-turn` among them, and moves those.
 - **RM354** in the same file is a test in `ui-smoke` that builds an app and gives up too soon. It failed in each run it had on 2026-12-18. Phases 2 and 4 run that suite, so each says how to tell that failure from one of its own.
 - **RM110, RM111, RM112, RM274, RM352, RM356 and RM391** in the same file each name a function, a test or a scenario that this rewrites or deletes. Phase 5 puts their words right.
-- **T10** in [tweaks-from-driving.md](tweaks-from-driving.md) has the model asked once more when its reply is empty. After this it is one change for both agents (D18).
+- **T10** in [tweaks-from-driving.md](../tweaks-from-driving.md) has the model asked once more when its reply is empty. After this it is one change for both agents (D18).
 
 ## Current state
 

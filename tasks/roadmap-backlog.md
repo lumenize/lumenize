@@ -488,7 +488,7 @@ Small tasks and ideas for when I have time (evening coding, etc.)
   - **No test covers the client of Cloudflare's certificate API** in `apps/nebula/src/certificate.ts`.
   - **Some 25 places write `postsOf(MESSAGES_NODE_ID)`,** which one constant could say.
 
-- [ ] **RM414. Each local stack that builds leaves a Docker image behind (found 2026-12-26, building [rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md)).** `wrangler dev` tags the build-box image anew at each boot, and nothing removes the tag. Docker Desktop held about 3,450 of those tags and 446 GB that day, on a disk with less than 30 GB free. The harness could remove the image its own stack made when it takes the stack down, as a sweep already stops the containers. Until then, `/build-task` § *Close out* deletes them all.
+- [ ] **RM414. Each local stack that builds leaves a Docker image behind (found 2026-12-26, building [rm401-studios-chat-moves-onto-the-app-chats-parts.md](archive/rm401-studios-chat-moves-onto-the-app-chats-parts.md)).** `wrangler dev` tags the build-box image anew at each boot, and nothing removes the tag. Docker Desktop held about 3,450 of those tags and 446 GB that day, on a disk with less than 30 GB free. The harness could remove the image its own stack made when it takes the stack down, as a sweep already stops the containers. Until then, `/build-task` § *Close out* deletes them all.
 
 ## Documentation
 
