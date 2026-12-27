@@ -111,7 +111,7 @@
 - The rest of the Freehand paper, including its full prompt and its appendices on statistics and runtime.
 - Whether the per-ID charge also falls on the validator facet, one ID per tenant, and on each hook run.
 
-## RM6: Mid-generation chat UX — the two-stage arrival pipeline
+## RM6: Mid-generation chat UX
 
 **Goal:** a person can steer a turn while it generates, and the agent answers only the messages meant for it.
 
@@ -121,10 +121,14 @@
 
 **Larry's direction (2026-10-10): the agent hands long work to sub-agents and stays the chat's supervisor.** Its own turns then stay short, so a post during one waits seconds rather than minutes. A sub-agent acts under the permissions of whoever said yes to its work.
 
-**The target is a pipeline with two stages:**
+**The target: every message runs a fast classifier as it arrives**, cheap enough to block on. The old discriminator call was deleted on 2026-09-06, so this one is new. A message the agent should answer starts a turn, or joins the turn that is running.
 
-1. **Every message runs a fast classifier as it arrives**, cheap enough to block on, or in a short queue of its own. The old discriminator call was deleted on 2026-09-06, so this one is new.
-2. **Only a "respond" verdict enters the codegen queue.** If the queue is empty the turn runs. If it is busy, the author is asked whether to interrupt the running turn or queue this one after it. Cancel lives on the streaming response, and must follow the container's teardown order: let the sync bracket resolve, `destroy()`, tolerate the 1006.
+**There is no queue, and nobody is asked whether to interrupt a turn** (Larry, 2026-12-25): *"I don't want to think of what the agent processes as a queue to be managed. I want each post to be more context... including the time each hit."* This item had both until then, and RM401 and RM413 built what he asked for instead.
+
+**What is open:**
+
+- **The page never says that a running turn has read a post.** Jennifer posts a correction, and the line under it goes on saying how long the turn has run. Each `_ChatRound` lists in `posts` the posts that its call was the first to show the model, so the page could say so. RM401's review raised this as a new feature, and nobody has designed it.
+- **Stopping a call to the model that is already running.** A post that says "stop" is read only before the next call. Stopping sooner would act on the streaming response. It must follow the container's teardown order: let the sync bracket resolve, `destroy()`, tolerate the 1006.
 
 **Whether the agent responds — decided 2026-09-04 (Larry), deterministic first:**
 
@@ -155,7 +159,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 - **Failing open becomes a threshold:** respond unless the probability is decisively low.
 - **No dependency:** `env.AI` is bound already and carries the codegen model.
 
-**RM29 built all of this for an app's agent (2026-12-23).** `apps/nebula/src/app-agent.ts` reads the tags, and asks Clef 2 when nobody is tagged and others are in the chat. Clef 2 is told the app's slug and the names of its types. A post it passes over leaves nothing on the page. An app's chat has a list of the people in it, so case 3 there reads that list and not a roster. What is left here is Studio's chat, and the two-stage pipeline for both.
+**RM29 built all of this for an app's agent (2026-12-23).** `apps/nebula/src/app-agent.ts` reads the tags, and asks Clef 2 when nobody is tagged and others are in the chat. Clef 2 is told the app's slug and the names of its types. A post it passes over leaves nothing on the page. An app's chat has a list of the people in it, so case 3 there reads that list and not a roster. What is left here is Studio's chat, and, for both chats, the sub-agents and what is open above.
 - **ADR-001 is not in play.** The questions say what to ask about one state, never the shape of our data.
 - **Measure the calibration before trusting a threshold.** "Calibrated" is the vendor's word, and `calibration.md` §8 says a measurement outlasts a label.
 
