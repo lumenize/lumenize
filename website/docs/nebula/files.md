@@ -52,8 +52,10 @@ export interface Entry {
 
 - **It asks for its file's permission and fetches the picture only when it nears the viewport,** and the `FileImage`s that come near together share one request. So a list of forty photos downloads only the ones a person scrolls to. Give each one a height, such as `class="h-64 w-full object-cover"`. A picture with no height takes up no room before it loads, so every one of the forty is near the viewport and all are fetched at once.
 - **A person who may not read the resource sees an empty frame,** and the component emits `error` with the Error, a `PermissionDeniedError`.
+- **A picture this browser cannot draw,** such as an iPhone's HEIC photo in Chrome, emits an `error` named `EncodingError`.
 - **A picture the page just added needs nothing more from you.** It shows once the write that adds it commits, and emits no `error` meanwhile.
 - **It frees the picture's memory when it leaves the page.**
+- **A page that prints loads them all first,** with `loadFileImages()` from `@lumenize/ui`. [Coding your UI § Print, or save as a PDF](./coding-your-ui.md#print-or-save-as-a-pdf) has the code.
 
 Write no `<img src="/files/…">` for a file. The bytes are served only for a short-lived ticket, which an `<img>` cannot send, so such an image shows nothing.
 

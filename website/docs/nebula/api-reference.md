@@ -378,7 +378,9 @@ Two ways out, and which is right depends on how many resources the type will hol
 
 **A call may leave its filter out.** An absent filter is `{}`, and matches every resource of the type under the node that the call answers. On the three pairs it needs neither an index nor `allowScan`.
 
-**The whole result arrives, however long.** A large result arrives in parts of about 2 MB, and `ready` resolves when the last has landed, so a long list makes the page wait: 10 MB takes about 4 seconds at 20 Mbit/s. Keep a list to what the page shows, with its filter or by querying at a lower node.
+**The whole result arrives, however long.** A large result arrives in parts, and `ready` resolves when the last has landed, so a long list makes the page wait: 10 MB takes about 4 seconds at 20 Mbit/s. Keep a list to what the page shows, with its filter or by querying at a lower node.
+
+**Keyword search is the exception.** `$contains` is case-sensitive and no filter looks inside an array, so a page that searches all of an entry's text loads the whole list, with no filter, and searches it itself. This suits up to about 5,000 entries. [Coding your UI § Search a list by keyword](./coding-your-ui.md#search-a-list-by-keyword) has the code.
 
 **Sort, count and total in the page.** The handle holds every result, so the order a list shows, how many it counts and what it adds up to are the page's own:
 

@@ -317,6 +317,40 @@ return {
 
 When someone says a page looks wrong on a phone, run that first. A `width` above 500 means the preview is not at phone size, so ask them to switch it.
 
+## Print, or save as a PDF
+
+The browser's own print saves a page as a PDF. `window.print()` opens its dialog, and the person chooses "Save as PDF" there.
+
+```typescript @check-example('apps/nebula/test/chromium/paper/Album.vue')
+// In the preview's <script setup>
+import { ref } from 'vue';
+import { loadFileImages, type MissingFileImagesError } from '@lumenize/ui';
+
+/** The pictures that did not come, for the page to name beside a "Print without them" button. */
+const missing = ref<string[]>([]);
+
+async function print() {
+  missing.value = await loadFileImages().then(() => [], (error: MissingFileImagesError) => error.missing.map(({ name }) => name));
+  if (missing.value.length === 0) openPrintDialog();
+}
+
+function openPrintDialog() {
+  const pageTitle = document.title;
+  addEventListener('afterprint', () => { document.title = pageTitle; }, { once: true });
+  document.title = album.title; // the browser offers this as the file's name
+  window.print();
+}
+```
+
+- **Design the printed page as a page of its own,** with its own title, columns and spacing. It is not the screen with parts taken away.
+- **Print the preview itself,** so the person gets what they saw. Put `print:hidden` on everything else: the header, the list, the picks, the buttons and the chat.
+- **An open `Modal` prints by itself, and in full,** over as many pages as it needs. Nothing behind it prints, so only what is inside it needs a `print:hidden`, such as its buttons. To print the page behind instead, put `print:hidden` on the `Modal`.
+- **Await `loadFileImages()` before you print.** A `FileImage` fetches its picture only near the viewport, so a long page otherwise prints without most of them. It resolves once every picture on the page shows. When one cannot be shown it rejects, and the Error's `missing` holds the `_File` of each, so the page can name them and still offer to print.
+- **Let what prints run on.** Paper shows only the part of a scrolling box that is in view, so give such a box `print:h-auto print:max-h-none print:overflow-visible`. A `Modal` does this for its own `modal-box`.
+- **Turn off the wide layout.** Breakpoints read the paper's width, so a `md:grid-cols-…` comes back on landscape paper. Put `print:block` on each grid around the preview.
+- **Keep together what belongs together.** Put `break-after-avoid` on each heading, and `break-inside-avoid` on each step, each picture and each label with its value.
+- **Name the file.** Set `document.title` to the entry's title before `window.print()`, and put it back on `afterprint`. The browser offers it as the file's name.
+
 ## Fonts, and what a page may load
 
 Every page answers with a `Content-Security-Policy` the platform sets. The app's `index.html` cannot change it.
@@ -587,6 +621,42 @@ const largestFirst = computed(() => openDeals.ids && [...openDeals.ids].sort((a,
 - **A filter names a field as the page reads it, `'value.stage'`,** and a bare `stage` is a type error at build.
 - **A filter needs an `@index` on a field it looks up by,** or `allowScan: true` for a type that will only ever hold a few resources. [`subscribeCurrent`](./api-reference.md#resourcessubscribecurrent) has the operators and the rule, and [Ontology § Indexes](./ontology.md#indexes) how to declare one.
 - **Create a shared resource under a node the team can read,** not under a node only its author holds.
+
+## Search a list by keyword
+
+A page that searches all of an entry's text loads the whole list and searches it itself. Join and lower-case each entry's text once, in a `computed` of its own, and search that. Reading `store.resources` again on every letter takes about ten times as long.
+
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// In a component's <script setup>
+import { computed, ref } from 'vue';
+import { store } from './nebula';
+import { ENTRIES_NODE_ID } from './ontology';
+
+const entries = store.queryCurrent({ typeName: 'Entry', nodeId: ENTRIES_NODE_ID });
+const query = ref('');
+const texts = computed(() => (entries.ids ?? []).map((id) => {
+  const { title, ingredients, steps, note } = store.resources.Entry[id].value;
+  return { id, text: [title, ...ingredients, ...steps, note].join('\n').toLowerCase() };
+}));
+const matches = computed(() => {
+  const word = query.value.trim().toLowerCase();
+  return texts.value.filter(({ text }) => text.includes(word)).map(({ id }) => id);
+});
+const shown = computed(() => matches.value.slice(0, 50));
+```
+
+```html @skip-check
+<input v-model="query" type="search" aria-label="Search the entries" class="input w-full" />
+<div v-if="entries.readError" role="alert" class="alert alert-warning">{{ entries.readError.message }}</div>
+<p v-else-if="!entries.ids">Loading entries…</p>
+<template v-else>
+  <p>{{ matches.length }} found</p>
+  <ul><li v-for="id in shown" :key="id">{{ store.resources.Entry[id].value.title }}</li></ul>
+</template>
+```
+
+- **Show the first 50 matches and how many there are,** never all of them.
+- **Say that the entries are loading until `ids` arrives.** That can take several seconds on a phone, and "0 found" would be wrong until then.
 
 ## Deleted resources: list them, and restore one
 
