@@ -182,6 +182,11 @@ From the close-out notes, then by checking:
 - **Delete every backlog row the work closed or made obsolete**, as `tasks/README.md` § *Backlog* requires, and update any row whose status it changed.
 - **Update every active file that names the task**, the master plan and sibling task files included: the pointer, and the status beside it.
 - **Tell any session waiting on the work.**
+- **Delete the Docker images the build's local runs left behind.** Each local stack that builds tags a new image, and nothing removes it (`tasks/roadmap-backlog.md`, row RM414). First check that no stack is up (`pgrep -fl 'wrangler dev'`), then run the command below. The next local build makes the image again. Bit 2026-12-26: about 3,450 tags held 446 GB, and Larry's disk nearly filled.
+
+  ```sh
+  docker images -q --filter reference='cloudflare-dev/galaxy-build-box-*' | sort -u | xargs docker rmi -f
+  ```
 - **Answer § *Phase Retro*, then walk Larry through it, before the archive move.** Fold in what the hand-off and the close-out found, since the move freezes the file. (2026-10-07: a retro written during the last phase missed the close-out's most user-facing finding, and the file was archived before anyone read it.)
 - **Archive the task file** per `tasks/README.md` § *Archive is frozen*: the move, its own relative links, a dated block for anything now known false, and the inbound references.
 - **Commit by explicit path.**
