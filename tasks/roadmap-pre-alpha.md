@@ -25,6 +25,7 @@
 |---|---|---|---|---|
 | RM422 | **Signing up, signing in and Home are reworked** — one page asks for the names and addresses of an account and its first app, and pictures and descriptions are offered while the app is set up. Signing in never leads to an empty page, and a second account needs no second email | [rm422-signup-sign-in-and-home-reworked.md](rm422-signup-sign-in-and-home-reworked.md) | Reviewed, ready to build | data |
 | RM6 | **Studio's agent answers only the posts meant for it** — today it answers every post, even one that Jennifer writes to Austen | § *RM6: Studio's agent answers only the posts meant for it* | None: its section is the spec | deploy |
+| RM434 | **Studio and the apps it builds look good** — Studio wears beige and daisyUI's stock indigo, and an app it builds is black text on white. The site shows illustrations because neither was fit to show | § *RM434: Studio and the apps it builds look good* | None yet: Larry picks Studio's look first | deploy |
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
@@ -97,6 +98,46 @@ Where each thing that waits is tracked:
 - **What Clef 2 is asked.** The app's question tells it the names of the app's types. Studio's chat is about building the app, so it needs words of its own. Measure them on chats like Studio's before trusting them, as `experiments/experiment-clef-in-a-chat/RESULTS.md` did for an app's.
 
 **It moved here from [roadmap-on-demand.md](roadmap-on-demand.md) on 2026-12-28 (Larry).** It was called *Mid-generation chat UX* there, and held more. RM401 and RM413 built the rest of its goal: a running turn takes in each new post before its next call. The other pieces are T20 of [tweaks-from-driving.md](tweaks-from-driving.md), and RM430 and RM431 of the backlog.
+
+## RM434: Studio and the apps it builds look good
+
+**Goal** (Larry, 2026-12-28)**:** Studio looks as good as the illustration of it on [lumenize.com](https://lumenize.com), and an app that Studio builds looks designed on its first build, with nobody asking. Dana asks for a month-end app, and gets a page she would show a client.
+
+**Done when** Larry would put captures of both in place of the illustration. [rm429-lumenize-com-presents-the-product.md](rm429-lumenize-com-presents-the-product.md) § *Launch* waits for that before anyone is sent to the site.
+
+**What they look like today.** Studio is beige, with the stock indigo of daisyUI on its buttons and avatars. Of the 100 text sizes its markup and `@lumenize/ui` name, 72 are smaller than body text and 2 are for a large heading. The wishlist that `first-app-built` had Studio build on 2026-12-28 is black text on white, in the system font. The app's chat under it is a grey row and a wide button, flush with the edge of the page. The `style.css` of 13 test builds was still on disk that day. None set a color, and 2 set a typeface.
+
+**daisyUI is not the cause, so it stays.** On 2026-12-28 DeepSeek V4.1 Flash 1214, at the `low` effort Studio uses, wrote one page of the site's month-end app under different instructions:
+
+| What it was told | Pages | What came back |
+|---|---|---|
+| daisyUI, and the styling rules of `apps/nebula/platform/AGENTS.md` | 3 | All look designed. Each set its own theme and web font |
+| The same, and a few lines asking it to choose a palette and a typeface and to make one thing largest | 2 | The best of them, close to the site's illustration |
+| Tailwind alone, and no guidance | 3 | All look designed, and much like the first row |
+
+The pages were static, and the request held real data. The daisyUI ones were also told how a page sets a theme. So the test clears daisyUI and the styling rules. It does not say what a turn of Studio's does differently.
+
+**First, find what flattens a real turn.** Each of these is a guess to test:
+
+- **Nothing asks for a look.** The rules say to change the theme when the user wants a particular look. A first request, such as "a wishlist", names none, so the stock theme stays.
+- **The rest of the prompt is about data.** Nearly all of it is on resources, access and refusals, and the examples in `website/docs/nebula` are plain.
+- **The app starts with a stock `src/style.css`,** and the model may take it as settled.
+
+Send the model a real turn's prompt, then the same prompt with one of these changed, as `.claude/rules/studio-guidance.md` § *Changing what the model is told* says.
+
+**Then, for the apps** (proposed, Claude):
+
+- **The platform's guidance has the first build choose a look that suits the app:** a palette, a typeface and one thing on the page that is largest. It goes in the theme, so the user-developer can change it with a sentence.
+- **`AppChat` and the rest of `@lumenize/ui` look finished in any theme,** since every app carries them.
+
+**And for Studio** (proposed, Claude): fill in the theme block in `apps/nebula-studio-ui/src/style.css`, then rework the sizes, spacing and chat in its markup. RM422 is changing the sign-up and Home pages, so this follows it.
+
+**What is open:**
+
+- **Which look Studio wears.** The site is Poster: orange, very large type and heavy outlines. [ADR-020](../docs/adr/020-one-theme-per-surface.md) wants our own pages neutral, because an app's users meet our login and Profile pages beside a palette we did not choose. Studio itself is seen only by the people building. Larry picks from mock-ups.
+- **Whether the agent sees a picture of its page.** Today it reads a page through code it runs there, so it cannot tell that one looks bare.
+
+**What it changes in our guidance.** `.claude/rules/ui-theming.md` and ADR-020 both say that the design work is deferred. This item ends that.
 
 ## RM50: The wipe
 

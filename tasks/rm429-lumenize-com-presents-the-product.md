@@ -141,7 +141,7 @@ The Worker that serves the old site, `lumenize-website`, has the address `legacy
 Larry set this order (2026-12-28):
 
 1. The site goes live as it is, with the illustration and with "get paid" advertised. (Done 2026-12-28)
-2. Larry improves how Studio and the apps it builds look. Captures of them then replace the illustration.
+2. Studio and the apps it builds are made to look better, which is RM434 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). Captures of them then replace the illustration.
 3. Larry moves "get paid" to [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). Opening an app to customers is already there. (Done 2026-12-28)
 4. **Nobody is sent to the site until all of that is done.** That means no advertising, no posts and no link from a talk.
 
