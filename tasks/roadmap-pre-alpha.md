@@ -115,20 +115,20 @@ Where each thing that waits is tracked:
 | The same, and a few lines asking it to choose a palette and a typeface and to make one thing largest | 4 | The best of them, close to the site's illustration |
 | Tailwind alone, and no guidance | 3 | All look designed, and much like the first row |
 
-The pages were static, and the request held real data. The daisyUI ones were also told how a page sets a theme. So the test clears daisyUI and the styling rules. It does not say what a turn of Studio's does differently.
+The pages were static, and the request held real data. The daisyUI ones were also told how a page sets a theme. So the test clears daisyUI and the styling rules.
 
-**First, find what flattens a real turn.** Each of these is a guess to test:
+**Nothing asks a real turn for a look, and that is what flattens it.** On 2026-12-28 Studio's real prompt built a new app 62 times, with one thing changed at a time ([RESULTS.md](../experiments/studio-app-looks/RESULTS.md)):
 
-- **Nothing asks for a look.** The rules say to change the theme when the user wants a particular look. A first request, such as "a wishlist", names none, so the stock theme stays.
-- **The rest of the prompt is about data.** Nearly all of it is on resources, access and refusals, and the examples in `website/docs/nebula` are plain.
-- **The app starts with a stock `src/style.css`,** and the model may take it as settled.
-
-Send the model a real turn's prompt, then the same prompt with one of these changed, as `.claude/rules/studio-guidance.md` § *Changing what the model is told* says.
+- **As the prompt is today,** none of 10 apps set a color or a typeface. Cutting the long part on data changed nothing, and neither did cutting the rule that ties a theme to the user's wish.
+- **With one paragraph that asks the first build to choose a look,** all 10 did. They also all looked alike, with a cream page under Fraunces headings.
+- **With colors asked for from the app's own subject,** all 12 did, and they looked different from each other.
+- **Of those 22 styled apps, 3 lost part of their styling.** The model removed the lines of `src/style.css` that load Tailwind or daisyUI while it added its theme.
 
 **Then, for the apps** (proposed, Claude):
 
-- **The platform's guidance has the first build choose a look that suits the app:** a palette, a typeface and one thing on the page that is largest. It goes in the theme, so the user-developer can change it with a sentence.
-- **`AppChat` and the rest of `@lumenize/ui` look finished in any theme,** since every app carries them.
+- **That paragraph goes in `apps/nebula/platform/AGENTS.md`,** in the wording the experiment calls `varied`. The look goes in the theme, so the user-developer can change it with a sentence.
+- **The lines that load Tailwind and daisyUI move out of the file the model edits.** Then no edit to the theme can remove them.
+- **`AppChat` and the rest of `@lumenize/ui` look finished in any theme,** a dark one included, since every app carries them.
 
 **And for Studio** (proposed, Claude): fill in the theme block in `apps/nebula-studio-ui/src/style.css`, then rework the sizes, spacing and chat in its markup. RM422 is changing the sign-up and Home pages, so this follows it.
 
