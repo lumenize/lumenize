@@ -36,7 +36,7 @@
 Some of this file's items left it on 2026-12-05, and others on 2026-12-28 (Larry). An item keeps its number and its name where it went:
 
 - **In [roadmap-on-demand.md](roadmap-on-demand.md):** each item there starts when something calls for it, such as a user who asks.
-  - Left on 2026-12-05: RM6, RM14, RM16 and RM26 to RM28.
+  - Left on 2026-12-05: RM14, RM16 and RM26 to RM28. RM6 left with them, and moved on to `roadmap-pre-alpha.md` on 2026-12-28.
   - Closed there on 2026-12-28: RM10, Studio drives the preview, since `run_in_tab` lets the agent click and read a persona's page (Larry).
   - Closed there the same day: RM16 and RM56, a person's reply to one post (Larry). The agent reads the chat with each post's writer and time, so a correction is another post, and its closing message says what is still open.
   - Left on 2026-12-28: RM3, RM25, RM367 to RM370, RM377 and RM403.

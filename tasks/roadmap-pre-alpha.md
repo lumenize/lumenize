@@ -24,6 +24,7 @@
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
 | RM422 | **Signing up, signing in and Home are reworked** — one page asks for the names and addresses of an account and its first app, and pictures and descriptions are offered while the app is set up. Signing in never leads to an empty page, and a second account needs no second email | [rm422-signup-sign-in-and-home-reworked.md](rm422-signup-sign-in-and-home-reworked.md) | Reviewed, ready to build | data |
+| RM6 | **Studio's agent answers only the posts meant for it** — today it answers every post, even one that Jennifer writes to Austen | § *RM6: Studio's agent answers only the posts meant for it* | None: its section is the spec | deploy |
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
@@ -73,6 +74,29 @@ Where each thing that waits is tracked:
 - **Who sees a tenant's data, and what the app tells people about it:** our answer recommends that only Jennifer has that access, and no collaborator until someone does end-user support for her. It also recommends a standard EULA (Larry, 2026-12-22). RM5's publish is when both start to matter.
 - **What storage costs at volume:** no row yet. Her workshop file asks for it.
 - **An entry two Stars both edit, and more about each photo:** no row yet.
+
+## RM6: Studio's agent answers only the posts meant for it
+
+**Goal:** when more than one person is in Studio's chat, its agent answers the posts meant for it and stays out of the rest.
+
+**Today it answers every post.** Jennifer writes "Austen, can you check the wording?", and a turn starts and replies. `postsForAgent` in `apps/nebula/src/galaxy.ts` hands back every post it is given.
+
+**An app's agent already does this (RM29).** `postsForAgent` in `apps/nebula/src/app-agent.ts` reads the tags, and asks Clef 2 about a post that has none. A post it passes over starts no turn and leaves nothing on the page. The agent still reads that post on its next turn, so a person it missed can tag it.
+
+**When the agent answers, decided 2026-09-04 (Larry).** The first of these that fits decides:
+
+1. **The agent is tagged:** it answers. `@agent`, `@lumenize`, `@luminize` and `@nebula` all tag it, in any letter case. The third is a common misspelling, and the fourth is its old name.
+2. **Someone else is tagged and the agent is not:** it doesn't answer.
+3. **Only the poster is in the chat:** it answers.
+4. **Others are in the chat and nobody is tagged:** Clef 2 decides (Larry, 2026-12-22). A call that fails counts as yes, since an unanswered request is the worse error while someone builds.
+
+**What is open:**
+
+- **Who counts as in the chat.** The decision of 2026-09-04 counted who is online, which needs RM399 of [roadmap-backlog.md](roadmap-backlog.md) first. An app's chat counts the people it is granted to instead, and Studio's could do the same. It would have to add the workspace's admins, who may hold no grant.
+- **Whether a tag for someone else settles it.** An app's agent has no such rule, and asks Clef 2 about that post too.
+- **What Clef 2 is asked.** The app's question tells it the names of the app's types. Studio's chat is about building the app, so it needs words of its own. Measure them on chats like Studio's before trusting them, as `experiments/experiment-clef-in-a-chat/RESULTS.md` did for an app's.
+
+**It moved here from [roadmap-on-demand.md](roadmap-on-demand.md) on 2026-12-28 (Larry).** It was called *Mid-generation chat UX* there, and held more. RM401 and RM413 built the rest of its goal: a running turn takes in each new post before its next call. The other pieces are T20 of [tweaks-from-driving.md](tweaks-from-driving.md), and RM430 and RM431 of the backlog.
 
 ## RM50: The wipe
 

@@ -21,8 +21,7 @@ The order below is by subject. Only a *needs* says that one item comes before an
 | | RM369 An app runs work on a schedule. Needs RM3 | A user asks for scheduled work |
 | | RM370 An app sends and receives email through its own account. Needs RM367 and RM368 | A user asks for email |
 | | RM377 Studio reads a private repo. Needs RM367 | A user-developer whose spec cannot be public |
-| Chat, and the agents in it | RM6 Mid-generation chat UX | People trip over one turn at a time in a shared chat |
-| | RM396 An app's agent speaks at a time it chose | An app has a reason to, such as Gigi Kaizen's seasons |
+| Chat, and the agents in it | RM396 An app's agent speaks at a time it chose | An app has a reason to, such as Gigi Kaizen's seasons |
 | | RM402 Studio's agent speaks first in its own chat | Nothing holds it back |
 | | RM405 The chat draws charts and richer layouts of data | People ask for a view the agent can only describe, after RM397 of fast-follow |
 | | RM26 A long chat is compacted | A chat nears the model's context |
@@ -197,58 +196,6 @@ Studio has an agent, and so does every app a user-developer builds (RM29). Each 
 - **The chat's data model.** RM29 made a post and a round platform types, `_ChatMessage` and `_ChatRound`, and RM401 moved Studio's chat onto them.
 - **The agent loop.** RM29 wrote one that both agents can run on, and RM401 moved Studio's agent onto it. [rm401-studios-chat-moves-onto-the-app-chats-parts.md](archive/rm401-studios-chat-moves-onto-the-app-chats-parts.md) says in its DI12 what Studio hands in. No part had to be split.
 - **Docs for each piece of the surface, and not the standing guidance whole.** Studio's agent is told how to build an app, and an app's agent has no use for that. The docs for one piece of the surface are shared by every agent that has that piece. Both agents work with resources and make calls, so both read the same docs for those. Both must also know how and when to write code instead of calling a tool (RM30).
-
-## RM6: Mid-generation chat UX
-
-**Goal:** a person can steer a turn while it generates, and the agent answers only the messages meant for it.
-
-**Trigger:** the first multi-user session that hits single-flight in anger.
-
-**Today a turn is single-flight, and takes in each post that arrives while it runs.** The model is shown the post before its next call, and one reply answers every post (RM401). So a post waits for the call that is running, and no longer for the turn to end. Before RM401 it waited for the turn, and Larry judged that unacceptable beyond pre-alpha. Every human post also gets a turn, which costs more and is affordable with pre-alpha's few users.
-
-**Larry's direction (2026-10-10): the agent hands long work to sub-agents and stays the chat's supervisor.** Its own turns then stay short, so a post during one waits seconds rather than minutes. A sub-agent acts under the permissions of whoever said yes to its work.
-
-**The target: every message runs a fast classifier as it arrives**, cheap enough to block on. The old discriminator call was deleted on 2026-09-06, so this one is new. A message the agent should answer starts a turn, or joins the turn that is running.
-
-**There is no queue, and nobody is asked whether to interrupt a turn** (Larry, 2026-12-25): *"I don't want to think of what the agent processes as a queue to be managed. I want each post to be more context... including the time each hit."* This item had both until then, and RM401 and RM413 built what he asked for instead.
-
-**What is open:**
-
-- **The page never says that a running turn has read a post.** Jennifer posts a correction, and the line under it goes on saying how long the turn has run. Each `_ChatRound` lists in `posts` the posts that its call was the first to show the model, so the page could say so. RM401's review raised this as a new feature, and nobody has designed it.
-- **Stopping a call to the model that is already running.** A post that says "stop" is read only before the next call. Stopping sooner would act on the streaming response. It must follow the container's teardown order: let the sync bracket resolve, `destroy()`, tolerate the 1006.
-
-**Whether the agent responds — decided 2026-09-04 (Larry), deterministic first:**
-
-1. **The agent is tagged → respond.** A tag is `@` and a participant's display name, matched case-insensitively against the chat's participants; no mention syntax exists yet. The agent's display name stays "Lumenize", and for the agent alone the matcher also accepts `luminize`, the common misspelling, and `agent` (Larry, 2026-10-07). It accepts `nebula` too, the agent's old name (Larry, 2026-12-23). The display name is configuration the app supplies, so it is Nebula's choice, not Mesh's.
-2. **Someone else is tagged and the agent is not → do not respond.**
-3. **Only the poster is present and nothing is tagged → respond.** "Present" is the chat query's live subscriber roster, which the Galaxy already holds, keyed by `sub` so a person with two tabs counts once. It keeps a page that has gone until a send to it fails, which RM399 of [roadmap-backlog.md](roadmap-backlog.md) fixes and this rule needs. Personas never appear: they sign in to the preview, not to Studio's chat.
-4. **Others are present and nothing is tagged → a cheap model decides**, from the roster and the last six or so messages with their bylines. It fails open to respond, since an unanswered request is the worse error in a building session.
-
-**The classifier for case 4: Cloudflare's Clef 2** (Larry, 2026-12-22). It is the successor to Clef, which he picked over Jev on 2026-10-10 as faster, more local and cheaper. It was measured for RM29 in `experiments/experiment-clef-in-a-chat/RESULTS.md`, whose wording did better than the one below. The shape below was written for Jev, `typesafe/jev` (Larry, 2026-09-20), which answers typed questions about one state with a calibrated probability. It comes from [the model page](https://developers.cloudflare.com/ai/models/typesafe/jev/). Clef 2 takes the same question, and answers under `answers.respond.noul`:
-
-```ts
-const { respond } = await env.AI.run('typesafe/jev', {
-  state,  // the live subscriber roster + the last ~6 messages with bylines
-  questions: {
-    respond: {
-      type: 'noul',
-      instructions: 'A group chat in an app-building workspace. Nebula is the assistant.',
-      criteria: {
-        true: 'the newest message asks Nebula for something, or continues an exchange with it',
-        false: 'the newest message is addressed to another person',
-      },
-    },
-  },
-})
-// respond.noul is P(the message is for Nebula), 0-1 - branch on a threshold
-```
-
-- **Failing open becomes a threshold:** respond unless the probability is decisively low.
-- **No dependency:** `env.AI` is bound already and carries the codegen model.
-
-**RM29 built all of this for an app's agent (2026-12-23).** `apps/nebula/src/app-agent.ts` reads the tags, and asks Clef 2 when nobody is tagged and others are in the chat. Clef 2 is told the app's slug and the names of its types. A post it passes over leaves nothing on the page. An app's chat has a list of the people in it, so case 3 there reads that list and not a roster. What is left here is Studio's chat, and, for both chats, the sub-agents and what is open above.
-- **ADR-001 is not in play.** The questions say what to ask about one state, never the shape of our data.
-- **Measure the calibration before trusting a threshold.** "Calibrated" is the vendor's word, and `calibration.md` §8 says a measurement outlasts a label.
 
 ## RM396: An app's agent speaks at a time it chose
 

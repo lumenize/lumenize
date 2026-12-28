@@ -805,7 +805,13 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
   - **One way:** `ClientGateway` already gives a page 5 seconds to reconnect. As that ends, it would call a hook of its host's, which removes the page's rows. Removing them as the connection closes would take a person off and put them back at each reload.
   - **What to measure, deployed:** how soon Cloudflare reports a page that vanished without closing its connection, such as a phone that lost its signal.
   - **What it leaves:** a subscription the page holds at another mesh node stays there until a send fails.
-  - **Trigger:** RM6 of [roadmap-on-demand.md](roadmap-on-demand.md) is built, since it counts who is present, or an app shows who is here.
+  - **Trigger:** an app shows who is here, or RM6 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) is built to count who is online. It may count who has access to the chat instead.
+- [ ] **RM430. A post that says "stop" ends a model call that is already running (from RM6, 2026-12-28).** Today a running turn reads a new post before its next call, so "stop" waits for the call under way. Rounds averaged under 9 seconds in that day's runs of `first-app-built`, so stopping sooner would save little.
+  - **What it takes:** act on the reply while it streams. A build under way must end in the container's own order: let the exec's sync finish, call `destroy()`, and tolerate the 1006.
+  - **Trigger:** someone waits on a turn they have told to stop.
+- [ ] **RM431. Studio's agent hands long work to sub-agents (from RM6, 2026-12-28).** Larry's direction of 2026-10-10 was that the agent stays the chat's supervisor, so that a post waits seconds and not minutes. RM401 gave most of that another way, since a running turn takes in each new post before its next call. What sub-agents would still add is several pieces of work at once.
+  - **Decided (Larry, 2026-10-10):** a sub-agent acts under the permissions of whoever said yes to its work.
+  - **Trigger:** people wait on one piece of work while another could run.
 - [ ] **RM395. Studio's agent opens a URL a person gives it, a picture or a web page (Larry raised the picture, 2026-12-22).** A picture file pasted into Studio's chat becomes an attachment (`onPaste` in `packages/ui/src/MessageInput.vue`). The address of one stays plain text, and the agent has no tool that opens it. One `fetch_url` tool would cover both kinds.
   - **It waits for neither RM3 nor RM367.** Those give an app's server code a way out. This call is the Galaxy's own, as its `git` tool's is.
   - **A picture is shown to the model** in the message after the round's results, as `read_file` shows a reference's picture. It keeps the same limits (`apps/nebula/src/attachments.ts`), and RM390's limit on pixels applies to it.
