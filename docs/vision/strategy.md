@@ -234,7 +234,7 @@ The crown jewel is **builder → user**: a domain expert builds a SaaS app and r
 
 ### How the money moves: one wallet, spent in any app
 
-*Proposed 2026-12-05. Not yet decided. Once decided, [roadmap-after-agent-generalization.md](../../tasks/roadmap-after-agent-generalization.md), row RM322, builds it.*
+*Proposed 2026-12-05. Not yet decided. Once decided, [roadmap-later.md](../../tasks/roadmap-later.md), row RM322, builds it.*
 
 **An end user buys usage from Lumenize once and spends it in any app on the platform.** Lumenize then pays each user-developer for what was spent in their app.
 

@@ -1,6 +1,6 @@
 # Nebula Pre-Alpha Fast-Follow
 
-**What this file is.** The work that follows pre-alpha's first invite and comes before the agent work in § *Items in other files*. Most items are picked up when their trigger fires. A few are here because Jennifer's app needs them. [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes first, and nothing here jumps ahead of it. The table in § *The items, by when they start* says which items need a task file. One is drafted with `/write-task` when its item goes active, and this file then keeps the item's goal and a pointer. The publish file for RM4, RM5 and RM321 is the exception: Larry had it stubbed ahead on 2026-12-17, with its objective and references only.
+**What this file is.** The work that follows pre-alpha's first invite. What comes after it is in [roadmap-later.md](roadmap-later.md). Most items are picked up when their trigger fires. A few are here because Jennifer's app needs them. [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes first, and nothing here jumps ahead of it. The table in § *The items, by when they start* says which items need a task file. One is drafted with `/write-task` when its item goes active, and this file then keeps the item's goal and a pointer. The publish file for RM4, RM5 and RM321 is the exception: Larry had it stubbed ahead on 2026-12-17, with its objective and references only.
 
 **Nothing here is done.** When an item is built it leaves this file: its archived task file, or pre-alpha's § *Shipped*, records it.
 
@@ -20,33 +20,27 @@
 | | RM32 A URL-synced view-state store | Needed |
 | | RM418 The docs say what rides the URL, with RM32 | None: its section is the spec |
 | | RM421 The checks stop reporting known noise | None: its section is the spec |
-| Jennifer needs them, so before the agent work | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
+| Jennifer needs them | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
 | | RM24 Anonymous visitors read what anyone may, after RM5 | Pass 1 written: [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) |
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
 | | RM406 A Star's data is kept safe, and a person can take all of theirs. Recovery comes after RM5 and before real users sign up. The ZIP waits until someone asks | Needed |
 | Once RM5 serves a tenant Star | RM397 An app leans on its chat, and has fewer views | Needed |
 | | RM425 People who came for someone else's app are offered their own, after RM422 | None: its section is the spec |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
-| When users ask, or a problem shows | RM25 The build checks templates | Needed |
-| | RM403 An app has tests that run by themselves | Needed |
-| | RM3 An app's server code runs on its Star, after RM30 | Needed. It and RM367 to RM370 each start from [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) |
-| | RM367 An app calls an outside API with a key it keeps, after RM3 | Needed |
-| | RM368 An app takes webhooks and inbound email at a stable URL, after RM3 | Needed |
-| | RM369 An app runs work on a schedule, after RM3 | Needed |
-| | RM370 An app sends and receives email through its own account, after RM367 and RM368 | Needed |
-| | RM377 Studio reads a private repo, with a token its Galaxy keeps, after RM367 | Needed |
 | When a large app is ready to build | RM374 Effort and coaching on a large app | None: its section is the spec, and its runs are an experiment |
 
-**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM397 follows RM5 too, so that each household trying it has a Star of its own. It came from pre-alpha on 2026-12-23 (Larry). What it finds changes how Studio builds every app, so it does not wait for a user to ask. RM32 and RM25 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20. RM3 and RM367 to RM370 are an app's reach to the outside world. Larry split them out of RM3 on 2026-12-19, so that each piece sits where the need for it arrives, and RM3 comes first of them since the others run on it.
+**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM397 follows RM5 too, so that each household trying it has a Star of its own. It came from pre-alpha on 2026-12-23 (Larry). What it finds changes how Studio builds every app, so it does not wait for a user to ask. RM32 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20.
 
 ## Items in other files
 
-On 2026-12-05 Larry split this file, and each part has a branch and a pull request of its own. This file comes first. [roadmap-agent-generalization.md](roadmap-agent-generalization.md) follows it, then [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md), and [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) comes after them all. An item keeps its number and its name where it went:
+Some of this file's items left it on 2026-12-05, and others on 2026-12-28 (Larry). An item keeps its number and its name where it went:
 
-- **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** RM6, RM15, RM16 and RM26. RM30 is there. RM2 and RM29, an agent in every app, have shipped ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *Shipped*).
-- **In [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md):** RM10, RM14, RM27 and RM28. RM3 was there until 2026-12-19, when it came back here, split.
+- **In [roadmap-later.md](roadmap-later.md):** each item there starts when something calls for it, such as a user who asks.
+  - Left on 2026-12-05: RM6, RM10, RM14, RM16, and RM26 to RM28.
+  - Left on 2026-12-28: RM3, RM25, RM367 to RM370, RM377 and RM403.
+- **In [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md):** the checklist for that release. It waits for this file and not for `roadmap-later.md`.
 - **In [roadmap-pre-alpha.md](roadmap-pre-alpha.md):** RM1, media storage, moved on 2026-12-19, since Jennifer is ready to start Gigi Kaizen and an `Entry` in it needs a photo. RM24, anonymous visitors, moved there the same day and came back the same day: see § *RM24: Anonymous visitors read what anyone may*.
-- **In [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*:** RM11, the R2 archive for the build box's deps, deferred indefinitely, and RM31, ontology migration, which expand and contract replaced on 2026-12-05.
+- **In [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*:** RM11, RM15 and RM31. RM11 is the R2 archive for the build box's deps, deferred indefinitely. RM15 is what is left of the wake check. RM31 is ontology migration, which expand and contract replaced on 2026-12-05.
 - **In [roadmap-backlog.md](roadmap-backlog.md) § *Nebula Studio UI*:** RM13, a person with no name is asked for one, moved on 2026-12-17 to sit beside RM347, whose app login is its first trigger.
 
 ## RM4: The prod ontology install path
@@ -65,7 +59,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 
 - **A tenant Star's source answers the published version**, never the Galaxy's current row, so an unpublished breaking row never reaches a tenant.
 - **A version that stored data does not fit never reaches a Star other than `.dev`, and a tenant's data is never wiped.** The publish checks it, as § *What it builds for expand and contract* says.
-- **The platform's types change the same way.** A platform type such as `_OrgNode` is hashed into every ontology version ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)), so a change to one reaches a Star as a new version. Its contract step is ours to write and to time ([roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md) § *RM27: Retiring the code that writes an old platform shape*).
+- **The platform's types change the same way.** A platform type such as `_OrgNode` is hashed into every ontology version ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)), so a change to one reaches a Star as a new version. Its contract step is ours to write and to time ([roadmap-later.md](roadmap-later.md) § *RM27: Retiring the code that writes an old platform shape*).
 - **A tenant Star's tree holds only its root, stamped with no version, until a publish installs the app's version.** So nothing in the tree needs migrating before that install.
 - **A tenant Star moving to a newly published version runs that version's hook**, as `.dev` does at each landing, so the nodes a new version's code names exist before a page asks for them.
 - **A publish promotes the build's validator and `onNewOntologyVersion` bundle as the build compiled them**, with no second compile apart from the app's own code (Larry, 2026-10-12). [ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md) § *Consequences* says why that risk is accepted.
@@ -75,7 +69,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 - **A check at publish that stored data fits the new version.** The question is whether every value valid under the published types is valid under the new ones. The types are the schema ([ADR-001](../docs/adr/001-typescript-as-schema.md)), so one candidate is to ask the type checker, in the build's own type check, whether each published type is assignable to its new one. Nobody has tried it. The validator lets a key the type does not declare through, so dropping an optional field passes.
 - **What Studio's agent does when the check fails.** It says what does not fit and offers the ways through: make the change an expand, or run a backfill script first and publish after it. It never offers to wipe a tenant's data.
 - **Guidance that teaches the agent the moves,** since the agent writes the ontology: add a field as optional, rename by adding the new field beside the old one, never retype a field in place.
-- **The backfill is a script the agent writes and runs under the user-developer's claims,** so it is attributed and can be undone. [roadmap-agent-generalization.md](roadmap-agent-generalization.md) § *RM30: The agent writes code that runs in a Dynamic Worker* builds the way to run one. Jennifer's first publish needs none, since a tenant Star holds no data yet.
+- **The backfill is a script the agent writes and runs under the user-developer's claims,** so it is attributed and can be undone. [roadmap-later.md](roadmap-later.md) § *RM30: The agent writes code that runs in a Dynamic Worker* builds the way to run one. Jennifer's first publish needs none, since a tenant Star holds no data yet.
 
 **What `publish()` records:** the types, the compiled validator and the app's `dist`, for the published version. The check reads the published types, so no order of versions is needed.
 
@@ -84,7 +78,7 @@ On 2026-12-05 Larry split this file, and each part has a branch and a pull reque
 - **How a change reaches the data of every tenant Star** (Larry, 2026-12-26). He leans to eager migration, and away from migrating a resource when a tab reads it. A backfill script is eager already, but nothing yet says who runs it in every Star.
   - **It runs in each Star before the publish, in batches, and goes on where it stopped.** A batch that looks for what is not yet changed needs no record of its place: "each `Deal` with no `dueDate`", 200 at a time, until none is left.
   - **A new security model is the case he fears most.** Splitting one orgTree node into two, moving resources between them and granting each anew changes no type. So the check that stored data fits passes, and a Star not yet changed goes on showing people what the new model hides. A half-changed Star must never show more than either model allows.
-  - **The platform's own backfills need the same sweep** ([roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md) § *RM27: Retiring the code that writes an old platform shape*).
+  - **The platform's own backfills need the same sweep** ([roadmap-later.md](roadmap-later.md) § *RM27: Retiring the code that writes an old platform shape*).
 - **How it records them.** One candidate is a git tag per published version, since a version is already a git tree id, of the app's folder `src/ontology/`, so git may hold the order with no second file. Another is a Galaxy compile cache, keyed by version, for each published validator: a cache rather than the truth, recompilable from the tagged source. Larry asked on 2026-10-10 whether the history needs a file at all, or whether JSDoc and comments in `src/ontology/types.d.ts` carry the prose. A file, if there is one, is JSONC read with a parser the Worker already has.
 - **What a git remote such as Cloudflare Artifacts would add.** History lives in the Galaxy's SQLite, and a remote would move it off the Durable Object, though under a lower cap ([1 GB on 2026-10-01](https://developers.cloudflare.com/artifacts/platform/limits/)). It would also give a bring-your-own-agent setup a real git server (`archive/nebula-studio.md` § *Enterprise BYO-agent*). Its `fork` could provision a scaffold with its history, so a scaffold upgrade becomes a merge, though whether `fork` copies the bytes is unmeasured. Trying one gets cheaper after the next toolchain bump, since Artifacts gained a local simulator on 2026-11-16 and a test would stop touching our account (`reference/dev-flows.md` § *Findings — Cloudflare Artifacts*). None of this is on this item's critical path (`reference/dev-flows.md`, Decision 6).
 
@@ -109,7 +103,7 @@ Rejected: the outbox as the whole answer, since it cannot hold a value in its qu
 - **The platform supports its current version and the one before it.** A user-developer sees deprecation warnings while their app is one version behind, and moves it in that time.
 - **The version is a setting on the app, not a label in its host.** `almanac.gg.1.lumenize.dev` would need a certificate for each app at each version, and every upgrade would change the app's address.
 - **One Worker serves both versions.** A Durable Object belongs to the Worker that defines it, so a Worker per version would mean copying an app's data at each upgrade.
-- **A platform data type needs no setting.** Each Star already holds the platform types its app was built with, and [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md) § *RM27: Retiring the code that writes an old platform shape* works from those.
+- **A platform data type needs no setting.** Each Star already holds the platform types its app was built with, and [roadmap-later.md](roadmap-later.md) § *RM27: Retiring the code that writes an old platform shape* works from those.
 - **Candidate: a user-developer tries the next version on a `preview` Star,** at `preview.almanac.gg.lumenize.dev`. That slug is reserved, and the app's certificate already covers the host.
 
 **An app too old to connect has to say so.** This part is built before the first publish, or before the next change to the wire protocol if that comes first. A page keeps the client it was built with, so a fix made later never gets into apps already built. Today such an app retries forever:
@@ -304,7 +298,7 @@ What was passed over:
 - **Condition 1 needs nothing.** Studio's agent removes the chat when it is asked to.
 - **Condition 2 needs guidance alone,** which tells Studio's agent to build screens with no forms.
 - **Condition 3 is the one with new work,** and this item builds it:
-  - **A post that shows live data, with a checkbox that works.** RM405 in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) is about charts and layouts a person only reads. This is a first slice of it.
+  - **A post that shows live data, with a checkbox that works.** RM405 in [roadmap-later.md](roadmap-later.md) is about charts and layouts a person only reads. This is a first slice of it.
   - **A post that can be pinned and unpinned.**
   - **A PDF or a printout from a request in the chat.** The PDF itself is RM389's, which shipped 2026-12-27: a page shows a print view and the browser saves it. What is new here is getting there from the chat. The agent could answer with a link to that view (Claude).
 
@@ -443,37 +437,6 @@ All of them lead to the signup page, which says what Lumenize is for ([rm422-sig
 - **`scripts/issues.mjs`:** its header lists the test Worker's standing issues, and `a platform node could not be written` is missing. RM29 gave the message that name on 2026-12-23. On 2026-12-27 every host that raised it was an app from October, whose tables have an older shape.
 - **`npm run audit:mesh-vocab`:** it fails on a line of [rm28-time-series-cube.md](rm28-time-series-cube.md) that says a chart's row is "marked `partial: true`". The line names no `@mesh()` method, so the audit should not match it. Reword the line only if the pattern can't be narrowed.
 
-## RM25: The build checks templates
-
-**Goal:** the build's type check catches a mistake in a generated app's template, and in the props one component passes another, the way `vue-tsc` does. Today `checkVueSfc` (`apps/nebula/container/compiler/sfc-check.ts`) runs tsc over each `.vue` file's `<script setup>` and nothing else, and types every imported `.vue` as `any`.
-
-On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }}`, a click handler handed the event where it takes options, a string bound to a `number` prop, and a required prop left out. `checkVueSfc` reported none of them, though it did report a type error put in the script block. `vue-tsc` 3.3.14 reported every one. Studio's own `.vue` files are checked with `vue-tsc` in `npm run type-check` since `71f9912`.
-
-**Trigger:** a preview breaks on a template mistake the build's check let through. It is designed on what pre-alpha's RM54 shipped 2026-12-20: the build compiles every template as Vapor, and its `sourceCheck` step is a check of its own.
-
-**What it has to answer:**
-
-- **Only the app's own files report.** On the unchanged scaffold, `vue-tsc` reports 190 errors, every one in Mesh's or Resources' server source, because the build box has no Workers types. Today's check keeps to the model's file with `reportFor`, and the new one needs the same.
-- **A false finding holds back a correct app.** A build with type findings stays off `.dev` unless the model passes `{ "preview": true }`, so what the docs and the platform skills teach the model to write goes through the new check before it lands.
-- **It replaces Pass 2 rather than running beside it.** What Pass 1's template compile is still for, once `vue-tsc` reads templates, is part of the work.
-- **It changes the image.** The tooling goes in `apps/nebula/container/compiler/package.json`, which the image installs, so the change ends with a deployed pass (`live.md`).
-
-## RM403: An app has tests that run by themselves
-
-**Goal:** a change that breaks something an app already did is caught before a person meets it (Larry, 2026-12-23). Jennifer asks for a pantry, and the build that adds it also breaks sharing a list. A test shares a list as Sally, looks for it as Sam, and fails. Studio's agent reads that and fixes it in the same turn.
-
-**What exists.** Studio's agent already checks its work by hand. `run_in_tab` runs code in a persona's page of the preview, and each persona is a real member of the `.dev` Star. RM29 has it post to an app's own agent as a persona, and read what that agent did. Nothing keeps what it tried, so the next build starts from nothing. RM336 of [roadmap-backlog.md](roadmap-backlog.md), a run-through shown in a persona's tab, would store its steps, and calls replaying them most of a regression check.
-
-**Trigger:** a change to an app breaks something that worked, and a person finds it. It could also come with the publish path (RM4, RM5), since that is where a break starts to cost a tenant.
-
-**What it has to answer:**
-
-- **What a test is.** The nearest thing today is the code the agent hands `run_in_tab`. A test could be that, kept as a file in the app's Workspace with the persona it runs as.
-- **Who writes them, and what the user-developer sees.** Most are not coders. "Sam can see a list Sally shared with him" is what Jennifer would read and agree to.
-- **What data they run on.** They share the `.dev` Star with whoever is trying the app, so a test must not leave its lists behind or trip over someone else's.
-- **What runs them.** `run_in_tab` needs a Studio tab that is open. That holds while someone is building, and not for a run at night or before a publish.
-- **How the app's agent is tested.** Its words differ from run to run. So a test looks at what it did, such as bananas being on the list.
-
 ## RM374: Effort and coaching on a large app
 
 **Goal:** know whether Studio's model should think more on an app much larger than the ones measured. Since 2026-12-20 the model runs at low effort with five lines on working efficiently in its tool contract (pre-alpha's § *Shipped*, RM373). That was measured on one small app, shared shopping lists, and on one change to it.
@@ -495,66 +458,6 @@ Report cost per app landed, minutes, and how many apps landed, for the first bui
 - **Gigi Kaizen's spec may be too well defined to be a fair test** (Larry, 2026-12-20). A second request, cut down to a paragraph of the same spec, shows what the model does when it must decide the design itself.
 
 **Where the earlier runs are.** [experiments/freehand-studio/RESULTS.md](../experiments/freehand-studio/RESULTS.md), § *Evolving the baseline*. The branch `experiment-freehand-studio` holds the boot variables that set the effort and the coaching for one run, the change turn in `shared-lists-turn`, and the tally script. It never merges, so this item starts by bringing those onto an experiment branch of its own.
-
-## RM3: An app's server code runs on its Star
-
-**Goal:** an app has server code of its own. Its Star loads that code as a Dynamic Worker facet and hands it a capability `env`, so it can answer a request or run work with no page open. RM367 to RM370 each run on it. Until 2026-12-19 this row was all of an app's outside-world connectivity, in [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md). Larry split it that day.
-
-**Trigger:** the first of RM367 to RM370 that a user asks for. Larry expects the first pre-alpha users to ask, one for `fetch` and one for email.
-
-**Needs:** RM30, in [roadmap-agent-generalization.md](roadmap-agent-generalization.md), whose sandbox and call surface this extends. RM30 runs a short script the agent writes for one turn. This runs code from the app's source, loaded for as long as the Star serves requests.
-
-**Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 2 — App-server facet runtime*, written in June, before RM30. Each of RM3 and RM367 to RM370 lands the guidance for its own piece, which that file gathered as § *Phase 7 — Studio-agent docs*.
-
-## RM367: An app calls an outside API with a key it keeps
-
-**Goal:** an app's server code calls an outside API with `fetch`, using a key its user-developer stored. Every request leaves through one broker Nebula controls, which holds the allow-list and refuses private addresses. A web search is one such call.
-
-**Trigger:** a user asks for `fetch`.
-
-**Needs:** RM3.
-
-**Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 1 — Two-level secrets vault* and § *Phase 3 — Egress broker*.
-
-## RM368: An app takes webhooks and inbound email at a stable URL
-
-**Goal:** a webhook or a forwarded email reaches an app's server code as a request, at a URL that does not change. The app checks the sender's signature with a helper we ship.
-
-**Trigger:** a user's app needs to hear from an outside service, such as a payment provider or an inbound email.
-
-**Needs:** RM3, and the inbound spike the design file names, which is not written.
-
-**Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 4 — Ingress router*, and `verifyWebhook` in § *Phase 6 — Security stdlib*. [roadmap-backlog.md](roadmap-backlog.md), row RM70, would have that helper speak Standard Webhooks, so an app takes MCP Events with no new mechanism.
-
-## RM369: An app runs work on a schedule
-
-**Goal:** an app's server code runs on a schedule, such as a daily pull or a reminder.
-
-**Trigger:** a user asks for scheduled work.
-
-**Needs:** RM3.
-
-**Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 5 — Scheduler*.
-
-## RM370: An app sends and receives email through its own account
-
-**Goal:** Studio's agent wires an app to send through the user-developer's own email provider and to receive the mail it forwards. The account, its domain and its reputation are the user-developer's, so Nebula owns none of the deliverability.
-
-**Trigger:** a user asks for email.
-
-**Needs:** RM367 and RM368.
-
-**Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 8 — Email recipe end-to-end*, and its § *Open forks* on the provider and the domain.
-
-## RM377: Studio reads a private repo
-
-**Goal:** a user-developer adds a private git repo as a reference, with a read-only token for that one repo. The Galaxy keeps the token encrypted and sends it only to the repo's host. It reaches no model, post, log line or file.
-
-**Trigger:** a user-developer whose spec cannot be public. Until then a reference is a public repo (Larry, 2026-12-21).
-
-**Needs:** RM367's vault, and a place in Studio to type a secret.
-
-**Starting point:** [archive/rm376-studio-clones-and-pulls-an-external-git-repo.md](archive/rm376-studio-clones-and-pulls-an-external-git-repo.md) § *Beyond this task*, which says why a token belongs to its address. A clone with a token is unchecked (`git show d759b0e:experiments/experiment-git-clone-in-do/RESULTS.md`).
 
 ## RM20: Data-bound generation
 
