@@ -4,6 +4,7 @@ import { playwright } from '@vitest/browser-playwright';
 import swc from 'unplugin-swc';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
+import Icons from 'unplugin-icons/vite';
 import { installLocalhostLookup } from './harness/lib/localhost-lookup.ts';
 import { closeWhilePicturesLoad, printPaper, whatMovesAsModalOpens } from './test/chromium/paper/open-paper.ts';
 
@@ -266,11 +267,12 @@ export default defineConfig({
       // Studio's vite in front of it. Distinct from the Node-side `browser`
       // project above (which lives under test/browser/**). swc for the @mesh()
       // decorators NebulaClient carries. The vue plugin compiles every `.vue` file as
-      // Vapor, for the construct fixtures under test/chromium/vapor/. Tailwind compiles the
+      // Vapor, for the construct fixtures under test/chromium/vapor/, and the icons plugin serves
+      // the icons our own pages import. Tailwind compiles the
       // stylesheet of the page print.test.ts prints, the one page here that has any.
       {
         extends: true,
-        plugins: [vue({ features: { vapor: true } }), swcPlugin, tailwindcss()],
+        plugins: [vue({ features: { vapor: true } }), Icons({ compiler: 'vue-vapor' }), swcPlugin, tailwindcss()],
         // Single Vue reactivity graph: the factory imports @vue/reactivity
         // directly while the Q1–Q5 harness loads the
         // compiler-included vue.esm-bundler build. Dedupe defends against Vite's

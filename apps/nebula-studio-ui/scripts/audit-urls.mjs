@@ -34,8 +34,10 @@ const PATTERN = /\b(?:window\.)?(?:location|history)\.(?:pathname|search|hash|hr
 
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PATHS = [...Object.values(PLATFORM_PAGES), ...Object.values(SCOPE_PAGES)];
+/** A declared path as a pattern. A value it names, the `:app` in `/setup/:app`, stands for whatever is written there. */
+const pathPattern = (path) => escaped(path).replace(/:\w+/g, '[^"\'`?#]*');
 // A declared path, from where some text or a `${…}` ends to where the path does.
-const PAGE_PATH = new RegExp(`(?:^|["'\`}])(?:${PATHS.map(escaped).join('|')})(?=["'\`?#$]|$)`);
+const PAGE_PATH = new RegExp(`(?:^|["'\`}])(?:${PATHS.map(pathPattern).join('|')})(?=["'\`?#$]|$)`);
 
 /** The arguments of the call whose `(` is at `open`, by counting brackets. */
 function argumentsAt(text, open) {
@@ -85,7 +87,9 @@ function selftest() {
     ['a path with its query added', 'leaveTo(`/auth/logout${all ? "?everywhere=1" : ""}`);', true],
     ["a client's own move", 'window.location.assign(`${platformOrigin}/auth/login`);', true],
     ['a call over several lines', "leaveTo(\n  platformUrl(\n    '/auth/login',\n  ),\n);", true],
+    ['a path that holds a value', 'leaveTo(`${origin}/setup/${app}`);', true],
     ['a page named', `<a :href="platformUrl('login')">Sign in</a>`, false],
+    ['a page named with its value', "leaveTo(scopeUrl(account, { page: 'setup', app }));", false],
     ['a dialog named', "leaveTo(scopeUrl(m.scope, { dialog: 'app' }));", false],
     ['a page the server named', 'leaveTo(redirect);', false],
     ['a POST to a route', "await fetch('/auth/logout', { method: 'POST' });", false],

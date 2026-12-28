@@ -16,18 +16,13 @@
  */
 import { ref, computed } from 'vue';
 import Loader2 from '~icons/lucide/loader-2';
-import ImagePlus from '~icons/lucide/image-plus';
 import { picturePath } from '@lumenize/nebula/client';
 import { isTransactionRefusedError } from '@lumenize/resources/client';
 import { versionOf } from './about-form';
 import { Modal } from '@lumenize/ui';
-
-/** What Save writes: every field of `_About` is optional, and a blank one is left out. */
-export interface AboutValue {
-  name: string;
-  picture?: string;
-  description?: string;
-}
+import PicturePicker from './PicturePicker.vue';
+import { pictureUpload } from './picture-upload';
+import type { PartValues } from './setup-part';
 
 /** The `_About` as the store holds it once it has arrived. */
 export interface AboutEntry {
@@ -44,8 +39,8 @@ const props = defineProps<{
   entry: AboutEntry;
   /** Shrinks and uploads a picked file, resolving with the path the picture route returned. */
   upload: (file: File) => Promise<string>;
-  /** Writes the value as an update from `validFrom`, rejecting with the host's refusal. */
-  save: (value: AboutValue, validFrom: string | undefined) => Promise<void>;
+  /** Writes the value, with a blank field left out, as an update from `validFrom`, rejecting with the host's refusal. */
+  save: (value: PartValues, validFrom: string | undefined) => Promise<void>;
 }>();
 
 const emit = defineEmits<{
@@ -57,31 +52,14 @@ const emit = defineEmits<{
 // Copied from the Resource once, here: the form is mounted fresh each time it opens.
 const opened = props.entry.value ?? {};
 const name = ref(typeof opened.name === 'string' ? opened.name : '');
-const picture = ref<string | undefined>(picturePath(opened.picture));
 const description = ref(typeof opened.description === 'string' ? opened.description : '');
-const uploading = ref(false);
 const saving = ref(false);
 const error = ref<string | undefined>();
+const { picture, uploading, choose: onPictureChosen } = pictureUpload(picturePath(opened.picture), props.upload, error);
 /** The version the fields were copied from, which Save names; a conflict moves it to the refusal's moment. */
 const filledFrom = ref<string | undefined>(versionOf(props.entry));
 
 const canSave = computed(() => name.value.trim() !== '' && !saving.value && !uploading.value);
-
-async function onPictureChosen(e: Event) {
-  const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = ''; // so picking the same file again still fires `change`
-  if (!file) return;
-  uploading.value = true;
-  error.value = undefined;
-  try {
-    picture.value = await props.upload(file);
-  } catch (err) {
-    error.value = `Could not upload that picture: ${(err as Error).message}`;
-  } finally {
-    uploading.value = false;
-  }
-}
 
 async function onSave() {
   if (!canSave.value) return;
@@ -116,23 +94,7 @@ async function onSave() {
       </p>
 
       <div class="flex items-start gap-4 py-2">
-        <div class="flex flex-col items-center gap-1 shrink-0">
-          <label class="btn btn-ghost size-16 cursor-pointer p-0" data-testid="about-picture">
-            <span class="sr-only">Choose a picture</span>
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/gif,image/webp"
-              class="hidden"
-              data-testid="about-picture-input"
-              :disabled="uploading || saving"
-              @change="onPictureChosen"
-            />
-            <Loader2 v-if="uploading" class="size-6 animate-spin" />
-            <img v-else-if="picture" :src="picture" alt="" class="size-14 rounded-box object-cover" data-testid="about-picture-img" />
-            <span v-else class="size-14 rounded-box bg-base-300 grid place-items-center"><ImagePlus class="size-7 opacity-70" /></span>
-          </label>
-          <span class="text-xs opacity-60">Picture</span>
-        </div>
+        <PicturePicker :of="kind" :picture="picture" :uploading="uploading" :disabled="saving" test-id="about-picture" @choose="onPictureChosen" />
 
         <form class="flex-1 space-y-2" @submit.prevent="onSave">
           <fieldset class="fieldset">

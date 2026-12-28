@@ -155,7 +155,9 @@ export default defineConfig({
   // esbuild under vite 6) — the package changed, the hazard did not: neither transforms
   // stage-3 decorators, so without this the prebundle wins the race and SWC never sees
   // them. Dev-server-only knob; the production build is covered by the plugin itself.
-  optimizeDeps: { exclude: ["@lumenize/nebula", "@lumenize/resources", "@lumenize/mesh"] },
+  // `@vue/reactivity` is imported only from an excluded package, so vite's scan misses it. Found later,
+  // it reloads every open page, and one that is waiting for a new host forgets where it was going.
+  optimizeDeps: { exclude: ["@lumenize/nebula", "@lumenize/resources", "@lumenize/mesh"], include: ["@vue/reactivity"] },
   server: {
     port: 5174,
     strictPort: true,

@@ -19,7 +19,8 @@
  * **Every move into a scope's host waits for that host to answer** (`HostWait`). An Accept moves to
  * the accepted row's own page, so a ticket-backed signup lands on its account's page, as a claim's
  * link does. The account's host answers at once; an app's may still be waiting for its
- * certificate, so the count-up shows instead of a certificate error.
+ * certificate. Someone who may write at the app's account then waits on its setup page there, and
+ * anyone else on the count-up here, instead of a certificate error.
  *
  * ⚠️ **Accept re-reads the summary before it navigates or re-renders.** Taking up a membership can
  * change what the tree contains rather than just how one row looks — accepting the platform root
@@ -37,6 +38,7 @@ import { mayGoStraightIn } from './routes';
 import HostWait from '../HostWait.vue';
 import {
   modalFlavorFor, surfaceFor, rendersExpanded, homeFastForward, needsFreshLogin, offersAccountActions, offersAppDelete,
+  setupAppFor,
   type HomeSummary, type ScopeNode,
 } from './home-logic';
 
@@ -60,8 +62,13 @@ const pending = ref<ScopeNode | undefined>(); // the row whose modal is open
 const pendingNickname = ref('');
 const pendingName = ref('');
 const accepting = ref(false);
-/** The app this page is entering once its host answers. */
+/** The scope whose page this one is entering once its host answers. */
 const waitingFor = ref<string | undefined>();
+/** Where that wait is held, for someone who may write at the app's account. */
+const setupUrl = computed(() => {
+  const setup = waitingFor.value === undefined ? undefined : setupAppFor(waitingFor.value, home.value?.held ?? []);
+  return setup && scopeUrl(setup.account, { page: 'setup', app: setup.app });
+});
 
 /**
  * Pending memberships no summary lists — the browser holds their cookies but no accepted one that
@@ -115,9 +122,9 @@ async function openConsent(node: ScopeNode) {
  *  cookie that opens it. */
 function openOrEnter(node: ScopeNode) {
   if (modalFlavorFor(node)) { void openConsent(node); return; }
-  const surface = surfaceFor(node, (s) => scopeUrl(s));
+  const surface = surfaceFor(node);
   if (!surface) return;
-  if (marked(node)) leaveTo(platformUrl('login', { return_to: surface }));
+  if (marked(node)) leaveTo(platformUrl('login', { return_to: scopeUrl(surface) }));
   else waitingFor.value = surface;
 }
 
@@ -142,7 +149,7 @@ async function accept(names: { nickname: string; name?: string }) {
     pending.value = undefined;
     // The accepted row's own page, even where a fresh visit would fast-forward past it: a founder
     // accepting a ticket's claim lands on the account's page, which asks for the account's name.
-    const target = surfaceFor(node, (s) => scopeUrl(s));
+    const target = surfaceFor(node);
     if (target) { leaving = true; waitingFor.value = target; }
   } catch {
     error.value = 'Could not reach the server. Try again.';
@@ -159,7 +166,7 @@ onMounted(async () => {
     home.value = loaded;
 
     // One accepted place to work and nothing else: they came to use it, not to choose between one option.
-    const straightIn = mayGoStraightIn(viewState.value.pathname) ? homeFastForward(loaded, (s) => scopeUrl(s)) : undefined;
+    const straightIn = mayGoStraightIn(viewState.value.pathname) ? homeFastForward(loaded) : undefined;
     if (straightIn) { waitingFor.value = straightIn; return; }
 
     // A lone pending membership and nothing else — a signup's, typically — opens its consent at
@@ -176,7 +183,7 @@ onMounted(async () => {
 
 <template>
   <div class="w-full max-w-2xl mx-auto space-y-4">
-    <HostWait v-if="waitingFor" :url="waitingFor" />
+    <HostWait v-if="waitingFor" :url="scopeUrl(waitingFor)" :setup-url="setupUrl" />
 
     <p v-if="loading" class="text-center text-base-content/70">Loading…</p>
 
@@ -214,7 +221,7 @@ onMounted(async () => {
                 <div class="flex items-center gap-1">
                   <button
                     class="btn btn-ghost flex-1 justify-start"
-                    :disabled="!modalFlavorFor(m) && !surfaceFor(m, scopeUrl)"
+                    :disabled="!modalFlavorFor(m) && !surfaceFor(m)"
                     @click="openOrEnter(m)"
                   >
                     <span class="font-mono">{{ m.scope }}</span>
@@ -248,7 +255,7 @@ onMounted(async () => {
                   <li v-for="c in m.children" :key="c.scope" data-testid="home-row" :data-scope="c.scope" class="flex items-center gap-1">
                     <button
                       class="btn btn-ghost btn-sm flex-1 justify-start"
-                      :disabled="!surfaceFor(c, scopeUrl)"
+                      :disabled="!surfaceFor(c)"
                       @click="openOrEnter(c)"
                     >
                       <span class="font-mono">{{ c.scope }}</span>
@@ -269,7 +276,7 @@ onMounted(async () => {
                     <li v-for="c in m.children" :key="c.scope" data-testid="home-row" :data-scope="c.scope" class="flex items-center gap-1">
                       <button
                         class="btn btn-ghost btn-sm flex-1 justify-start"
-                        :disabled="!surfaceFor(c, scopeUrl)"
+                        :disabled="!surfaceFor(c)"
                         @click="openOrEnter(c)"
                       >
                         <span class="font-mono">{{ c.scope }}</span>

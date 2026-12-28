@@ -21,9 +21,10 @@ so that there is one way.
   it: `pageQuery('login', 'return_to')`.
 - **`forgetQuery(names)`** — drops a parameter the URL must not keep once read, such as a link's
   `token`, in place and with no history entry.
-- **`leaveTo(url)`** — the only cross-document move (into an app, to login, to Home). A full load on
-  purpose: a different scope is a different socket and token, and the auth screens are a different
-  bundle. It exists so those moves stay visible and countable.
+- **`leaveTo(url, { replace })`** — the only cross-document move (into an app, to login, to Home). A
+  full load on purpose: a different scope is a different socket and token, and the auth screens are a
+  different bundle. It exists so those moves stay visible and countable. `replace` drops the page being
+  left from the history, for a page nobody should come Back to: a wait that is over.
 - **`platformUrl(page, query)`, `scopeUrl(scope, { page, dialog })` and `personaUrl(scope, persona)`**
   — spell another page's URL. The first two take a declared page's name, never a path (below). The
   host is the scope (ADR-021), so on `lumenize.dev`, `scopeUrl('acme.crm')` is
@@ -39,6 +40,10 @@ table in `src/auth/routes.ts` are all made from. Our own pages on a scope's host
 - **A link MUST name its page**, and MUST NOT spell its path: `platformUrl('logout', { everywhere: true })`
   is `https://platform.lumenize.dev/auth/logout?everywhere=1`. A page declares what it reads from its
   query in `PlatformPageQuery`, so a value the page never reads does not compile either, and the page reads it back through `pageQuery`.
+- **A page whose path holds a value is declared with its place marked,** `setup: '/setup/:app'`, and a
+  link hands the value over: `scopeUrl('acme', { page: 'setup', app: 'crm' })` is
+  `https://acme.lumenize.dev/setup/crm`. `setupApp(pathname)` reads it back. It answers `null` for
+  anything that is no slug, since the page spells a host from it.
 - **A dialog opened by a link is named the same way:** `scopeUrl('acme.crm', { dialog: 'app' })` is the
   app's page with its settings open.
 - **A URL the server hands over is the exception.** A link's `redirect` goes to `leaveTo` whole.

@@ -11,6 +11,7 @@
  *
  * @see tasks/archive/claude-live-verification.md — Phase 2
  */
+import assert from 'node:assert/strict';
 import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -22,6 +23,7 @@ import { hearBrowser } from './page-check';
 import { within } from './within';
 import { claimedUniverses, nameOfSlug } from '../../test/lib/email-login';
 import { NEW_HOST_TIMEOUT_MS } from './wait-for-host';
+import { ANSWERS_IN_A_ROW } from '../../../nebula-studio-ui/src/host-wait';
 import type { ScenarioApp } from './kept-apps';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with `npm run dev`.
 import { LOCAL_ORIGIN } from '../../scripts/local-config.mjs';
@@ -265,8 +267,8 @@ export async function signUpInBrowser(
   // The account's host answers as soon as the account exists, in both venues.
   await page.waitForURL((u) => u.hostname === hostOf(opts.universe), { timeout: 30_000 });
   await answerAboutForm(page, opts.later ? 'later' : (opts.accountName ?? nameOfSlug(opts.universe)));
-  // A deployed app's host answers once its certificate is issued, which the page waits out with a
-  // count-up. A local host answers at once.
+  // A deployed app's host answers once its certificate is issued. The founder waits that out on the
+  // app's setup page, which opens Studio by itself. A local host answers at once.
   await page.locator(`[data-testid="universe-app"][data-scope="${galaxy}"]`).click({ timeout: 30_000 });
   await page.waitForURL((u) => u.hostname === hostOf(galaxy), { timeout: NEW_HOST_TIMEOUT_MS });
   await answerAboutForm(page, opts.later ? 'later' : (opts.appName ?? nameOfSlug(opts.appSlug)));
@@ -373,6 +375,42 @@ export async function acceptInviteInBrowser(browser: Browser, invite: string, ni
   await page.getByTestId('consent-accept').click();
   await page.waitForURL((u) => u.origin === scopeOrigin, { timeout: 60_000 });
   return page;
+}
+
+/** What {@link steerHost} did with a page's requests to one host, filled in as they are made. */
+export interface HostSteering {
+  /** Each request in order, up to the page's own move to the host: whether it was failed or let
+   *  through, and `opened` for that move. */
+  log: ('failed' | 'answered' | 'opened')[];
+  /** Fail no request from here on. */
+  answer(): void;
+}
+
+/**
+ * Fail a page's requests to `origin`, its move there included, until `answer()` is called, or those
+ * `fails` picks by their number, counted from 1. A new app's host refuses connections this way until
+ * its certificate is served, which a local stack never waits for. Every answer that arrives is the
+ * host's own. Only a local limb may use it, since a deployed host has the real wait, and it asserts
+ * on `log` ({@link movedOnceReady}).
+ */
+export async function steerHost(page: Page, origin: string, fails: (n: number) => boolean = () => true): Promise<HostSteering> {
+  const log: HostSteering['log'] = [];
+  await page.route((url) => url.origin === origin, async (route) => {
+    if (log.includes('opened')) return route.continue();
+    if (fails(log.length + 1)) { log.push('failed'); return route.abort('connectionclosed'); }
+    log.push(route.request().isNavigationRequest() ? 'opened' : 'answered');
+    return route.continue();
+  });
+  return { log, answer: () => { fails = () => false; } };
+}
+
+/** Fails unless the page met a failure from the host, then as many answers in a row as make a host
+ *  ready, and only then moved there. */
+export function movedOnceReady({ log }: HostSteering): void {
+  const ready = Array<string>(ANSWERS_IN_A_ROW).fill('answered');
+  assert.ok(log.includes('failed'), `the page must have met a failure from the host: ${log.join(', ')}`);
+  assert.deepEqual(log.slice(log.lastIndexOf('failed') + 1), [...ready, 'opened'],
+    `after its last failure the host must answer ${ready.length} times, and then the page moves: ${log.join(', ')}`);
 }
 
 /** What {@link holdFrames} did, filled in as the page's frames arrive. */

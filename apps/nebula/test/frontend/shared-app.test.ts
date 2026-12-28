@@ -2,9 +2,9 @@
  * The `/live` harness's shared app and host wait (`harness/lib/shared-app-record.ts`,
  * `harness/lib/wait-for-host.ts`).
  *
- * In the Node lane, since what they decide is a key, a file and a retry: a local sweep boots a stack
+ * In the Node lane, since what they decide is a key, a file and a count: a local sweep boots a stack
  * per scenario, so no running system can show two scenarios sharing an app before a deployed run,
- * and a local host answers the first probe.
+ * and a local host never misses a probe.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync } from 'node:fs';
@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cachedApp, sharedAppKey, type SharedApp } from '../../harness/lib/shared-app-record';
 import { waitForHost } from '../../harness/lib/wait-for-host';
+import { ANSWERS_IN_A_ROW } from '../../../nebula-studio-ui/src/host-wait';
 
 describe('the shared app', () => {
   it('is one app per stack and run, and a new stack never inherits it', async () => {
@@ -34,17 +35,15 @@ describe('the shared app', () => {
 });
 
 describe('waitForHost', () => {
-  it('keeps probing while the host fails, and returns once it answers', async () => {
+  it('returns once the host has answered several times in a row, as the pages do', async () => {
     let probes = 0;
-    await waitForHost('https://crm.acme.lumenize-test.dev/gateway', {
-      intervalMs: 1, probe: async () => { if (++probes < 3) throw new TypeError('fetch failed'); },
-    });
-    expect(probes).toBe(3);
+    await waitForHost('https://crm.acme.lumenize-test.dev/gateway', { probe: async () => { probes++; } });
+    expect(probes).toBe(ANSWERS_IN_A_ROW);
   });
 
-  it('gives up past its timeout, naming the host', async () => {
+  it('gives up past its timeout, naming the host and what the last probe met', async () => {
     await expect(waitForHost('https://crm.acme.lumenize-test.dev/', {
-      intervalMs: 1, timeoutMs: 20, probe: async () => { throw new TypeError('fetch failed'); },
-    })).rejects.toThrow(/https:\/\/crm\.acme\.lumenize-test\.dev never answered/);
+      timeoutMs: 20, probe: async () => { throw new TypeError('fetch failed'); },
+    })).rejects.toThrow(/https:\/\/crm\.acme\.lumenize-test\.dev never answered: fetch failed/);
   });
 });

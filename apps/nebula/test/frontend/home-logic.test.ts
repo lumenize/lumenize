@@ -14,20 +14,17 @@
  *  - **Whether a row needs a fresh login.** Opening a row this browser holds no cookie for only
  *    answers 401 on its host, so Home marks it rather than sending the person there blind.
  *
- * Every surface is a scope's own host now, so `surfaceFor` and `fastForwardTarget` take the function
- * that spells one, and the tests pass a stand-in that names the scope it was asked for. Retired with
- * the path-scoped cookies it worked around: the hand-off hint (`authHintFor`), which told Studio
+ * Every surface is a scope's own host, so `surfaceFor` and `fastForwardTarget` name the scope and
+ * the page spells it. Retired with the path-scoped cookies it worked around: the hand-off hint (`authHintFor`), which told Studio
  * which cookie a destination's refresh should spend; every page's refresh now sends them all.
  */
 import { describe, it, expect } from 'vitest';
 import {
   modalFlavorFor, canAccept, surfaceFor, rendersExpanded, fastForwardTarget, pendingFor, homeFastForward,
-  needsFreshLogin, offersAccountActions, offersAppDelete, RENDER_ALL_THRESHOLD, PLATFORM_SCOPE, type ScopeNode, type ScopeSummary, type HomeSummary,
+  needsFreshLogin, setupAppFor, offersAccountActions, offersAppDelete, RENDER_ALL_THRESHOLD, PLATFORM_SCOPE, type ScopeNode, type ScopeSummary, type HomeSummary,
 } from '../../../nebula-studio-ui/src/auth/home-logic';
 
 const node = (over: Partial<ScopeNode> & { scope: string; tier: ScopeNode['tier'] }): ScopeNode => over;
-/** A stand-in for the host-spelling function: names the scope it was asked for. */
-const urlFor = (scope: string) => `host-of:${scope}`;
 
 describe('which consent modal a row needs', () => {
   it('an unaccepted INVITED membership gets the invite flavor', () => {
@@ -74,12 +71,12 @@ describe('Accept is gated on the checkbox', () => {
 
 describe('where a row goes', () => {
   it('a Star goes to its app and a Galaxy to its Studio, each on its own host', () => {
-    expect(surfaceFor(node({ scope: 'acme.crm.acct', tier: 'star' }), urlFor)).toBe('host-of:acme.crm.acct');
-    expect(surfaceFor(node({ scope: 'acme.crm', tier: 'galaxy' }), urlFor)).toBe('host-of:acme.crm');
+    expect(surfaceFor(node({ scope: 'acme.crm.acct', tier: 'star' }))).toBe('acme.crm.acct');
+    expect(surfaceFor(node({ scope: 'acme.crm', tier: 'galaxy' }))).toBe('acme.crm');
   });
 
   it('a Universe goes to its own page', () => {
-    expect(surfaceFor(node({ scope: 'acme', tier: 'universe' }), urlFor)).toBe('host-of:acme');
+    expect(surfaceFor(node({ scope: 'acme', tier: 'universe' }))).toBe('acme');
   });
 
   it('the platform root has NO surface — the one universe that is surfaceless', () => {
@@ -87,7 +84,7 @@ describe('where a row goes', () => {
     // Reds against removing the `scope === PLATFORM_SCOPE` line: without it the platform root becomes
     // clickable into a host no scope spells. The input is reachable — the server always delivers
     // `_platform` as a one-segment universe — so this test can fail.
-    expect(surfaceFor(node({ scope: PLATFORM_SCOPE, tier: 'universe' }), urlFor)).toBeUndefined();
+    expect(surfaceFor(node({ scope: PLATFORM_SCOPE, tier: 'universe' }))).toBeUndefined();
   });
 });
 
@@ -107,7 +104,7 @@ describe('the fast-forward past Home', () => {
   it('one ACCEPTED Star skips Home', () => {
     expect(fastForwardTarget(summary([
       node({ scope: 'acme.crm.acct', tier: 'star', accepted: true }),
-    ]), urlFor)).toBe('host-of:acme.crm.acct');
+    ]))).toBe('acme.crm.acct');
   });
 
   it('one UNACCEPTED Star does NOT skip Home', () => {
@@ -116,7 +113,7 @@ describe('the fast-forward past Home', () => {
     // way to accept. Reds against dropping the `accepted` conjunct.
     expect(fastForwardTarget(summary([
       node({ scope: 'acme.crm.acct', tier: 'star', accepted: false }),
-    ]), urlFor)).toBeUndefined();
+    ]))).toBeUndefined();
   });
 
   it("one ACCEPTED Universe with no app skips Home to the account's page", () => {
@@ -125,7 +122,7 @@ describe('the fast-forward past Home', () => {
     // pre-alpha targets on an unclickable label.
     expect(fastForwardTarget(summary([
       node({ scope: 'acme', tier: 'universe', accepted: true, children: [] }),
-    ]), urlFor)).toBe('host-of:acme');
+    ]))).toBe('acme');
   });
 
   it("one ACCEPTED Universe holding exactly one app skips Home into that app's Studio", () => {
@@ -133,24 +130,24 @@ describe('the fast-forward past Home', () => {
     // place to work is the app. Reds against stopping at the universe page.
     expect(fastForwardTarget(summary([
       node({ scope: 'acme', tier: 'universe', accepted: true, children: [node({ scope: 'acme.crm', tier: 'galaxy' })] }),
-    ]), urlFor)).toBe('host-of:acme.crm');
+    ]))).toBe('acme.crm');
   });
 
   it('a Universe with two apps, or more than the level shows, goes to its page to choose', () => {
     expect(fastForwardTarget(summary([node({
       scope: 'acme', tier: 'universe', accepted: true,
       children: [node({ scope: 'acme.crm', tier: 'galaxy' }), node({ scope: 'acme.web', tier: 'galaxy' })],
-    })]), urlFor)).toBe('host-of:acme');
+    })]))).toBe('acme');
     // One app listed of three the frontier counts: the person has a choice the level does not show.
     expect(fastForwardTarget(summary([node({
       scope: 'acme', tier: 'universe', accepted: true, childCount: 3, children: [node({ scope: 'acme.crm', tier: 'galaxy' })],
-    })]), urlFor)).toBe('host-of:acme');
+    })]))).toBe('acme');
   });
 
   it('one accepted GALAXY skips Home to its Studio', () => {
     expect(fastForwardTarget(summary([
       node({ scope: 'acme.crm', tier: 'galaxy', accepted: true }),
-    ]), urlFor)).toBe('host-of:acme.crm');
+    ]))).toBe('acme.crm');
   });
 
   it('a lone accepted PLATFORM membership stays on Home — it has no surface', () => {
@@ -158,14 +155,14 @@ describe('the fast-forward past Home', () => {
     // `/_platform`. Home renders instead, with the platform row unclickable.
     expect(fastForwardTarget(summary([
       node({ scope: PLATFORM_SCOPE, tier: 'universe', accepted: true }),
-    ]), urlFor)).toBeUndefined();
+    ]))).toBeUndefined();
   });
 
   it('two memberships never skip Home, even when both are accepted Stars', () => {
     expect(fastForwardTarget(summary([
       node({ scope: 'a.b.c', tier: 'star', accepted: true }),
       node({ scope: 'd.e.f', tier: 'star', accepted: true }),
-    ]), urlFor)).toBeUndefined();
+    ]))).toBeUndefined();
   });
 
   it('memberships spread across two ADDRESSES are still two memberships', () => {
@@ -176,7 +173,7 @@ describe('the fast-forward past Home', () => {
         { email: 'a@example.com', memberships: [node({ scope: 'a.b.c', tier: 'star', accepted: true })] },
         { email: 'b@example.com', memberships: [node({ scope: 'd.e.f', tier: 'star', accepted: true })] },
       ],
-    }, urlFor)).toBeUndefined();
+    })).toBeUndefined();
   });
 });
 
@@ -188,13 +185,13 @@ describe("Home's fast-forward across the browser's profiles", () => {
   const account = node({ scope: 'acme', tier: 'universe', accepted: true, children: [node({ scope: 'acme.crm', tier: 'galaxy' })] });
 
   it('one profile with one membership and nothing pending skips Home', () => {
-    expect(homeFastForward(home([[account]]), urlFor), 'the lone account').toBe('host-of:acme.crm');
+    expect(homeFastForward(home([[account]])), 'the lone account').toBe('acme.crm');
   });
 
   it('a pending membership, or a second profile, keeps Home', () => {
     const other = node({ scope: 'globex', tier: 'universe', accepted: true, children: [] });
-    expect(homeFastForward(home([[account]], ['initech']), urlFor), 'with a membership pending').toBeUndefined();
-    expect(homeFastForward(home([[account], [other]]), urlFor), 'with a second profile').toBeUndefined();
+    expect(homeFastForward(home([[account]], ['initech'])), 'with a membership pending').toBeUndefined();
+    expect(homeFastForward(home([[account], [other]])), 'with a second profile').toBeUndefined();
   });
 });
 
@@ -222,6 +219,24 @@ describe('which rows need a fresh login', () => {
     expect(needsFreshLogin(row('acme.crm.t1'), [])).toBe(true);
     // `acme` must not cover `acme-2` — the naive `startsWith` gets this wrong.
     expect(needsFreshLogin(row('acme-2.crm.t1'), [{ scope: 'acme', scopeAdmin: true }])).toBe(true);
+  });
+});
+
+describe('where a person waits for a new app', () => {
+  // The setup page is at the app's account, so it takes a cookie of this browser holding dominion
+  // over the account. The plain wait is `undefined`. `waiting-page` drives one of each.
+  const CRM = { account: 'acme', app: 'crm' };
+  it.each([
+    ["the account's admin, for an app of theirs", 'acme.crm', [{ scope: 'acme', scopeAdmin: true }], CRM],
+    ['a superuser, for anyone\'s app', 'acme.crm', [{ scope: PLATFORM_SCOPE, scopeAdmin: true }], CRM],
+    ['someone invited to the app alone', 'acme.crm', [{ scope: 'acme.crm', scopeAdmin: false }], undefined],
+    ["the app's own admin", 'acme.crm', [{ scope: 'acme.crm', scopeAdmin: true }], undefined],
+    ['a plain member of the account', 'acme.crm', [{ scope: 'acme', scopeAdmin: false }], undefined],
+    ["the admin of an account whose name only begins alike", 'acme-2.crm', [{ scope: 'acme', scopeAdmin: true }], undefined],
+    ["the account's admin, for its own page", 'acme', [{ scope: 'acme', scopeAdmin: true }], undefined],
+    ["the account's admin, for a workspace or a tenant", 'acme.crm.dev', [{ scope: 'acme', scopeAdmin: true }], undefined],
+  ])('%s', (_who, scope, held, expected) => {
+    expect(setupAppFor(scope, held)).toEqual(expected);
   });
 });
 

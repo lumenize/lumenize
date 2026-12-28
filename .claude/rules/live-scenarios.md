@@ -65,6 +65,12 @@ MUST assert that the hold held something and was released by the frame it waited
 that matches nothing leaves the order to chance, and the limb then passes whatever the code does.
 Decided 2026-12-06, when `pages-ask-for-names` had to deliver a page's tree after its `_About`.
 
+**A scenario MAY fail or hold a page's requests to one host, to make the page wait as it does before
+that host's certificate is served.** That is not compensating: a network can do either in either
+venue, every answer that arrives is the server's own, and no state is built. The limb MUST assert how
+many requests it failed or held, and that the page moved on only after it stopped. `steerHost` and
+`movedOnceReady` in `harness/lib/browser.ts` do both, for `waiting-page`.
+
 **A hold released by a timer MUST be asserted released by the timer, and for how long it held.**
 A hold that ends early, on a frame nobody meant, would let the limb pass on timing it never built.
 **A stall on a Client's socket MUST hold every frame in its direction and release them in the

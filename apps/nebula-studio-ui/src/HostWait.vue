@@ -1,50 +1,48 @@
 <script setup lang="ts">
 /**
- * The wait before entering a new app: a seconds count-up while its host's certificate is issued,
- * then the move there (`host-wait.ts` says why). Rendered by whichever page is sending the person,
+ * The plain wait before entering a new app: a count-up while its host's certificate is issued, then
+ * the move there (`host-wait.ts` says why). Rendered by whichever page is sending the person,
  * standing on its own rather than in that page's `v-if` chain. It shows nothing until the first
  * probe misses, so a host that already answers is entered at once.
+ *
+ * Someone who may write at the app's account waits on the account's setup page, which has something
+ * for them to do meanwhile. The sender names that page as `setupUrl`, and the first miss goes there
+ * in place of showing a wait. Anyone else, such as a person invited to the app alone, waits here.
  */
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onMounted } from 'vue';
 import { leaveTo } from './view-state';
-import { waitUntilHostAnswers } from './host-wait';
+import { useHostWait } from './use-host-wait';
+import HostWaitProgress from './HostWaitProgress.vue';
 
-const props = defineProps<{ url: string }>();
+/** `setupUrl` is asked for even where there is none, so a page that sends people somewhere has said
+ *  which wait they get. */
+const props = defineProps<{ url: string; setupUrl: string | undefined }>();
 
-const waiting = ref(false);
-const seconds = ref(0);
-/** The host awaited, read once there is a wait — only an absolute URL can have one. */
-const host = ref('');
-const gone = new AbortController();
-let ticker: ReturnType<typeof setInterval> | undefined;
+const { wait, start } = useHostWait();
+/** The host awaited, read only once there is a wait, which only an absolute URL can have. */
+const host = () => new URL(props.url).host;
 
 onMounted(async () => {
-  await waitUntilHostAnswers(props.url, {
-    signal: gone.signal,
-    onWaiting: () => {
-      host.value = new URL(props.url).host;
-      waiting.value = true;
-      ticker = setInterval(() => { seconds.value++; }, 1000);
-    },
-  });
-  if (!gone.signal.aborted) leaveTo(props.url);
-});
-
-onUnmounted(() => {
-  gone.abort();
-  clearInterval(ticker);
+  const { setupUrl } = props;
+  await start(props.url, setupUrl === undefined ? undefined : () => leaveTo(setupUrl));
+  if (wait.phase === 'ready') leaveTo(props.url);
 });
 </script>
 
 <template>
-  <dialog v-if="waiting" class="modal" open data-testid="host-wait">
+  <dialog v-if="wait.phase === 'waiting' || wait.phase === 'overdue'" class="modal" open data-testid="host-wait">
     <div class="modal-box text-center space-y-3">
-      <span class="loading loading-spinner loading-md"></span>
-      <p>Getting <strong>{{ host }}</strong> ready.</p>
-      <p class="text-sm text-base-content/70">
+      <p>Getting <strong>{{ host() }}</strong> ready.</p>
+      <p v-if="wait.phase === 'waiting'" class="text-sm text-base-content/70">
         A new app's secure address takes a few minutes to set up. You'll go there as soon as it answers.
       </p>
-      <p class="font-mono text-lg" data-testid="host-wait-seconds">{{ seconds }} s</p>
+      <HostWaitProgress :wait="wait" />
+    </div>
+  </dialog>
+  <dialog v-else-if="wait.phase === 'late'" class="modal" open data-testid="host-wait-late">
+    <div class="modal-box text-center space-y-3">
+      <p><strong>{{ host() }}</strong> is ready.</p>
+      <button type="button" class="btn btn-primary btn-sm" data-testid="host-wait-open" @click="leaveTo(url)">Open it</button>
     </div>
   </dialog>
 </template>

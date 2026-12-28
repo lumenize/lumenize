@@ -79,7 +79,8 @@ onMounted(async () => {
 
 <template>
   <div class="w-full max-w-md mx-auto">
-    <HostWait v-if="waitingFor" :url="waitingFor" />
+    <!-- The server names where the link goes, which may be any page, so the wait for it is the plain one. -->
+    <HostWait v-if="waitingFor" :url="waitingFor" :setup-url="undefined" />
 
     <p v-if="loading" class="text-center text-base-content/70">Loading…</p>
 

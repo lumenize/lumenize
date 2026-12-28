@@ -11,15 +11,16 @@
  */
 import { ref, computed } from 'vue';
 import Loader2 from '~icons/lucide/loader-2';
-import UserRound from '~icons/lucide/user-round';
 import { picturePath } from '@lumenize/nebula/client';
 import { Modal } from '@lumenize/ui';
+import PicturePicker from './PicturePicker.vue';
+import { pictureUpload } from './picture-upload';
 
 /** The patch Save sends: a field left out is kept, and `null` removes one. */
 export interface ProfilePatch {
   nickname?: string;
   name?: string | null;
-  picture?: string;
+  picture?: string | null;
 }
 
 const props = defineProps<{
@@ -47,28 +48,11 @@ const opened = {
 };
 const nickname = ref(opened.nickname);
 const fullName = ref(opened.name);
-const picture = ref<string | undefined>(opened.picture);
-const uploading = ref(false);
 const saving = ref(false);
 const error = ref<string | undefined>();
+const { picture, uploading, choose: onPictureChosen } = pictureUpload(opened.picture, props.upload, error);
 
 const canSave = computed(() => nickname.value.trim().length > 0 && !saving.value && !uploading.value);
-
-async function onPictureChosen(e: Event) {
-  const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = ''; // so picking the same file again still fires `change`
-  if (!file) return;
-  uploading.value = true;
-  error.value = undefined;
-  try {
-    picture.value = await props.upload(file);
-  } catch (err) {
-    error.value = `Could not upload that picture: ${(err as Error).message}`;
-  } finally {
-    uploading.value = false;
-  }
-}
 
 async function onSave() {
   if (!canSave.value) return;
@@ -100,25 +84,7 @@ async function onSave() {
       <p class="py-2 text-sm opacity-80">How you appear to everyone you work with.</p>
 
       <div class="flex items-start gap-4 py-2">
-        <div class="flex flex-col items-center gap-1 shrink-0">
-          <label class="btn btn-ghost btn-circle size-16 cursor-pointer" data-testid="profile-avatar">
-            <span class="sr-only">Change your picture</span>
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/gif,image/webp"
-              class="hidden"
-              data-testid="profile-picture-input"
-              :disabled="uploading || saving"
-              @change="onPictureChosen"
-            />
-            <Loader2 v-if="uploading" class="size-6 animate-spin" />
-            <img v-else-if="picture" :src="picture" alt="" class="size-14 rounded-full object-cover" data-testid="profile-picture-img" />
-            <span v-else class="size-14 rounded-full bg-neutral text-neutral-content grid place-items-center">
-              <UserRound class="size-8" />
-            </span>
-          </label>
-          <span class="text-xs opacity-60">Change</span>
-        </div>
+        <PicturePicker of="person" :picture="picture" :uploading="uploading" :disabled="saving" test-id="profile-picture" @choose="onPictureChosen" />
 
         <form class="flex-1 space-y-2" @submit.prevent="onSave">
           <fieldset class="fieldset">

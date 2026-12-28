@@ -207,7 +207,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 - **DI13. A page is a path, and a query flag never stands for a page.** It may open a dialog over one, and the page you came from still shows behind it. `?profile`, `?about`, `?app`, `?transcript` and an account page's `?create` all follow this today. A query may also carry a value, such as `return_to` or the open tab.
 - **DI14. One typed list declares every page on the platform host, and Mesh owns it.** Mesh's router serves those pages, and Studio's code already imports from Mesh.
-  - **What an entry looks like:** `signup: '/auth/signup'`. One whose path holds a value is a function of it, as the waiting page's is of the app's address.
+  - **What an entry looks like:** `signup: '/auth/signup'`. One whose path holds a value marks its place, as the waiting page's does: `setup: '/setup/:app'`.
   - **Who reads it:** the Worker's routes, the dev server's, and the table that gives each page its screen. A page with no screen does not compile.
   - **Links:** the functions that spell a link take a declared page and a declared dialog, not any string. `platformUrl('signup')` compiles, and `platformUrl('/auth/login?create')` does not. The compiler cannot see a path written as text in a template or in the Worker's own HTML, so those use the functions too, and `audit:urls` fails on one that does not.
   - **Pages on an account's or app's host** are Nebula's, the waiting page among them. Nebula declares those in the same form, and the same functions take them.
@@ -598,3 +598,56 @@ Written as each phase closed. Mutation checks ran in throwaway copies of the tre
 | The types, through `npm run type-check` | `type-no-home` · `type-wide-page` · `type-wide-query` · `type-wide-screens` |
 
 The scenario has one too: with `/home` out of the list, `every-page-has-a-way-out` fails at its second limb, waiting for Home.
+
+### Phase 2: a new app has a page to wait on
+
+**What was built beyond the phase's words**
+
+- **RM270's cause is found, and the fix is in the probe.** A probe with `fetch`'s default credentials opened one connection, and the page's own move then opened another, which could meet an edge that had not taken up the certificate. Measured 2026-12-28 on a deployed app: with `credentials: 'include'`, the move used the probe's connection. So the probe sends them. Several answers in a row stay as DI16 asks, since they show that the edge has settled.
+- **The page drops itself from the history when it leaves.** Back from Studio then returns to the page the person pressed the app on. Kept in the history, it would have sent them forward to Studio again.
+- **The page's decisions are named functions with tests of their own:** which page an account's host draws (`stageModeOf`), and when the setup page leaves (`setupStage`). Each was the order of a template's branches at first.
+- **Studio's vite lists `@vue/reactivity` as a dependency it loads at the start.** Vite found it late on a cold start and reloaded every open page. The page behind an emailed link then forgot where it was going, and sign-up hung.
+- **The browser tests' vite has the icons plugin,** since a page those tests draw imports an icon for the first time.
+- **A mailed link's page keeps the plain wait.** The server names where a link goes, and that page holds no list of what the person may write. `HostWait` makes each page that uses it say whether it has a setup page to send to, so one cannot be forgotten.
+
+**For the human:** nothing.
+
+**Retro notes**
+
+- **My own type-check script did not check the harness,** so a scenario called a method that does not exist and failed only when it ran. The script now covers it.
+- **A mutation survived on a guard that did nothing.** `onOverdue` checked whether the wait had been given up. A wait given up ends within one probe and clears its timer, and nobody is left to see a late one. The guard is gone.
+- **Vite's dev server answers `/setup/%` with a 500 of its own,** before any page of ours. The scenario types `/setup/no%20slug` instead, and `view-state.test.ts` holds the broken escape.
+
+- **A scenario's mutations can run several at once.** Each copy of the tree boots its own stack, with its own `WRANGLER_REGISTRY_PATH`. Eleven runs of `waiting-page` over three copies took five minutes, and none disturbed another. Two stacks from one checkout still collide.
+
+**For phase 3**
+
+- `changeAbout` reads what is stored just before it writes. A held name has to be written from the version the page loaded, so that someone else's change is refused. It takes that version as an argument.
+- `{ bindingName: 'GALAXY', instanceName }` is spelled in `App.vue`, `SetupPage.vue` and `UniverseView.vue`. It becomes one function.
+- `setupPart` takes the values it starts with, so a held name is an ordinary part.
+- `asksForName` is told that something else asks for the name, in place of `App.vue` handing it no entry.
+
+**For phase 7**
+
+- `HostWait` pushes a history entry even when nobody pressed anything, so Back to `/` moves forward again. It should replace the entry when the wait began by itself. This was read in the code, not driven.
+- `/`, Home and a link's page each decide between the setup page and the plain wait. One function should decide it.
+
+**Close-out notes**
+
+- RM269 and RM270 are out of the backlog, and RM272 names this page as its place.
+- The random file for `/simplify` was `apps/nebula/src/agent-turn.ts`. It is unchanged, because most of the agent scenarios run through it and an edit would have widened this phase's run.
+- `/simplify` proposed a few things that are not done. The page could start its probes before the list of apps arrives, which saves about a second on a rare reload. It could load the setup page's code only when needed, which saves 3 KB.
+- If the account's list of apps fails to load, the account's page and this one stay on their spinner until reloaded. The account's page did this before.
+**Runs:** `drive.ts` with the nine scenarios that open a page this phase changed, all passed: `waiting-page` · `studio-overlays-by-url` · `pages-ask-for-names` · `signup-to-first-app` · `account-and-app-names` · `home-lists-every-profile` · `every-page-has-a-way-out` · `escape-closes-dialogs` · `app-chat-page`. **`app-chat-page` flaked once:** its `wrangler dev` could not start, since its port was taken. Browser tests were running beside it, and picked ports at the same moment. It passed on its own with nothing changed. The whole of `apps/nebula` passed (2099 tests), and so did its `chromium` project. No full sweep ran, since the phase names none.
+
+**Mutations, all caught.** `hw-no-overdue` and `hw-sleeps-on` survived at first, and each led to the change the retro notes name or to a stronger assertion.
+
+| What it guards | Mutations |
+|---|---|
+| When a host is ready | `hw-one-answer` · `hw-no-restart` · `hw-long-answer-gap` · `hw-short-miss-gap` · `hw-asks-the-page` · `hw-relative-asked` · `wh-one-probe` · `wh-no-reason` |
+| What a wait says, and when it stops | `hw-no-overdue` · `hw-overdue-early` · `hw-says-each-miss` · `hw-asks-after-gone` · `hw-sleeps-on` · `hw-late-miss-shown` |
+| Which page is drawn, and when it leaves | `sp-mode-*` · `sp-exists-*` · `sp-stage-*` · `sp-leaves-*` |
+| What a part offers and saves | `pt-*`, among them `pt-whole-value`, which erases the logo · `af-named-asks` |
+| Who is sent where | `hl-plain-member` · `hl-any-admin` · `hl-app-admin` · `hl-any-tier` · `vs-any-text` · `vs-throws` · `vs-any-page` |
+| What both waits draw | `ch-late-moves` · `ch-no-overdue` · `ch-probes-on` · `ch-no-address` · `ch-setup-ignored` · `ch-host-press` · `ch-setup-press` |
+| `waiting-page`, limb by limb | `l1` writes only what changed · `l2` leaves its entry in the history · `l3` leaves on one answer · `l4a` forgets what is unsaved · `l4b` offers what is filled in · `l5` opens without saving · `l6` forgets the upload · `l7` saves over a newer version · `l8` calls an app nobody made · `l9a` never sends to the setup page · `l9b` sends everyone |

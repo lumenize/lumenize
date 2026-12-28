@@ -53,7 +53,7 @@ import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { refreshAccessToken, refreshCookie } from '../../test/lib/email-login';
+import { refreshAccessToken, refreshCookieName } from '../../test/lib/email-login';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm, holdFrames } from '../lib/browser';
 
 export const needsContainer = false;
@@ -113,7 +113,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: an account with no apps arrives at ?create, the form open ─────────────────────
     // The person deletes the claim's first app with their own session — the cookie this browser
     // holds, refreshed into a token — through the facade, which is the call the client makes.
-    const cookieName = refreshCookie(universe, '').slice(0, -1);
+    const cookieName = refreshCookieName(universe);
     const cookie = (await page.context().cookies()).find((c) => c.name === cookieName);
     assert.ok(cookie, `the signed-up browser holds no ${cookieName} cookie`);
     const owner = await connectDriver(stack, {
@@ -136,12 +136,11 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 3: create the app through the form ────────────────────────────────────────────────
     await slugField.fill('wishlist');
     await page.getByRole('button', { name: 'Create', exact: true }).click();
-    // On the deployed target the new app's host has no certificate yet, so the account's page holds
-    // behind the count-up first; locally the host answers at once and none renders.
+    // On the deployed target the new app's host has no certificate yet, so the person waits on the
+    // app's setup page first; locally the host answers at once and nothing waits.
     if (process.env.HARNESS_TARGET_URL) {
-      const accountPage = new URL(page.url()).origin;
-      await page.getByTestId('host-wait').waitFor({ state: 'visible', timeout: 60_000 });
-      assert.equal(new URL(page.url()).origin, accountPage, "the count-up must hold on the account's page");
+      await page.getByTestId('setup-page').waitFor({ state: 'visible', timeout: 60_000 });
+      assert.equal(page.url(), `${vite.scopeUrl(universe)}/setup/wishlist`, "the wait must be on the app's setup page");
     }
     await page.waitForURL((u) => u.origin === studio, { timeout: NEW_HOST_TIMEOUT_MS });
     await page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 60_000 });

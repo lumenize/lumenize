@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { viewState, navigate, leaveTo, pageScope, scopeUrl, personaUrl, platformUrl, type PreviewSize } from "./view-state";
+import { viewState, navigate, leaveTo, pageScope, scopeUrl, setupApp, personaUrl, platformUrl, type PreviewSize } from "./view-state";
 import { ref, shallowRef, shallowReactive, computed, watch, watchEffect, onMounted, onUnmounted, nextTick } from "vue";
 import Send from "~icons/lucide/send";
 import RotateCw from "~icons/lucide/rotate-cw";
@@ -16,6 +16,7 @@ import Monitor from "~icons/lucide/monitor";
 import Tablet from "~icons/lucide/tablet";
 import Smartphone from "~icons/lucide/smartphone";
 import UniverseView from "./UniverseView.vue";
+import SetupPage from "./SetupPage.vue";
 import AppSettings from "./AppSettings.vue";
 import ConfirmDelete from "./ConfirmDelete.vue";
 import HostWait from "./HostWait.vue";
@@ -23,13 +24,14 @@ import AccountMenu from "./AccountMenu.vue";
 import AboutForm from "./AboutForm.vue";
 import ProfileForm from "./ProfileForm.vue";
 import type { ProfilePatch } from "./ProfileForm.vue";
-import type { AboutValue } from "./AboutForm.vue";
-import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout } from "./about-form";
+import type { PartValues } from "./setup-part";
+import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout, withParts } from "./about-form";
+import { stageModeOf } from "./setup-page";
 import { ChatPost, MessageInput, Modal, TurnLine, type Shown } from "@lumenize/ui";
 import { needsFreshLogin } from "./auth/home-logic";
 import { ABOUT_ID, ABOUT_NODE_ID, displayNameOf, drawSmallerPicture, type _File } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
-import { hasDominionOver } from "@lumenize/mesh/client";
+import { hasDominionOver, parseId } from "@lumenize/mesh/client";
 import { MESSAGES_NODE_ID, SERVED_BUILDS, TURN_SUMMARIES, toolCallMarks, roundsOf, thoughtProcess, postAnswered, messageByline, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
 import type { ToolCallMark, TurnSummary, StudioClient } from "@lumenize/nebula/client";
 import { byMoment, deriveParticipants, postsOf, writtenByAgent, type ParticipantRef, type QueryDescriptor } from "@lumenize/resources/client";
@@ -393,25 +395,40 @@ const canWriteAbout = computed(() => mayWriteAbout(aboutPermission.value));
 const aboutOpen = computed(() => aboutFormOpens({
   overlay: overlay.value.about, connected: connected.value, entry: activeScope ? ownAbout.value : undefined, permission: aboutPermission.value,
 }));
+/** The app this account's page waits for at `/setup/crm`, `null` where the path names no app, and
+ *  `undefined` on every other page. */
+const settingUp = isWorkspace(activeScope) ? undefined : setupApp(viewState.value.pathname);
 // A page whose name is missing asks for it once in each load, by putting `?about` in its URL in
-// place, as the empty account's create form does.
+// place, as the empty account's create form does. The setup page offers the name itself.
 askForNameWhenMissing(
-  () => ({ entry: activeScope ? ownAbout.value : undefined, permission: aboutPermission.value }),
+  () => ({ entry: activeScope && settingUp === undefined ? ownAbout.value : undefined, permission: aboutPermission.value }),
   () => navigate({ about: true }, { replace: true }),
 );
 /** Shrinks a picked picture and uploads it, for the About form and the profile form alike. */
 async function uploadPicture(file: File): Promise<string> {
   return await nebula.value!.client.uploadPicture(await downscaleImage(file));
 }
+/** The mesh node whose `_About` a save writes: this page's own, or the Galaxy of the app `app`, named
+ *  by binding and instance name since `at` takes no tier beneath the page's own. */
+function aboutHome(app?: string) {
+  const { client } = nebula.value!;
+  return app === undefined ? client.resources : client.at({ bindingName: "GALAXY", instanceName: app }).resources;
+}
 /**
- * Save is one update at this page's own mesh node, with the viewer's own token, from `validFrom`, the
- * version the form was filled from. So a change someone else saved meanwhile is refused as a
- * conflict, which the form shows, instead of being overwritten.
+ * One update of an `_About`, with the viewer's own token, from `validFrom`, the version `value` was
+ * made from. So a change someone else saved meanwhile is refused as a conflict, which the form shows,
+ * instead of being overwritten.
  */
-async function saveAbout(value: AboutValue, validFrom: string | undefined): Promise<void> {
-  await nebula.value!.client.resources.transaction({
+async function saveAbout(value: PartValues, validFrom: string | undefined, app?: string): Promise<void> {
+  await aboutHome(app).transaction({
     [ABOUT_ID]: { op: "update", typeName: "_About", ...(validFrom ? { ifUnchangedSince: validFrom } : {}), value },
   });
+}
+/** Change parts of an `_About` and keep the rest. An update writes the value whole, so it reads what
+ *  is stored first: an app created a moment ago has been read by nothing here. */
+async function changeAbout(change: PartValues, app?: string): Promise<void> {
+  const stored = await aboutHome(app).read("_About", ABOUT_ID);
+  await saveAbout(withParts(stored?.value, change), stored?.meta.validFrom, app);
 }
 
 /** MY live public profile — the same slot every byline reads, so a save here re-renders them all. */
@@ -444,14 +461,8 @@ async function downscaleImage(file: File): Promise<Blob> {
 }
 
 const previewStar = (s: string) => `${s}.dev`;
-// Stage content: the live preview (inside a workspace) > the Universe page (a one-segment account
-// scope, where you create and open apps). Until the client connects the stage says it is signing in;
-// with no session at all the client sends this page to log in and brings it back.
-const stageMode = computed<"preview" | "universe" | "connecting">(() =>
-  !connected.value ? "connecting"
-    : isWorkspace(activeScope) ? "preview"
-    : "universe",
-);
+/** What the stage draws, which its template keys on. */
+const stageMode = computed(() => stageModeOf({ connected: connected.value, workspace: isWorkspace(activeScope), settingUp }));
 
 // ── The preview's tabs ────────────────────────────────────────────────────────────────────────
 // `Me` frames the dev Star's own host under this person's own session. Each persona the app's
@@ -729,7 +740,7 @@ async function connect(n: FactoryResult<StudioClient>) {
  *
  *  ⚠️ **No auto-forward — the URL is the view (ADR-017).** An account's host, `acme.lumenize.dev`,
  *  IS the Universe page: UniverseView renders the apps and the Create form, and *entering* an app is
- *  a navigation the person makes (a click → `enterScope` → the app's host). Forwarding a lone-app
+ *  a navigation the person makes (a click → `enterApp` → the app's host). Forwarding a lone-app
  *  account into its Studio from here would show a view the address does not name; Home's
  *  fast-forward does that before any host is chosen. All this does is load the app list for
  *  UniverseView; a workspace just confirms it is ready. */
@@ -794,30 +805,19 @@ async function loadUniverseApps() {
   universeApps.value = apps;
 }
 
-/** The scope's page this page is entering once its host answers (`HostWait`). */
+/** The app this page is entering once its host answers (`HostWait`). */
 const waitingFor = ref<string | undefined>();
 
-/** Open a scope's own page — its Studio for an app, its account page for a universe — once its host
- *  answers (`HostWait`): an app created moments ago may still be waiting for its certificate. A full
+/** Open an app's Studio once its host answers (`HostWait`): one created moments ago may still be
+ *  waiting for its certificate, and whoever may write at this account waits on its setup page. A full
  *  load on another host: a different scope is a different socket and token, and the host IS the
  *  scope. */
-function enterScope(scope: string): void {
-  waitingFor.value = scopeUrl(scope);
+function enterApp(scope: string): void {
+  waitingFor.value = scope;
 }
 
 /** How long a refused name write stays on the form before the page moves on to the new app. */
 const NAME_REFUSAL_MS = 4000;
-
-/** Name an app just created, at its own Galaxy: one read for the version of the `_About` its plane
- *  wrote, then one update from that version. This is the one write the account's page sends to another
- *  mesh node, named by binding and instance name since `at` takes no tier beneath the page's own. */
-async function nameNewApp(galaxy: string, name: string): Promise<void> {
-  const resources = nebula.value!.client.at({ bindingName: "GALAXY", instanceName: galaxy }).resources;
-  const about = await resources.read("_About", ABOUT_ID);
-  await resources.transaction({
-    [ABOUT_ID]: { op: "update", typeName: "_About", ...(about?.meta.validFrom ? { ifUnchangedSince: about.meta.validFrom } : {}), value: { name } },
-  });
-}
 
 /** Create the app, name it, then NAVIGATE to its Studio, whose host a person can share (ADR-017),
  *  once that host answers: creating it ordered its certificate, which takes minutes to issue. The
@@ -843,18 +843,13 @@ async function onCreateApp(slug: string, name: string) {
   }
   if (name) {
     try {
-      await nameNewApp(created, name);
+      await changeAbout({ name }, created);
     } catch (e) {
       createError.value = `The app was created, but its name was not saved: ${(e as Error).message}`;
       await new Promise((resolve) => setTimeout(resolve, NAME_REFUSAL_MS));
     }
   }
-  enterScope(created);
-}
-
-/** Open an existing app's Studio (the FLAVOUR-B list). */
-function onOpenApp(scope: string) {
-  enterScope(scope);
+  enterApp(created);
 }
 
 /** Log out: the client sends this page to the platform host's logout page, which ends every
@@ -1022,7 +1017,8 @@ const confirmingAccount = ref(false);
           @deleted="leaveTo(platformUrl('arrival'))"
           @cancel="confirmingAccount = false"
         />
-        <HostWait v-if="waitingFor" :url="waitingFor" />
+        <HostWait v-if="waitingFor && activeScope" :url="scopeUrl(waitingFor)"
+          :setup-url="accountDominion ? scopeUrl(activeScope, { page: 'setup', app: parseId(waitingFor).galaxy! }) : undefined" />
         <AppSettings
           v-if="appSettingsOpen && activeScope && nebula"
           :galaxy="activeScope"
@@ -1037,6 +1033,21 @@ const confirmingAccount = ref(false);
           <Loader2 class="size-4 animate-spin" /> Signing you in…
         </div>
 
+        <!-- A new app's setup page, at `/setup/crm` on its account's host. -->
+        <SetupPage
+          v-else-if="stageMode === 'setup' && activeScope"
+          :account="activeScope"
+          :app="settingUp ?? null"
+          :apps="universeApps"
+          :store="nebula?.store"
+          :dominion="accountDominion"
+          :profile="myProfile"
+          :form-open="aboutOpen || profileOpen"
+          :upload="uploadPicture"
+          :save-about="changeAbout"
+          :save-profile="saveProfile"
+        />
+
         <!-- The Universe page: create an app, or open an existing one. -->
         <UniverseView
           v-else-if="stageMode === 'universe' && activeScope"
@@ -1050,7 +1061,7 @@ const confirmingAccount = ref(false);
           @create="onCreateApp"
           @create-open="(auto) => navigate({ create: true }, { replace: auto })"
           @create-close="navigate({ create: false })"
-          @open="onOpenApp"
+          @open="enterApp"
           @delete-account="confirmingAccount = true"
         />
 

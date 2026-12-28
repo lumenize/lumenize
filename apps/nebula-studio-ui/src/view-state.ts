@@ -27,7 +27,7 @@ import {
   deploymentOriginOfPage, hostOrigin, isPersonaSlug, isValidSlug, parseHost, platformPageUrl,
   type HostTarget, type PlatformPage, type PlatformPageQuery, type PlatformPageQueryOf,
 } from '@lumenize/mesh/client';
-import { SCOPE_PAGES, type ScopePage } from './scope-pages';
+import { SCOPE_PAGES } from './scope-pages';
 
 /** Every overlay the shell knows. `transcript` carries the first post of the turn whose stream it shows. */
 export interface Overlay {
@@ -149,9 +149,29 @@ export const pageScope: string | undefined = pageHost?.kind === 'scope' ? pageHo
 const originOf = (target: Parameters<typeof hostOrigin>[0]): string =>
   hostOrigin(target, deployment ?? '', hasWindow ? location.origin : undefined);
 
-/** A page of ours on `scope`'s own host, with `dialog` open over it: `scopeUrl('acme.crm', { dialog: 'app' })`. */
-export function scopeUrl(scope: string, { page = 'main', dialog }: { page?: ScopePage; dialog?: Dialog } = {}): string {
-  return `${originOf({ kind: 'scope', scope })}${SCOPE_PAGES[page]}${dialog ? `?${dialog}` : ''}`;
+/**
+ * A page of ours on `scope`'s own host, with `dialog` open over it: `scopeUrl('acme.crm', { dialog: 'app' })`.
+ * The one page whose path holds a value takes it here: `scopeUrl('acme', { page: 'setup', app: 'crm' })`.
+ */
+export function scopeUrl(scope: string, to: { dialog?: Dialog } | { page: 'setup'; app: string } = {}): string {
+  const path = 'page' in to ? SCOPE_PAGES.setup.replace(':app', to.app) : `${SCOPE_PAGES.main}${to.dialog ? `?${to.dialog}` : ''}`;
+  return `${originOf({ kind: 'scope', scope })}${path}`;
+}
+
+/**
+ * The app a path names on the setup page: `crm` for `/setup/crm`, `null` when what stands there is
+ * no slug, and `undefined` for any other page's path. The slug is spelled into a host the page sends
+ * a person to, so nothing else may pass: `/setup/example%2Fx.evil` would name another site.
+ */
+export function setupApp(pathname: string): string | null | undefined {
+  const before = SCOPE_PAGES.setup.slice(0, SCOPE_PAGES.setup.indexOf(':'));
+  if (!pathname.startsWith(before)) return undefined;
+  try {
+    const app = decodeURIComponent(pathname.slice(before.length));
+    return isValidSlug(app) ? app : null;
+  } catch {
+    return null; // a broken escape, as in `/setup/%`
+  }
 }
 
 /**
@@ -245,9 +265,13 @@ export function forgetQuery(names: string[]): void {
  * Go to ANOTHER document — the ONLY cross-document move. A full load, on purpose (see above). Where
  * a person was when they left for a login rides the login's `return_to`, which the server checks and
  * stores with the link, so nothing here remembers it.
+ *
+ * `replace` is for a page that leaves by itself. Its own entry goes, so Back from where it went
+ * returns to the page before it, and not to a page that would send the person on again.
  */
-export function leaveTo(url: string): void {
-  location.assign(url);
+export function leaveTo(url: string, { replace = false }: { replace?: boolean } = {}): void {
+  if (replace) location.replace(url);
+  else location.assign(url);
 }
 
 if (hasWindow) {

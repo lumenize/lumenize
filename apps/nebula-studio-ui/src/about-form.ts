@@ -6,6 +6,7 @@
  */
 import { watchEffect } from 'vue';
 import type { OrgTreePermissionTier } from '@lumenize/resources/frontend';
+import { stillEmpty, type PartValues } from './setup-part';
 
 /**
  * Whether this viewer may fill the form: their permission at the page's own `about` node is `write`
@@ -34,8 +35,7 @@ export function asksForName(input: {
   if (asked || entry === undefined || entry === null || !mayWriteAbout(permission)) return false;
   const e = entry as { value?: unknown; readError?: unknown };
   if (e.readError !== undefined) return false;
-  const name = (e.value as { name?: unknown } | undefined)?.name;
-  return typeof name !== 'string' || name.trim() === '';
+  return stillEmpty(e.value, ['name']).length > 0;
 }
 
 /**
@@ -78,4 +78,12 @@ export function aboutFormOpens(input: {
 export function versionOf(entry: unknown): string | undefined {
   const validFrom = (entry as { meta?: { validFrom?: unknown } } | null | undefined)?.meta?.validFrom;
   return typeof validFrom === 'string' ? validFrom : undefined;
+}
+
+/**
+ * A stored `_About` with some of its parts changed, for an update, which writes the value whole: a
+ * part `change` leaves out keeps what is stored, and a blank one is removed.
+ */
+export function withParts(stored: PartValues | undefined, change: PartValues): PartValues {
+  return Object.fromEntries(Object.entries({ ...stored, ...change }).filter(([, part]) => part !== ''));
 }

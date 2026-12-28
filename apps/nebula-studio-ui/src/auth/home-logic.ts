@@ -9,7 +9,7 @@
  *
  * Nothing in this file reaches the network or reads the DOM, so it can be asserted directly.
  */
-import { isAtOrAbove } from '@lumenize/mesh/client';
+import { isAtOrAbove, parseId } from '@lumenize/mesh/client';
 
 /** The wire shapes, mirrored from `@lumenize/mesh/auth`'s `types.ts`. */
 export type Tier = 'universe' | 'galaxy' | 'star';
@@ -116,21 +116,19 @@ export function canAccept(consentChecked: boolean, nickname: string): boolean {
 }
 
 /**
- * Where clicking a row goes, or `undefined` when the row has no surface of its own.
+ * The scope whose page clicking a row opens, or `undefined` when the row has no surface of its own.
  *
  * Every scope is served from its own host (ADR-021): a Universe's page at `acme.lumenize.dev`, a
  * Galaxy's Studio at `crm.acme.lumenize.dev`, a Star's running app at
- * `tenant1.crm.acme.lumenize.dev`. `urlFor` spells a scope's host, so this stays a pure decision
- * over the row.
+ * `tenant1.crm.acme.lumenize.dev`.
  *
  * ⚠️ **The reserved platform scope is the one universe with NO surface, and it needs an explicit
  * guard.** `_platform` is a single segment, so the server always delivers it as a universe;
  * without this line the platform root would be clickable into a host no scope spells. The guard is
  * reachable and `home-logic.test.ts` reds if it is removed.
  */
-export function surfaceFor(node: ScopeNode, urlFor: (scope: string) => string): string | undefined {
-  if (node.scope === PLATFORM_SCOPE) return undefined; // the platform root has no page of its own
-  return urlFor(node.scope);
+export function surfaceFor(node: ScopeNode): string | undefined {
+  return node.scope === PLATFORM_SCOPE ? undefined : node.scope; // the platform root has no page of its own
 }
 
 /**
@@ -153,13 +151,26 @@ export function offersAppDelete(node: ScopeNode, account?: ScopeNode): boolean {
   return account !== undefined && offersAccountActions(account);
 }
 
+/**
+ * Where a person waits when the app at `scope` does not answer yet: its account's setup page, which
+ * has something for them to do meanwhile, or `undefined` for the plain wait on the page they are on.
+ * The setup page's token comes from this browser's cookies, so it takes one that holds dominion over
+ * the account. Someone invited to the app alone holds none, and neither does a plain member of the
+ * account. A workspace or a tenant has no setup page.
+ */
+export function setupAppFor(scope: string, held: readonly HeldSession[]): { account: string; app: string } | undefined {
+  const { tier, universe: account, galaxy: app } = parseId(scope);
+  if (tier !== 'galaxy' || !app) return undefined;
+  return held.some((h) => h.scopeAdmin && isAtOrAbove(h.scope, account)) ? { account, app } : undefined;
+}
+
 /** Whether a level renders every child, or collapses behind a disclosure. */
 export function rendersExpanded(children: readonly unknown[] | undefined): boolean {
   return (children?.length ?? 0) <= RENDER_ALL_THRESHOLD;
 }
 
 /**
- * The one destination to skip Home for entirely, if there is one.
+ * The one scope to skip Home for entirely, if there is one.
  *
  * Someone whose entire account is a single membership came here to use it, not to choose between one
  * option — so Home fast-forwards them to it: a universe holding one app to that app's Studio, a
@@ -177,7 +188,7 @@ export function rendersExpanded(children: readonly unknown[] | undefined): boole
  * does not exist. This is why the fast-forward is expressed as "has a surface" rather than a tier
  * check — the tier that lacks one drops out for the right reason.
  */
-export function fastForwardTarget(summary: ScopeSummary, urlFor: (scope: string) => string): string | undefined {
+export function fastForwardTarget(summary: ScopeSummary): string | undefined {
   const all = summary.emails.flatMap((e) => e.memberships);
   if (all.length !== 1) return undefined;
   const only = all[0];
@@ -185,8 +196,8 @@ export function fastForwardTarget(summary: ScopeSummary, urlFor: (scope: string)
   // An account holding exactly one app: the one place to work is that app. A frontier past the
   // children listed means more apps than the level shows, so the person has a choice to make.
   const apps = only.tier === 'universe' ? only.children ?? [] : [];
-  if (apps.length === 1 && only.childCount === undefined) return surfaceFor(apps[0], urlFor);
-  return surfaceFor(only, urlFor);
+  if (apps.length === 1 && only.childCount === undefined) return surfaceFor(apps[0]);
+  return surfaceFor(only);
 }
 
 /**
@@ -194,9 +205,9 @@ export function fastForwardTarget(summary: ScopeSummary, urlFor: (scope: string)
  * pending, and that summary fast-forwards ({@link fastForwardTarget}). The root alone asks this
  * (`mayGoStraightIn`): forwarding someone who opened `/home` returns them to the page they left.
  */
-export function homeFastForward(home: HomeSummary, urlFor: (scope: string) => string): string | undefined {
+export function homeFastForward(home: HomeSummary): string | undefined {
   const only = home.groups.length === 1 && home.pending.length === 0 ? home.groups[0].summary : undefined;
-  return only ? fastForwardTarget(only, urlFor) : undefined;
+  return only ? fastForwardTarget(only) : undefined;
 }
 
 /**

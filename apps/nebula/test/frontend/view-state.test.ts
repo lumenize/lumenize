@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { LUMENIZE_ORIGIN_META } from '@lumenize/mesh/client';
-import { parseOverlay, parsePreviewTabs, withView } from '../../../nebula-studio-ui/src/view-state';
+import { parseOverlay, parsePreviewTabs, setupApp, withView } from '../../../nebula-studio-ui/src/view-state';
 
 describe('parseOverlay / parsePreviewTabs / withView', () => {
   it('round-trips every overlay and ignores unknown parameters', () => {
@@ -49,6 +49,24 @@ describe('parseOverlay / parsePreviewTabs / withView', () => {
   it('names no tab the URL spells as anything but a persona slug', () => {
     expect(parsePreviewTabs('?tab=evil.example%2Fx%23')).toEqual({ tab: undefined, closed: [] });
     expect(parsePreviewTabs('?tab=x%40evil.example%2F&closed=sally,evil.example%3F,ed')).toEqual({ tab: undefined, closed: ['sally'] });
+  });
+});
+
+// In-lane, since each asks a parser one question. `waiting-page` opens the page itself.
+describe('setupApp', () => {
+  it('reads the app a setup page is for, and nothing on another page', () => {
+    expect(setupApp('/setup/crm')).toBe('crm');
+    expect(setupApp('/')).toBeUndefined();
+    expect(setupApp('/setup')).toBeUndefined();
+  });
+
+  it('names no app where the path holds anything but one slug', () => {
+    // Each would be spelled into a host the page sends a person to: another site's, a tenant's, or
+    // none at all.
+    expect(setupApp('/setup/example%2Fx.evil')).toBeNull();
+    expect(setupApp('/setup/crm.dev')).toBeNull();
+    expect(setupApp('/setup/%')).toBeNull();
+    expect(setupApp('/setup/')).toBeNull();
   });
 });
 
