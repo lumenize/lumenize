@@ -196,7 +196,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
   - **A membership at an app or an account**, by invitation, shows "Build your own app". Someone who already has an account of their own sees "New account" in its place.
   - **Memberships at tenants or `.dev` workspaces alone** show the small "Built with Lumenize" link, at the bottom of Home. It opens the signup page.
 - **DI27. An invitation this browser cannot accept says "Sign in to accept".** Austen skips Jennifer's email and signs up on their own. A signup link signs nobody in elsewhere, so their browser holds no session for Jennifer's app, and today's Accept would fail. The button goes through the login page, as "Sign in again" does on other rows.
-- **DI12. An invitation is drawn as a page's own card where nothing is behind it**, which is the link's page and the login page. On Home it stays a dialog over the list, and Home behind it shows where the person was. Everywhere it names the email it was sent to: "Jennifer invited robin@example.com". A coach with two emails can then tell which one is joining.
+- **DI12. An invitation is drawn as a page's own card where nothing is behind it**, which is the link's page and the login page. On Home it stays a dialog over the list, and Home behind it shows where the person was. Everywhere it names the email it was sent to: "Jennifer (supplied by the sender) invited robin@example.com". The words in brackets are there today and stay, since whoever sends an invitation can type any name. A coach with two emails can then tell which one is joining.
 
 ### Pages and links
 
