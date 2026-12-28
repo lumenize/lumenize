@@ -641,6 +641,13 @@ export async function holdFrames(
   return result;
 }
 
+/** Assert that a stall held the page's frames for the `stallMs` it was given. A timer and the clock
+ *  that times it can disagree by a millisecond or two, so a few are allowed for. */
+export function assertStalled(hold: FrameHold, stallMs: number): void {
+  assert.equal(hold.releasedBy, 'timer', 'the stall must be let go by its timer');
+  assert.ok((hold.heldMs ?? 0) >= stallMs - 10, `the stall held ${hold.heldMs} ms, under the ${stallMs} it set`);
+}
+
 /**
  * The stall form of {@link holdFrames}: the first frame a page's mesh socket receives that matches
  * `stall` starts the hold, and from then on every frame that socket receives is held, so their

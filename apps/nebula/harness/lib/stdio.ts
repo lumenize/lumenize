@@ -104,6 +104,11 @@ export function syncAnswers(lines: DebugLine[], clientId: string | undefined, op
   });
 }
 
+/** `lines` in the order they were logged, for a limb that takes one by its place among them. */
+export function inLoggedOrder<T extends { at: string | number; idx: number }>(lines: T[]): T[] {
+  return [...lines].sort((a, b) => (loggedAfter(a, b) ? 1 : -1));
+}
+
 /** The line of `lines` logged last, by when it was logged, never by where it arrived. */
 export function newestLogged<T extends { at: string | number; idx: number }>(lines: T[]): T | undefined {
   return lines.reduce<T | undefined>((last, l) => (!last || loggedAfter(l, last) ? l : last), undefined);

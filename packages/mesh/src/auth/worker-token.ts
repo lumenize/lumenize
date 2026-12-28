@@ -7,7 +7,7 @@
  *    page's `POST`, which proves the mailbox, records the sessions, sets one refresh cookie per
  *    membership and accepts the link's pending membership through the one acceptance helper.
  *  - `report` → the person a link was sent to never asked for it, by that link's token.
- *  - `refresh-token` → the one route a page on a scope host calls: `Origin` names the host's scope,
+ *  - `refresh-token` → the one route of these a page on a scope host calls: `Origin` names its scope,
  *    the cookies at or above it are read broadest first, and the JWT is minted here.
  *  - `home-summary`, `pending-membership`, `accept-membership` → Home, by cookie.
  *  - `logout` → expires every refresh cookie the request carries and revokes the records behind them,
@@ -174,6 +174,16 @@ async function readJsonBody(request: Request): Promise<Record<string, unknown>> 
   } catch {
     return {};
   }
+}
+
+/**
+ * `work`, which runs to its end even when the browser has gone: Cloudflare cancels a request's work
+ * when its browser disconnects, unless `waitUntil` holds it. That is imported from
+ * `cloudflare:workers`, since the route table is compiled once and has no request's context.
+ */
+function finished<T>(work: Promise<T>): Promise<T> {
+  waitUntil(work.catch(() => {})); // the caller answers its failure, so this copy reports none
+  return work;
 }
 
 /** Every refresh cookie's name: the prefix, then the membership's scope — `__Host-refresh-token.acme.crm`. */
@@ -503,22 +513,19 @@ function proofRefused({ refused }: ProofRefusal): Response {
  *
  * It answers only whether the link had been `used`, which decides what its page tells the person to do.
  *
- * Both halves finish even when the browser has gone, as {@link handleSignup}'s work does. The Registry
- * marks a link once, so a report cut off before its line was logged would never be heard of.
+ * Both halves run to the end ({@link finished}). The Registry marks a link once, so a report cut off
+ * before its line was logged would never be heard of.
  */
 export async function handleReportLink(request: Request, env: Env): Promise<Response> {
   const tokenHash = await linkTokenHash(await readJsonBody(request));
   if (tokenHash instanceof Response) return tokenHash;
-  const reporting = (async () => {
+  return finished((async () => {
     const report = await registry(env).reportLink(tokenHash) as LinkReport | ReportRefusal;
     if ('refused' in report) return proofRefused(report);
     // An error, so it shows in Workers Issues beside ours: someone is using other people's emails.
     if (report.first) debug('nebula-auth.worker.report').error('link reported', report.first);
     return Response.json({ used: report.used });
-  })();
-  // Its failure is answered below, by the router, so this copy reports none.
-  waitUntil(reporting.catch(() => {}));
-  return reporting;
+  })());
 }
 
 /**
@@ -636,20 +643,22 @@ export async function wakeCertificates(
  * Accept a membership and carry out what the Registry answered — the one helper every acceptance
  * writer calls but the form that founds an account, whose membership the Registry accepts as it
  * founds it: the link page's `POST`, Home's `accept-membership`, and the mail handler's
- * {@link acceptPersonaInvite}.
+ * {@link acceptPersonaInvite}. It runs to the end ({@link finished}), since the Registry accepts once.
  */
-async function settleAcceptance(
+function settleAcceptance(
   env: Env, hooks: ScopeLifecycleHooks, sub: string, credential: AcceptanceCredential,
   body: Record<string, unknown>,
 ): Promise<AcceptanceOutcome> {
   const operationId = crypto.randomUUID();
-  const result = await registry(env).acceptMembership(sub, { credential, operationId }) as AcceptanceOutcome;
-  if (result.outcome === 'accepted' || result.outcome === 'already-accepted') {
-    await carryOutAcceptance(env, hooks, sub, result, body, operationId);
-  } else {
-    debug('nebula-auth.worker.acceptMembership').info('not accepted', { operationId, outcome: result.outcome });
-  }
-  return result;
+  return finished((async () => {
+    const result = await registry(env).acceptMembership(sub, { credential, operationId }) as AcceptanceOutcome;
+    if (result.outcome === 'accepted' || result.outcome === 'already-accepted') {
+      await carryOutAcceptance(env, hooks, sub, result, body, operationId);
+    } else {
+      debug('nebula-auth.worker.acceptMembership').info('not accepted', { operationId, outcome: result.outcome });
+    }
+    return result;
+  })());
 }
 
 /**
@@ -963,9 +972,7 @@ export async function handleSignupTicketDrop(request: Request, env: Env): Promis
  * for the account and for the app. The Registry founds the account for the ticket's own email and
  * accepts its membership in the same call, so nothing waits on Home and no second letter is sent.
  *
- * **The work finishes even when the browser has gone,** which is what `waitUntil` is for: Cloudflare
- * cancels a request's work when its browser disconnects. It is imported from `cloudflare:workers`,
- * since the route table is compiled once and has no request's context.
+ * The founding runs to the end ({@link finished}).
  */
 export async function handleSignup(request: Request, env: Env, hooks: ScopeLifecycleHooks): Promise<Response> {
   const ticketHash = await signupTicketHash(request);
@@ -978,13 +985,10 @@ export async function handleSignup(request: Request, env: Env, hooks: ScopeLifec
     if (!text(field)) return errorResponse(400, 'missing_name', words, { field });
   }
 
-  const founding = foundAccount(env, hooks, ticketHash, {
+  return finished(foundAccount(env, hooks, ticketHash, {
     email: text('email'), nickname: text('nickname'),
     slug: text('slug'), accountName: text('accountName'), appSlug: text('appSlug'), appName: text('appName'),
-  });
-  // Its failure is answered below, by the router, so this copy reports none.
-  waitUntil(founding.catch(() => {}));
-  return founding;
+  }));
 }
 
 /**
@@ -1257,7 +1261,8 @@ export async function handleRefreshToken(request: Request, env: Env): Promise<Re
  * that built it). Every refresh cookie the request carries is expired, which costs no Registry read;
  * the revocations are bounded at {@link RESOLVE_BOUND}, and a truncation is logged at warn. With
  * `everywhere`, every session of each address those cookies name ends, on every device. The signup
- * ticket this browser holds ends too, whether or not a refresh cookie came with it.
+ * ticket this browser holds ends too, whether or not a refresh cookie came with it. The revocations run
+ * to the end ({@link finished}), since someone who logs out may close the page at once.
  *
  * ⚠️ **A DERIVED session never reaches here.** This call ends every cookie it receives, so from a
  * derived session it would end the ORIGINATOR's: an impersonated client holds no refresh cookie of
@@ -1281,25 +1286,27 @@ export async function handleLogout(request: Request, env: Env): Promise<Response
   const all = refreshCookies(cookieHeader);
   if (all.length > RESOLVE_BOUND) log.warn('truncated', { operationId, received: all.length, bound: RESOLVE_BOUND });
   const hashes = await Promise.all(all.slice(0, RESOLVE_BOUND).map((c) => hashString(c.token)));
-  let subs: string[] = [];
-  try {
-    // A request with neither cookie has nothing to end, so it never wakes the singleton.
-    if (hashes.length > 0 || ticketHash) {
-      ({ subs } = await registry(env).logoutSessions(hashes, everywhere === true, operationId, ticketHash) as { subs: string[] });
-    }
-  } catch (err) {
-    log.warn('revoke failed (continuing)', { operationId, error: err });
-  }
-  // A persona's session this browser opened ends with it, by its own hash and never `everywhere`:
-  // that would end the same persona's sessions in every other developer's browser.
   const personaHashes = await Promise.all(personaSessionTokens(cookieHeader).slice(0, RESOLVE_BOUND).map((t) => hashString(t)));
-  try {
-    if (personaHashes.length > 0) await registry(env).logoutSessions(personaHashes, false, operationId);
-  } catch (err) {
-    log.warn('persona revoke failed (continuing)', { operationId, error: err });
-  }
-  log.info('logged out', { operationId, ended: subs.length, everywhere: everywhere === true });
-  return new Response(JSON.stringify({ ended: subs.length }), { status: 200, headers });
+  return finished((async () => {
+    let subs: string[] = [];
+    try {
+      // A request with neither cookie has nothing to end, so it never wakes the singleton.
+      if (hashes.length > 0 || ticketHash) {
+        ({ subs } = await registry(env).logoutSessions(hashes, everywhere === true, operationId, ticketHash) as { subs: string[] });
+      }
+    } catch (err) {
+      log.warn('revoke failed (continuing)', { operationId, error: err });
+    }
+    // A persona's session this browser opened ends with it, by its own hash and never `everywhere`:
+    // that would end the same persona's sessions in every other developer's browser.
+    try {
+      if (personaHashes.length > 0) await registry(env).logoutSessions(personaHashes, false, operationId);
+    } catch (err) {
+      log.warn('persona revoke failed (continuing)', { operationId, error: err });
+    }
+    log.info('logged out', { operationId, ended: subs.length, everywhere: everywhere === true });
+    return new Response(JSON.stringify({ ended: subs.length }), { status: 200, headers });
+  })());
 }
 
 // ── (there is no invite handler here: every invite enters mesh-side through AuthFacade —

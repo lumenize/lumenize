@@ -226,7 +226,7 @@ export function buildAuthRouteTable(
       // Its recipient never asked for it. The token is read for a week, long after it signs anyone in.
       { path: `${P}/report`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, reportLinkStep] },
       // ── Cookie routes ─────────────────────────────────────────────────────────────────────────
-      // The refresh is the one route a page on another host calls, so it alone skips the
+      // The refresh is the one route here a page on another host calls, so it alone skips the
       // same-origin rule; it decides by `Origin` itself and answers CORS for that origin alone.
       { path: `${P}/refresh-token`, method: 'POST', steps: [connectionRateLimitGuard, refreshTokenStep] },
       { path: `${P}/home-summary`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, homeSummaryStep] },

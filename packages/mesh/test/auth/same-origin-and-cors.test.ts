@@ -76,7 +76,7 @@ describe('every POST but the refresh answers only its own origin', () => {
   });
 });
 
-describe('the refresh is the one route a page on another host calls', () => {
+describe('the refresh is the one auth route a page on another host calls', () => {
   it('passes same-site, answering CORS for that page alone', async () => {
     const u = uni();
     const { refreshToken } = await foundUniverse(SELF, u, `so-${u}@example.com`);

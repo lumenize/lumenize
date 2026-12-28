@@ -193,23 +193,52 @@ describe('a proof that was just withdrawn writes no ticket', () => {
     expect(await ticketsFor(person)).toBe(left);
   });
 
-  // A session buys a ticket until it is out of the index, and the revoke waits on Workers KV before
-  // that. No request can time a trade into that wait, so the hook plays it inside the revoke's delete.
+});
+
+// A session buys a ticket until it is out of the index, and the revoke waits on Workers KV before
+// that. No request can time a trade into that wait, so the hook plays it inside the revoke's delete.
+describe('a ticket bought with a session is good only while that session is', () => {
   afterEach(() => { registryKvHook.afterDelete = undefined; });
-  it('a session whose logout everywhere is still under way buys one that ends with that logout', async () => {
+
+  /** Run `during` once, while the revoke of `tokenHash` waits on Workers KV. */
+  const whileRevoking = (tokenHash: string, during: () => Promise<void>) => {
+    registryKvHook.afterDelete = async (key) => {
+      if (key !== `refresh:${tokenHash}`) return;
+      registryKvHook.afterDelete = undefined;
+      await during();
+    };
+  };
+
+  it.each([false, true])('one bought during the wait of a logout ends with the session (everywhere: %s)', async (everywhere) => {
     const u = uni();
     const person = addr();
     const { refreshToken } = await foundUniverse(SELF, u, person);
     const tokenHash = await hashString(refreshToken);
     const ticketHash = await hashString(`bought-in-a-logout-${u}`);
     let bought: unknown;
-    registryKvHook.afterDelete = async (key) => {
-      if (key !== `refresh:${tokenHash}` || bought) return;
+    let live: unknown;
+    whileRevoking(tokenHash, async () => {
       bought = await registryStub().tradeSessionForTicket({ scope: u, tokenHash }, ticketHash);
-    };
-    expect((await SELF.fetch(logoutRequest([refreshCookie(u, refreshToken)], true))).status).toBe(200);
+      live = await registryStub().readSignupTicket(ticketHash);
+    });
+    expect((await SELF.fetch(logoutRequest([refreshCookie(u, refreshToken)], everywhere))).status).toBe(200);
     expect(bought, 'the trade landed while the session was still in the index').toMatchObject({ email: person });
-    expect(await registryStub().readSignupTicket(ticketHash), 'and its ticket ended with the logout').toBeNull();
+    expect(live, 'and its ticket was good until then').toMatchObject({ email: person });
+    expect(await registryStub().readSignupTicket(ticketHash), 'and its ticket ended with the session').toBeNull();
+    expect(await registryStub().foundAccount(ticketHash, { slug: uni(), appSlug: 'crm', email: person, operationId: 'op' }))
+      .toEqual({ ok: false, reason: 'invalid_ticket' });
+  });
+
+  it('a logout everywhere ends the tickets issued before it at once, ahead of that wait', async () => {
+    const u = uni();
+    const person = addr();
+    const { refreshToken } = await foundUniverse(SELF, u, person);
+    const { ticket } = await ticketFor(SELF, person);
+    const ticketHash = await hashString(ticket);
+    let during: unknown = 'not read';
+    whileRevoking(await hashString(refreshToken), async () => { during = await registryStub().readSignupTicket(ticketHash); });
+    expect((await SELF.fetch(logoutRequest([refreshCookie(u, refreshToken)], true))).status).toBe(200);
+    expect(during, 'a ticket from a link, read during the wait').toBeNull();
   });
 });
 

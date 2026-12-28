@@ -51,7 +51,7 @@ import type { StoredRound } from '../../src/model-reply';
 import { waitForPost, waitForReply } from '../lib/replies';
 import { scenarioApp } from '../lib/kept-apps';
 import { turnLineNow } from '../lib/studio-chat';
-import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts, holdFrames } from '../lib/browser';
+import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts, assertStalled, holdFrames } from '../lib/browser';
 // Reuse the ui-smoke email loop (Node-safe, filters by scope) rather than duplicating it.
 import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { provisionAndLogin } from '../../test/lib/email-login';
@@ -226,8 +226,7 @@ export async function run(stack: DevStack): Promise<void> {
     };
     assert.deepEqual(whileHeld, { loading: 1, empty: 0, posts: 0, releasedBy: undefined }, 'while the thread\'s answer is held, it shows a skeleton and neither the empty hint nor a post');
     await shown().first().waitFor({ state: 'visible', timeout: 20_000 });
-    assert.equal(hold.releasedBy, 'timer', 'the stall must be let go by its timer');
-    assert.ok((hold.heldMs ?? 0) >= STALL_MS, `the stall held ${hold.heldMs} ms, under the ${STALL_MS} it set`);
+    assertStalled(hold, STALL_MS);
     assert.equal(await page.getByTestId('thread-loading').count(), 0, 'the skeleton must go once the thread answers');
     const after = await captureArtifacts(inst, 'studio-chat-after-reload');
     // 5c. The reload's fresh read, in id order, must still list the earlier post first.

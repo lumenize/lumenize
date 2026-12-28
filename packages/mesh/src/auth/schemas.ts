@@ -212,11 +212,11 @@ CREATE TABLE IF NOT EXISTS MagicLinks (
 /** The rebuild signup's own link needs (migration 29; 28 drops the shape above).
  *
  *  - **`purpose` admits `'signup'`**, a link that gives a signup ticket and signs nobody in.
- *  - **`spentAt` is set on a signup link when an account is founded for its email**, on each of that
- *    email's that was unused and still worked when the founding's ticket was issued.
+ *  - **`spentAt` is set on a signup link when an account is founded with a ticket it was traded for.**
  *  - **`reportedAt` is set when the person it was sent to says they never asked for it**, and
- *    **`cancelledAt`** on every unused link of that email's then. A cancelled link reads as an expired
- *    one does. A reported link that had been used has the first and not the second.
+ *    **`cancelledAt`** on every unused link of that email's then. Founding sets it too, on the email's
+ *    other signup links. A cancelled link reads as an expired one does. A reported link that had been
+ *    used has the first and not the second.
  *
  *  ⚠️ A DROP + CREATE like 23 and 24, since SQLite cannot change a `CHECK`: every row is an
  *  ephemeron. */
@@ -251,6 +251,10 @@ CREATE TABLE IF NOT EXISTS MagicLinks (
  * row outlives the founding so the same form sent again, after a lost answer, finishes what the
  * first one started.
  *
+ * `linkHash` and `sessionHash` (migrations 32 and 33) name what the ticket was traded for, a signup
+ * link or a session. Founding spends that link, and the ticket ends with that session. Both are `NULL`
+ * for a ticket a sign-in link gave, which was spent as it did.
+ *
  * Stored HASHED like every other one-time token, so a leaked read of this table spends nothing.
  */
 export const SIGNUP_TICKETS_SCHEMA = `
@@ -263,6 +267,8 @@ CREATE TABLE IF NOT EXISTS SignupTickets (
 
 export const SIGNUP_TICKETS_MADE_SUB = 'ALTER TABLE SignupTickets ADD COLUMN madeSub TEXT';
 export const SIGNUP_TICKETS_MADE_GALAXY = 'ALTER TABLE SignupTickets ADD COLUMN madeGalaxy TEXT';
+export const SIGNUP_TICKETS_LINK_HASH = 'ALTER TABLE SignupTickets ADD COLUMN linkHash TEXT';
+export const SIGNUP_TICKETS_SESSION_HASH = 'ALTER TABLE SignupTickets ADD COLUMN sessionHash TEXT';
 
 /** Invite login channel. Token stored HASHED. Single-use (deleted on claim), 7d TTL.
  *
@@ -320,4 +326,6 @@ export const REGISTRY_MIGRATIONS: SQLSchemaMigration[] = [
   { idMonotonicInc: 29, description: 'MagicLinks rebuilt — purpose admits signup, cancelledAt, reportedAt', sql: MAGIC_LINKS_SCHEMA_V4 },
   { idMonotonicInc: 30, description: 'SignupTickets.madeSub (the membership a ticket founded)', sql: SIGNUP_TICKETS_MADE_SUB },
   { idMonotonicInc: 31, description: 'SignupTickets.madeGalaxy (the account and first app a ticket founded)', sql: SIGNUP_TICKETS_MADE_GALAXY },
+  { idMonotonicInc: 32, description: 'SignupTickets.linkHash (the signup link a ticket was traded for)', sql: SIGNUP_TICKETS_LINK_HASH },
+  { idMonotonicInc: 33, description: 'SignupTickets.sessionHash (the session a ticket was traded for)', sql: SIGNUP_TICKETS_SESSION_HASH },
 ];

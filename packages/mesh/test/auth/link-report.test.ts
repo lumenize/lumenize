@@ -11,9 +11,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SELF, runInDurableObject } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import {
-  consumeLink, foundUniverse, issueInvitesAs, lookupLink, pendingStar, postAs, registrySql, registryStub,
-  signInLinkFor, signupLinkFor, submitSignup, ticketFor, tradeLink, verifiedClaims,
+  consumeLink, cookieValue, foundUniverse, issueInvitesAs, lookupLink, pendingStar, postAs, refreshCookie, registrySql,
+  registryStub, signInLinkFor, signupLinkFor, submitSignup, ticketFor, tradeLink, verifiedClaims,
 } from './test-helpers';
+import { SIGNUP_TICKET_COOKIE } from '../../src/auth/types';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
 const addr = () => `report-${crypto.randomUUID().slice(0, 8)}@example.com`;
@@ -116,13 +117,25 @@ describe('what a report leaves alone', () => {
     expect(reportsOf(person)).toHaveLength(1);
   });
 
-  it('a signup link whose email has since founded an account was used, though no page spends one', async () => {
+  it('the signup link an account was founded through was used, and the email\'s others stop working unused', async () => {
     const person = addr();
+    const [before, own] = [await signupLinkFor(SELF, person), await signupLinkFor(SELF, person)];
+    const ticket = cookieValue(await tradeLink(SELF, own), SIGNUP_TICKET_COOKIE)!;
+    const after = await signupLinkFor(SELF, person); // a stranger's, say, while they fill in the form
+    expect((await submitSignup(SELF, { email: person, ticket }, { slug: uni() })).status).toBe(200);
+    for (const link of [before, own, after]) expect(await errorOf(await tradeLink(SELF, link))).toEqual([400, 'invalid_token']);
+    expect([await report(before), await report(own), await report(after)]).toEqual([STOPPED, USED, STOPPED]);
+  });
+
+  it('an account founded through a session used no signup link', async () => {
+    const person = addr();
+    const u = uni();
+    const { refreshToken } = await foundUniverse(SELF, u, person);
     const link = await signupLinkFor(SELF, person);
-    const proved = await ticketFor(SELF, person);
-    expect((await submitSignup(SELF, proved, { slug: uni() })).status).toBe(200);
-    expect(await errorOf(await tradeLink(SELF, link))).toEqual([400, 'invalid_token']);
-    expect(await report(link)).toEqual(USED);
+    const traded = await postAs(SELF, 'signup-ticket/from-session', [refreshCookie(u, refreshToken)], { scope: u });
+    const ticket = cookieValue(traded, SIGNUP_TICKET_COOKIE)!;
+    expect((await submitSignup(SELF, { email: person, ticket }, { slug: uni() })).status).toBe(200);
+    expect(await report(link)).toEqual(STOPPED);
   });
 
   it('a signup link reported before its email founded an account still says the same when pressed again', async () => {
@@ -134,21 +147,17 @@ describe('what a report leaves alone', () => {
     expect(await report(unwanted), 'nobody used it').toEqual(STOPPED);
   });
 
-  it('only a signup link that still worked when the founding\'s ticket was issued counts as used', async () => {
+  it('a signup link was used even when it had expired by the time the form was sent', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const person = addr();
       const start = Date.now();
-      const stale = await signupLinkFor(SELF, person);
-      vi.setSystemTime(new Date(start + 20 * 60_000));
-      const alive = await signupLinkFor(SELF, person);
-      vi.setSystemTime(new Date(start + 40 * 60_000)); // `stale` expired ten minutes ago
-      const proved = await ticketFor(SELF, person);
-      vi.setSystemTime(new Date(start + 60 * 60_000)); // and `alive` has by now, though not at the ticket
-      expect((await submitSignup(SELF, proved, { slug: uni() })).status).toBe(200);
-      expect(await report(stale)).toEqual(STOPPED);
-      expect(await report(alive)).toEqual(USED);
-      expect(reportsOf(person)).toMatchObject([{ state: 'expired' }, { state: 'used' }]);
+      const link = await signupLinkFor(SELF, person);
+      const ticket = cookieValue(await tradeLink(SELF, link), SIGNUP_TICKET_COOKIE)!;
+      vi.setSystemTime(new Date(start + 40 * 60_000)); // the link lasts thirty minutes, and its ticket an hour
+      expect((await submitSignup(SELF, { email: person, ticket }, { slug: uni() })).status).toBe(200);
+      expect(await report(link)).toEqual(USED);
+      expect(reportsOf(person)).toMatchObject([{ state: 'used' }]);
     } finally {
       vi.useRealTimers();
     }

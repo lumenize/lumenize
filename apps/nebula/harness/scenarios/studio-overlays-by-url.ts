@@ -54,7 +54,7 @@ import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { refreshAccessToken, refreshCookieName } from '../../test/lib/email-login';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm, holdFrames } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm, assertStalled, holdFrames } from '../lib/browser';
 
 export const needsContainer = false;
 
@@ -160,8 +160,7 @@ export async function run(stack: DevStack): Promise<void> {
     const whileHeld = { form: await nick.count(), releasedBy: hold.releasedBy };
     assert.deepEqual(whileHeld, { form: 0, releasedBy: undefined }, 'while the profile is held, the editor must wait for it');
     await nick.waitFor({ state: 'visible', timeout: 30_000 });
-    assert.equal(hold.releasedBy, 'timer', 'the stall must be let go by its timer');
-    assert.ok((hold.heldMs ?? 0) >= STALL_MS, `the stall held ${hold.heldMs} ms, under the ${STALL_MS} it set`);
+    assertStalled(hold, STALL_MS);
     await seeded(page, 'the editor opened by URL must be filled from the profile');
     console.error('  ✓ limb 4 — ?profile opens the editor by URL once the profile arrived, filled from it');
 

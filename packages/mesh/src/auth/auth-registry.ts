@@ -613,12 +613,17 @@ export class AuthRegistry extends DurableObject {
    * Write the signup ticket `ticketHash` for an address something has just proved. The Worker makes
    * the ticket and sends its hash, so a caller here checks its proof and writes with no `await`
    * between: a logout "everywhere" that ends an email's tickets can then never see one written after
-   * it by a proof it cancelled.
+   * it by a proof it cancelled. The row names the signup link or the session it was traded for: founding
+   * spends that link, and the ticket ends with that session.
    */
-  #writeTicket(lcEmail: string, ticketHash: string, proof: 'signup-link' | 'login-link' | 'session'): void {
+  #writeTicket(
+    lcEmail: string, ticketHash: string, proof: 'signup-link' | 'login-link' | 'session',
+    from: { linkHash?: string; sessionHash?: string } = {},
+  ): void {
     this.ctx.storage.sql.exec(
-      'INSERT OR REPLACE INTO SignupTickets (ticketHash, email, expiresAt) VALUES (?, ?, ?)',
-      ticketHash, lcEmail, new Date(Date.now() + SIGNUP_TICKET_TTL * 1000).toISOString(),
+      'INSERT OR REPLACE INTO SignupTickets (ticketHash, email, linkHash, sessionHash, expiresAt) VALUES (?, ?, ?, ?, ?)',
+      ticketHash, lcEmail, from.linkHash ?? null, from.sessionHash ?? null,
+      new Date(Date.now() + SIGNUP_TICKET_TTL * 1000).toISOString(),
     );
     debug('nebula-auth.Registry.signup.ticketIssued').info('Signup ticket issued', { email: lcEmail, proof });
   }
@@ -634,14 +639,14 @@ export class AuthRegistry extends DurableObject {
     const link = this.#linkFor('signup', tokenHash);
     if (link === 'elsewhere') return { refused: 'not_a_signup_link' };
     if (!link || link.spent) return { refused: 'invalid_token' };
-    this.#writeTicket(link.email, ticketHash, 'signup-link');
+    this.#writeTicket(link.email, ticketHash, 'signup-link', { linkHash: tokenHash });
     return this.#ticketView(link.email);
   }
 
   /**
    * Trade a session for a ticket for its own email: the refresh cookie the caller names by `scope`.
    * A membership nobody has accepted yet will do, since its cookie also came from a link to that
-   * mailbox, and it stays unaccepted.
+   * mailbox, and it stays unaccepted. The ticket is good only while the session is ({@link #ticketRow}).
    *
    * ⚠️ **A session someone else opened is refused, by its record's `actor`.** A ticket has no place for
    * an actor, so an account founded through a persona's session would name the persona alone. The
@@ -651,25 +656,30 @@ export class AuthRegistry extends DurableObject {
     const session = this.#sessionOf(cookie);
     if (!session) return { refused: 'no_session' };
     if (session.record.actor) return { refused: 'opened_by_another' };
-    this.#writeTicket(session.email, ticketHash, 'session');
+    this.#writeTicket(session.email, ticketHash, 'session', { sessionHash: cookie.tokenHash });
     return this.#ticketView(session.email);
   }
 
-  /** The ticket behind a hash, or `null` for an unknown or expired one: both buy nothing. */
-  #ticketRow(ticketHash: string): { email: string; issuedAt: string; made?: { sub: string; galaxy: string } } | null {
+  /**
+   * The ticket behind a hash, or `null` for one that buys nothing: unknown, expired, or traded for a
+   * session that has ended since. A session still buys a ticket while a revoke waits on Workers KV, and
+   * the ticket written then ends with the session, whatever order the two finished in.
+   */
+  #ticketRow(ticketHash: string): { email: string; linkHash?: string; made?: { sub: string; galaxy: string } } | null {
     const rows = this.#sql`
-      SELECT email, madeSub, madeGalaxy, expiresAt FROM SignupTickets WHERE ticketHash = ${ticketHash}`;
+      SELECT email, linkHash, sessionHash, madeSub, madeGalaxy, expiresAt FROM SignupTickets WHERE ticketHash = ${ticketHash}`;
     if (rows.length === 0 || (rows[0].expiresAt as string) < new Date().toISOString()) return null;
-    const { email, madeSub, madeGalaxy, expiresAt } = rows[0];
+    const { email, linkHash, sessionHash, madeSub, madeGalaxy } = rows[0];
+    if (sessionHash && !this.#currentRefreshRecord(sessionHash as string)) return null;
     return {
       email: email as string,
-      issuedAt: new Date(Date.parse(expiresAt as string) - SIGNUP_TICKET_TTL * 1000).toISOString(),
+      ...(linkHash ? { linkHash: linkHash as string } : {}),
       ...(madeSub ? { made: { sub: madeSub as string, galaxy: madeGalaxy as string } } : {}),
     };
   }
 
-  /** What the signup page is told about the ticket its browser holds, or `null` for an unknown or
-   *  expired one. Writes nothing. */
+  /** What the signup page is told about the ticket its browser holds, or `null` for one that buys
+   *  nothing. Writes nothing. */
   readSignupTicket(ticketHash: string): SignupTicketView | null {
     const ticket = this.#ticketRow(ticketHash);
     return ticket && { ...this.#ticketView(ticket.email), ...(ticket.made ? { made: true } : {}) };
@@ -753,9 +763,9 @@ export class AuthRegistry extends DurableObject {
    *
    * **A ticket founds one account.** It keeps a record of what it made, so the same form sent again
    * after a lost answer gets the same account and app back, whatever app address it now carries, and
-   * founds nothing more. Founding also ends the email's other tickets, and spends each of its signup
-   * links that still worked when this ticket was issued, since any of those may have led here. A report
-   * of a link says whether it had been used, so one that had already expired or been cancelled stays unused.
+   * founds nothing more. Founding also ends the email's other tickets, spends the signup link this one
+   * was traded for, and cancels the email's others. A report says whether its link was used, and nobody
+   * used those.
    *
    * ⚠️ **Refusals are RETURNED, never thrown.** Each reason is in the return type, so the Worker
    * maps every one — its `SIGNUP_REFUSALS` table does not compile without words for each. A thrown
@@ -809,10 +819,10 @@ export class AuthRegistry extends DurableObject {
         'UPDATE SignupTickets SET madeSub = ?, madeGalaxy = ? WHERE ticketHash = ?', sub, galaxy, ticketHash,
       );
       this.ctx.storage.sql.exec('DELETE FROM SignupTickets WHERE email = ? AND ticketHash != ?', lc, ticketHash);
+      if (ticket.linkHash) this.#spendLink(ticket.linkHash);
       this.ctx.storage.sql.exec(
-        `UPDATE MagicLinks SET spentAt = ?
-         WHERE email = ? AND purpose = 'signup' AND spentAt IS NULL AND cancelledAt IS NULL AND expiresAt >= ?`,
-        new Date().toISOString(), lc, ticket.issuedAt,
+        `UPDATE MagicLinks SET cancelledAt = ?
+         WHERE email = ? AND purpose = 'signup' AND spentAt IS NULL AND cancelledAt IS NULL`, new Date().toISOString(), lc,
       );
       // Last, since it writes the acceptance's record, which must not outlive a rolled-back write.
       const acceptance = this.#takeUp(sub, { credential: 'signup-ticket', operationId });
@@ -2055,8 +2065,8 @@ export class AuthRegistry extends DurableObject {
    *
    * `ticketHash` is the signup ticket the browser holds, which ends too, so the next person at it
    * founds nothing in someone else's name. `everywhere` ends every ticket of each address named, the
-   * ticket's own included. Tickets end last: a session buys one until it is revoked, and a revoke waits
-   * on Workers KV, so a ticket written during that wait would outlive a logout that had ended them first.
+   * ticket's own included. They end before the first wait on Workers KV, and one traded for a session
+   * during that wait ends with the session ({@link #ticketRow}).
    *
    * ⚠️ KV is eventually consistent, so a revoked token keeps working for the KV-propagation window
    * (~edge cacheTtl) PLUS the full access-TTL — the short access-TTL is the mitigation (security.md).
@@ -2071,6 +2081,7 @@ export class AuthRegistry extends DurableObject {
       const sub = rows[0].sub as string;
       bySub.set(sub, [...(bySub.get(sub) ?? []), h]);
     }
+    this.#endSignupTickets([...bySub.keys()], everywhere, operationId, ticketHash);
     const ended = new Set<string>();
     if (everywhere) {
       for (const sub of bySub.keys()) {
@@ -2089,7 +2100,6 @@ export class AuthRegistry extends DurableObject {
         await this.#revokeByHashes(hashes, 'logout', undefined, sub, operationId);
       }
     }
-    this.#endSignupTickets([...bySub.keys()], everywhere, operationId, ticketHash);
     return { subs: [...ended] };
   }
 
@@ -2191,6 +2201,14 @@ export class AuthRegistry extends DurableObject {
    * teardown hook (the Registry can't name the platform's Durable Objects — dependency direction).
    * Throws 403 / 409.
    *
+   * ⚠️ **Every row goes in one transaction, before the first wait on Workers KV.** Other requests run
+   * during that wait. Were the rows still there, a member signing in then would get a session no revoke
+   * had listed, and an app created then would outlive its account. With the rows gone,
+   * {@link recordSessions} finds no membership to record, and a claim or a create finds no parent. A
+   * reset of this object during the wait loses the teardown the facade would have run, and the next
+   * founding at that address clears what was left there. An address founded again during the wait is
+   * wiped by that teardown, so the revokes run at once to keep the wait short.
+   *
    * `callerClaims` are the verified claims of this call, checked and recorded as one argument: the
    * check reads the calling host's scope through `hasDominionOver`, and the record projects the
    * whole token (ADR-016). The check reads this call's own claims, never a record stored
@@ -2206,22 +2224,18 @@ export class AuthRegistry extends DurableObject {
     const plan = this.#computeDeletionPlan(target, callerClaims);
 
     const log = debug('nebula-auth.Registry.executeScopeDeletion');
-    for (const scope of plan.affected) {
-      const name = scope.instanceName;
-      // Invalidate every refresh token for every identity in this scope (KV + index), then drop rows.
-      const subs = this.#sql`SELECT sub FROM Memberships WHERE universeGalaxyStarId = ${name}`
-        .map(r => r.sub as string);
-      for (const sub of subs) {
-        await this.#invalidateRefreshTokensForSub(sub, 'scope-deletion', callerClaims, operationId);
-      }
-      this.ctx.storage.sql.exec('DELETE FROM Memberships WHERE universeGalaxyStarId = ?', name);
-      this.ctx.storage.sql.exec("DELETE FROM MagicLinks WHERE universeGalaxyStarId = ? AND purpose = 'invite'", name);
-      this.ctx.storage.sql.exec(
+    const subs = this.ctx.storage.transactionSync(() => plan.affected.flatMap(({ instanceName: name }) => {
+      const { sql } = this.ctx.storage;
+      const members = this.#sql`SELECT sub FROM Memberships WHERE universeGalaxyStarId = ${name}`.map(r => r.sub as string);
+      sql.exec('DELETE FROM Memberships WHERE universeGalaxyStarId = ?', name);
+      sql.exec("DELETE FROM MagicLinks WHERE universeGalaxyStarId = ? AND purpose = 'invite'", name);
+      sql.exec(
         'UPDATE MagicLinks SET cancelledAt = ? WHERE universeGalaxyStarId = ? AND spentAt IS NULL AND cancelledAt IS NULL',
         new Date().toISOString(), name,
       );
-      this.ctx.storage.sql.exec('DELETE FROM Scopes WHERE universeGalaxyStarId = ?', name);
-    }
+      sql.exec('DELETE FROM Scopes WHERE universeGalaxyStarId = ?', name);
+      return members;
+    }));
 
     // ADR-016 — the FULL verified claims the action ran under, write-time-pinned. Every element: the
     // subject `sub`, the complete `act` chain, `profileId`, the `access` entry and `aud`. Under
@@ -2240,6 +2254,8 @@ export class AuthRegistry extends DurableObject {
       recordedClaims: toRecordedClaims(callerClaims),
       affected: plan.affected.map(a => a.instanceName),
     });
+    // The index rows outlive the memberships until Workers KV has let each record go.
+    await Promise.all(subs.map((sub) => this.#invalidateRefreshTokensForSub(sub, 'scope-deletion', callerClaims, operationId)));
     return { affected: plan.affected };
   }
 

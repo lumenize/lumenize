@@ -8,11 +8,12 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { hashString } from '@lumenize/crypto';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
+import { registryKvHook } from './test-worker-and-dos';
 import {
   foundUniverse, inviteAndLogin, issueInvitesAs, requestMagicLink, clickLink, refreshAndParse,
   authUrl, createGalaxy, verifiedClaims,
   expectNoSession, consumeLink, refresh, refreshCookie, refreshCookiesSet,
-  membershipsOf,
+  membershipsOf, registrySql, signInLinkFor,
 } from './test-helpers';
 
 /** vitest.config's `AUTH_BOOTSTRAP_EMAIL`, entry 0. */
@@ -363,6 +364,38 @@ describe('scope deletion — sub-first, fail-closed (M2)', () => {
     // The universe and its first app, founded with it.
     expect(executed.affected.map((a: any) => a.instanceName).sort())
       .toEqual([uni, `${uni}.first`, `${uni}.first.dev`]);
+  });
+
+  // The revokes wait on Workers KV, and other requests run meanwhile. No request can time itself into
+  // that wait, so the hook plays each one inside the first revoke's delete.
+  afterEach(() => { registryKvHook.afterDelete = undefined; });
+  it('leaves no session, app or tenant that somebody makes while it is still ending sessions', async () => {
+    const uni = uniqueUniverse();
+    const member = `member-${uni}@example.com`;
+    const admin = await foundUniverse(SELF, uni, `owner-${uni}@example.com`);
+    const joined = await inviteAndLogin(SELF, uni, admin.access_token, member);
+    const claims = await verifiedClaims(admin.access_token);
+    const link = await signInLinkFor(SELF, member);
+    const linkHash = await hashString(new URL(link).searchParams.get('token')!);
+    const signedInAs = await hashString(`signed-in-meanwhile-${uni}`);
+    const said: Record<string, unknown> = {};
+    registryKvHook.afterDelete = async () => {
+      registryKvHook.afterDelete = undefined;
+      const registry = getRegistry();
+      const refusal = async (made: () => Promise<unknown>) => { try { return await made(); } catch (e) { return (e as Error).message; } };
+      // The two halves of a sign-in by link, as the Worker calls them.
+      await registry.consumeLink(linkHash);
+      said.sessions = await registry.recordSessions([{ sub: joined.parsed.sub, tokenHash: signedInAs }], '2099-01-01T00:00:00.000Z');
+      said.app = await refusal(() => registry.createGalaxy(`${uni}.late`, claims));
+      said.tenant = await refusal(() => registry.claimStar(`${uni}.first.late`, `t-${uni}@example.com`, 'https://platform.example'));
+    };
+    await getRegistry().executeScopeDeletion(uni, claims);
+
+    expect(said, 'each was asked for during the wait').toEqual({
+      sessions: [], app: expect.stringContaining('does not exist'), tenant: expect.stringContaining('does not exist'),
+    });
+    expect(await registrySql('SELECT sub FROM RefreshTokenIndex WHERE sub IN (?, ?)', joined.parsed.sub, admin.parsed.sub), 'sessions').toEqual([]);
+    expect(await registrySql("SELECT universeGalaxyStarId FROM Scopes WHERE universeGalaxyStarId = ? OR universeGalaxyStarId LIKE ? || '.%'", uni, uni), 'scopes').toEqual([]);
   });
 });
 

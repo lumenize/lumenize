@@ -93,11 +93,17 @@ async function loadHome(): Promise<HomeSummary | undefined> {
   return await resp.json() as HomeSummary;
 }
 
-/** Open the consent to the membership waiting at `scope`. One that cannot be read shows no card: the
- *  card says who put the membership there, and a guess at that could warn off someone invited. */
+let presses = 0;
+/** Open the consent to the membership waiting at `scope`, unless another row is pressed meanwhile.
+ *  One that cannot be read shows no card: the card says who put the membership there, and a guess at
+ *  that could warn off someone invited. */
 async function openConsent(scope: string) {
-  consent.value = await readConsent(scope);
-  if (!consent.value) error.value = 'Could not open that one. Reload the page to try again.';
+  if (accepting.value) return; // its card was closed, and this list is about to be read again
+  const press = ++presses;
+  const read = await readConsent(scope);
+  if (press !== presses) return;
+  consent.value = read;
+  if (!read) error.value = 'Could not open that one. Reload the page to try again.';
 }
 
 /** Do what the row offers. */
@@ -118,10 +124,12 @@ async function accept(names: AcceptedAs) {
   const taken = consent.value;
   if (!taken) return;
   const { scope } = taken;
+  /** Say why, unless the card was closed: the row still offers what it did. */
+  const fail = (why: string) => { if (consent.value === taken) error.value = why; };
   accepting.value = true;
   try {
     const { refused } = await acceptMembership(scope, names);
-    if (refused) { error.value = refused.error_description; return; }
+    if (refused) { fail(refused.error_description); return; }
     // The accepted row's own page, even where a fresh visit would fast-forward past it.
     const target = surfaceFor(scope);
     const [loaded, answer] = await Promise.all([loadHome(), target && ask(target)]);
@@ -130,7 +138,7 @@ async function accept(names: AcceptedAs) {
     if (consent.value !== taken) return;
     if (target && answer && sendsUnpressed(answer)) waitingFor.value = { scope: target, replace: straightIn.value !== undefined };
   } catch {
-    error.value = UNREACHABLE;
+    fail(UNREACHABLE);
   } finally {
     if (consent.value === taken) consent.value = undefined;
     accepting.value = false;

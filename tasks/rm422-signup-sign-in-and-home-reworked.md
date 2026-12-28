@@ -127,7 +127,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 - **DI4. Submitting is the acceptance.** The person opened their own mail and wrote every line of the form, so nothing asks them to confirm it again. The server takes the membership up through `acceptMembership`, the one Registry method every acceptance uses, with the ticket as its credential.
 - **DI5. The names are saved with the person's own token, and the server holds them until then.** A name's record says who typed it, so only Robin's token may write one, and the signup page has none. The form sends the names with the addresses. The work goes in this order, and the server does all but the last step:
-  1. It writes the account, the app and the membership in the Registry, and accepts the membership, all in one call. The same call spends the email's unused signup links and ends its other tickets.
+  1. It writes the account, the app and the membership in the Registry, and accepts the membership, all in one call. The same call spends the signup link it came through, cancels the email's other ones and ends its other tickets.
   2. It signs Robin in at the new account.
   3. It clears the new account's and app's mesh nodes, as a claim's acceptance does today. That first call also places them near Robin.
   4. It orders the app's certificate.
@@ -386,7 +386,7 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
 3. **One form founds an account, and submitting it is the acceptance.** *Builds DI3, DI4, DI5, DI6, DI8's first two and its tenant line, and DI18 · D2, D3, D5, D20, D21, D22, D25 and D26. Proves C2 and C6, and does G2, G3 and G4's first half. Removes B1.* A person gets to the form as they do today, by typing a new email on the login page. Phase 4 adds the other ways. The login page's "Create a new account" and `claim-universe` go on working beside it until phases 4 and 5 take them out.
    - **The stored shapes** all change here, in migrations 28 and up. `MagicLinks.purpose` admits `signup`, which needs the table dropped and created again, since SQLite cannot change a `CHECK`. A link's row records when it was cancelled and when it was reported. A ticket's row records the membership, the account and the app it made.
    - **`POST /auth/signup-ticket/read`** answers with the email and the nickname on file, and is the first of phase 4's routes. The ticket's cookie is hidden from the page, so without it the form could not show or send the email. `turnstile-by-credential.test.ts` lists it with its credential.
-   - **The Registry's `claimUniverseWithTicket` does DI5's step 1 in one transaction:** the checks and the cap, the three scopes, the accepted membership, and the ticket's record of what it made. It also ends the email's other tickets and spends its unused signup links.
+   - **The Registry's `claimUniverseWithTicket` does DI5's step 1 in one transaction:** the checks and the cap, the three scopes, the accepted membership, and the ticket's record of what it made. It also ends the email's other tickets, spends the signup link it came through and cancels the others.
      - **The acceptance is the same code `acceptMembership` runs,** so there is still one writer. Its synchronous part becomes a private method that both call inside their own `transactionSync`. Its credential here is `'signup-ticket'`, and it marks the email as proved. `#convergePendingClaims` awaits, so both run it after that transaction, until phase 5 deletes it.
      - **The cap is checked before the first write,** so it compares with `>=`, as `createGalaxy` does. `acceptMembership` compares with `>`, because it counts a claim's app already written. An email with no row owns nothing.
      - **Every refusal is a typed result,** and `SIGNUP_REFUSALS` holds its words. `galaxy_cap` and a missing or wrong email are new. So is a blank name, which the Worker refuses before it calls.
@@ -680,7 +680,7 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 
 **Close-out notes**
 
-- **Accept on the link's page and on Home can still be cut short by a closed tab.** D26 hands the signup form's work to `waitUntil`, and those two run the same steps without it. It is a small change of its own, and a candidate row.
+- **Accept on the link's page and on Home could still be cut short by a closed tab.** D26 hands the signup form's work to `waitUntil`, and those two ran the same steps without it. § *What the last reader found* closed it.
 - **Things `/simplify` proposed and this phase left alone:**
   - Recording the session inside `claimUniverseWithTicket`. DI5 makes signing in a step of its own.
   - Writing the nickname beside the clearing and not after it. It saves a few hundredths of a second.
@@ -835,7 +835,7 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 
 **Where the phase's words and the build differ**
 
-- **Founding an account now spends the email's unused signup links, where DI5 said it cancels them.** A cancelled link reads as expired. Someone who reports a letter whose email has since been used to found an account has to be told to sign in and log out, and only a spent link leads there.
+- **Founding an account now spends the signup link it came through, where DI5 said it cancels every one.** A cancelled link reads as expired. Someone who reports the letter an account was founded through has to be told to sign in and log out, and only a spent link leads there. DI5 now says so.
 - **The page says "log out on every device" where DI23 said "choose Log out everywhere".** No button has that name. The sign-in link goes on to the logout page with every device already chosen.
 
 **For the human**
@@ -933,8 +933,8 @@ Seven verifiers read the build, one for each of phases 1 to 7, and each finding 
 
 **What was wrong, and what it does now**
 
-- **"Log out everywhere" could leave a live signup ticket.** The logout ended the email's tickets first and then waited on Workers KV, and a trade that arrived during that wait wrote a new one. It ends the tickets last now.
-- **A report's page could say that somebody had used a link nobody opened.** Founding marked every signup link of the email as used, a cancelled or expired one too. It now marks only the links that still worked when the founding ticket was issued.
+- **"Log out everywhere" could leave a live signup ticket.** The logout ended the email's tickets first and then waited on Workers KV, and a trade that arrived during that wait wrote a new one. A ticket bought with a session now ends with that session (§ *What the last reader found*).
+- **A report's page could say that somebody had used a link nobody opened.** Founding marked every signup link of the email as used, a cancelled or expired one too. It now marks only the link the founding came through.
 - **A link reported between the two halves of a sign-in still signed its holder in.** The second half checks the link again.
 - **Home hid an invitation from someone with two emails at one app.** A card for one email counted as the card for the other. Home now compares the email as well, and lists such an invitation under the email it was sent to. Its badge says "Invitation", where it used to say "Confirm".
 - **`audit:urls` let a link to an undeclared page through.** It now refuses any path of ours written as text, and any address on our own domain, wherever a link goes. `ui-routing.md` says so.
@@ -945,7 +945,7 @@ Seven verifiers read the build, one for each of phases 1 to 7, and each finding 
 - A second press on a waiting page could send someone to a host nobody had asked. Each press now has a wait of its own.
 - "Save and open Studio" could drop what was typed in another part while it saved. It now stays when something is still unsaved.
 - Escape during an Accept closes the card, and the person stays on Home with the list read again.
-- A report is logged even when the browser leaves before the answer. No lane can cancel a request, so nothing tests that half.
+- A report, an Accept and a logout each finish even when the browser leaves before the answer. No lane can cancel a request, so nothing tests that half.
 - Deleting a scope keeps its claim links as reportable, and cancels them.
 - The invitation letter says "Click below to see the invitation and accept it", where it said "activate your account".
 - `platformUrl('report')` no longer compiles without the token its page needs.
@@ -973,3 +973,38 @@ Seven verifiers read the build, one for each of phases 1 to 7, and each finding 
 | Which memberships wait, and for whom | `r_invited` · `r_scope` · `f_scopeonly` · `f_all` · `f_mixed` · `f_noinv` · `f_noacc` |
 | The waits and the pages, in a browser | `f_late` · `f_gone` · `c_key` · `c_orphan` · `c_escape` · `c_typed` |
 | The scenarios' limbs | `s_stall7` · `s_answers` · `s_stall20` · `s_dialog` · `s_dialog2` · `s_ticket` · `s_proved` · `s_press` · `s_badge` · `s_email` |
+
+### What the last reader found
+
+One new reader read the commit that holds the fixes above, and looked for where each problem was still open. Its findings are dealt with here.
+
+**What was wrong, and what it does now**
+
+- **Deleting an account could miss someone who signed in at that moment.** The deletion ended sessions one member at a time, and waited on Workers KV for each. A member who signed in during those waits kept a session, and an app created then outlived its account. The rows now go first, in one transaction, so a sign-in finds no membership and a create finds no account.
+- **Ending the tickets last opened a gap of its own.** A ticket issued before "Log out everywhere" worked until the logout finished. A plain logout left a ticket its session had bought. The tickets now end first, and a ticket bought with a session is good only while that session is. Neither depends on the order things finish in. The ticket's row names the session or the signup link it was traded for, in migrations 32 and 33.
+- **A report could still say "used" of a link nobody had opened,** when the email had asked for several. Founding now spends the one it came through and cancels the rest.
+- **Home could show the wrong invitation's card,** when a slow answer for one row came after another row was pressed. The row pressed last wins.
+- **An Accept refused after Escape had closed its card replaced the whole list with an error.** The list now stays.
+- **Home offered to open a row on another person's session,** when two people had signed in to one app in the same browser. It now asks for a sign-in.
+- **An Accept or a logout was cut short when the browser left.** They run to the end now, as the form does.
+
+**What it found in the scenarios**
+
+- **Some timing checks could fail by a millisecond.** They share `assertStalled` now, which allows a few.
+- **`galaxy-cap` read the Worker's lines before all of them had arrived.** It waits for each. `scope-teardown` took one by its place in the capture, and now sorts by when each was logged.
+- **The capture could hold one line twice on a deployed target** (`tasks/roadmap-backlog.md`, row RM111). The two channels differ in whether they keep a `null` field, and the merge now leaves those out of the comparison.
+- **Limbs 3 and 10 of `resubscribe-when-lost` never checked how long their tab was away.** Each does now.
+
+**What it leaves**
+
+- **An address founded again while its deletion still runs is wiped by that deletion.** The gap was there before, and it now lasts about as long as one answer from Workers KV.
+
+**Mutations, all caught**
+
+| What it guards | Mutations |
+|---|---|
+| A deletion's order | `d_members` · `d_scopes` · `d_revoke` |
+| What ends a ticket | `t_dead` · `t_hash` · `t_live` · `t_wait` |
+| Which link was used | `l_spend` · `l_hash` · `l_cancel` · `l_all` |
+| Home | `f_email` · `c_last` · `c_busy` · `c_fail` |
+| The scenarios' limbs | `q_three` · `q_ten` · `g_wake` · `g_home` · `b_stall` |

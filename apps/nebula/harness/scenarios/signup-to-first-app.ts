@@ -95,7 +95,7 @@ import { readDevVar, connectDriver, waitForHost, NEW_HOST_TIMEOUT_MS } from '../
 import { testSlug } from '../lib/test-scopes';
 import { until } from '../lib/until';
 import {
-  launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, openSignupForm, signInByLetter, fillSignupForm, submitSignupForm, holdFrames, letterLink,
+  launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, openSignupForm, signInByLetter, fillSignupForm, submitSignupForm, assertStalled, holdFrames, letterLink,
   sessionInBrowser, textOf, shows,
 } from '../lib/browser';
 import { refreshCookieName } from '../../test/lib/email-login';
@@ -520,8 +520,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(hold.releasedBy, undefined, `all of that must happen while the socket is stalled: ${JSON.stringify(hold.seen)}`);
 
       await third.waitForURL((u) => u.host === hostIn(vite.scopeUrl(app)), { timeout: 30_000 });
-      assert.equal(hold.releasedBy, 'timer', 'the page may leave only once its frames came through');
-      assert.ok((hold.heldMs ?? 0) >= STALL_MS, `the stall held ${hold.heldMs} ms, under the ${STALL_MS} it set`);
+      assertStalled(hold, STALL_MS); // so the page left only once its frames came through
       await shows(third, 'studio-account-name', 'Stalled Supplies');
       await shows(third, 'studio-app-name', 'Stock Take');
       askedNothing(shown, 'the stalled page');

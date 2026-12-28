@@ -125,7 +125,8 @@ export type RowAction = 'invitation' | 'confirm' | 'sign-in-to-accept' | 'sign-i
  *
  * **A membership that waits is accepted here only with its own session,** held for the email it was
  * sent to. A signup link signs nobody in at another account, so someone who was invited first and then
- * signed up on their own holds none, and signs in to accept.
+ * signed up on their own holds none, and signs in to accept. An accepted one opens on a session of its
+ * own email's too: a browser keeps one per scope, so another member's there would open the page as them.
  *
  * ⚠️ **`invited` is what tells an invitation from a signup of the person's own.** The two consents say
  * materially different things — an invitation names who sent it, a signup warns the person that nobody
@@ -149,7 +150,7 @@ export function rowAction(row: Row, email: string, { held, pending }: Pick<HomeS
     return row.invited === true ? 'invitation' : 'confirm';
   }
   if (!surfaceFor(row.scope)) return undefined;
-  return needsFreshLogin(row, held) ? 'sign-in-again' : 'open';
+  return needsFreshLogin(row, held.filter((h) => h.email === email)) ? 'sign-in-again' : 'open';
 }
 
 /**

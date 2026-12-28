@@ -61,7 +61,7 @@ import { sharedApp } from '../lib/shared-app';
 import { testSlug } from '../lib/test-scopes';
 import { clientIdIn, debugLines, loggedAfter, LOG_WAIT_MS, newestLogged, settleForAbsence, syncAnswers, waitForDebugLines } from '../lib/stdio';
 import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts } from '../lib/browser';
-import { socketFor, type SocketLog } from '../lib/socket-stand-in';
+import { GRACE_PERIOD_MS, socketFor, type SocketLog } from '../lib/socket-stand-in';
 
 export const needsContainer = false;
 export const bootVars = {
@@ -270,9 +270,10 @@ export async function run(stack: DevStack): Promise<void> {
       await new Promise((r) => setTimeout(r, 1_500));
       const hosts = batches(dropped).map((b) => b.host);
       const applied = tab.titles.filter((t) => t === title).length;
-      const ok = applied === 1 && hosts.length === 2 && new Set(hosts).size === 2;
-      limb('limb 3 — a reconnect held 2 s', ok,
-        `the change sent in the gap was applied ${applied} time(s); batches after the reconnect at ${JSON.stringify(hosts)}`);
+      const away = log.connectedAt.at(-1)! - dropped;
+      const ok = away >= 2_000 && away < GRACE_PERIOD_MS && applied === 1 && hosts.length === 2 && new Set(hosts).size === 2;
+      limb('limb 3 — a reconnect held 2 s', ok, `away ${away} ms, inside the ${GRACE_PERIOD_MS} ms grace period; `
+        + `the change sent in the gap was applied ${applied} time(s); batches after the reconnect at ${JSON.stringify(hosts)}`);
     }
 
     /**
@@ -400,6 +401,7 @@ export async function run(stack: DevStack): Promise<void> {
       const id = crypto.randomUUID();
       let sends = 0;
       let armed = true;
+      let dropped = 0;
       const record = log.onSend!;
       log.onSend = (text) => {
         record(text);
@@ -409,7 +411,7 @@ export async function run(stack: DevStack): Promise<void> {
         armed = false;
         // After the frame left, and before any answer can arrive on this socket.
         log.holdMs = 8_000;
-        queueMicrotask(() => log.current!.drop());
+        queueMicrotask(() => { dropped = Date.now(); log.current!.drop(); });
       };
       const saved = tab.resources.transaction({ [id]: { op: 'create', typeName: 'Chat', nodeId: ROOT_NODE_ID, value: { title: 'saved while away' } } } as any)
         .then((outcome) => outcome, (err: Error) => err);
@@ -417,8 +419,9 @@ export async function run(stack: DevStack): Promise<void> {
       const committed = outcome !== 'pending' && !(outcome instanceof Error) && outcome.kind === 'committed';
       const read = committed ? await owner.client.resources.read('Chat', id) : undefined;
       const once = committed && read?.meta.validFrom === (outcome.resources[id] as { validFrom?: string }).validFrom;
-      limb('limb 10 — a save in flight past the grace period', committed && sends === 2 && once,
-        `the save ${outcome === 'pending' ? 'never settled' : outcome instanceof Error ? `rejected with ${outcome.name}` : outcome.kind}; `
+      const away = log.connectedAt.at(-1)! - dropped;
+      limb('limb 10 — a save in flight past the grace period', away > GRACE_PERIOD_MS && committed && sends === 2 && once,
+        `away ${away} ms, past the ${GRACE_PERIOD_MS} ms grace period; the save ${outcome === 'pending' ? 'never settled' : outcome instanceof Error ? `rejected with ${outcome.name}` : outcome.kind}; `
           + `sent ${sends} time(s); it answered the version the host holds: ${once}`);
     }
 

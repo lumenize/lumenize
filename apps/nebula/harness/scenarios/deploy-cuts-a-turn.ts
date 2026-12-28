@@ -183,9 +183,7 @@ export async function run(stack: DevStack): Promise<void> {
       'a Galaxy start and the turn taken up again between Austen\'s post and the reply', LOG_WAIT_MS).catch(() => debugLines(stack.logs()));
     assert.ok(restartsOf(lines).length > 0, 'INCONCLUSIVE: no Galaxy start was logged between Austen\'s post and the reply, so the deploy did not cut the turn');
     assert.ok(takenUpOf(lines).length > 0, 'the restarted Galaxy must log that it took the turn up again');
-    // Counted by when each was logged: deployed, the tail and Workers Logs can both deliver one line.
-    const distinct = (ls: DebugLine[]): number => new Set(ls.map((l) => l.at)).size;
-    console.log(`  ✓ limb 2 — ${distinct(restartsOf(lines))} Galaxy start(s) between Austen's post and the reply, and the turn was taken up again ${distinct(takenUpOf(lines))} time(s)`);
+    console.log(`  ✓ limb 2 — ${restartsOf(lines).length} Galaxy start(s) between Austen's post and the reply, and the turn was taken up again ${takenUpOf(lines).length} time(s)`);
     // What the eviction cost, reported and never gated.
     console.log(`  · calls cut off, by round: ${JSON.stringify(cutOff)}`);
   } finally {

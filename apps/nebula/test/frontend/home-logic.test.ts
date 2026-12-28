@@ -30,6 +30,7 @@ const node = (over: Partial<ScopeNode> & { scope: string; tier: ScopeNode['tier'
 
 describe('what a row offers', () => {
   const ROBIN = 'robin@example.com';
+  const DANA = 'dana@example.com';
   /** What the row of Robin's membership at `scope` offers a browser holding these sessions of theirs. */
   const offers = (row: Row & Partial<ScopeNode>, sessions: { pending?: string[]; held?: string[] } = {}) => rowAction(
     row, ROBIN, {
@@ -58,6 +59,13 @@ describe('what a row offers', () => {
     expect(offers(row)).toBe('sign-in-to-accept');
     expect(offers(row, { pending: ['acme.web'], held: ['acme'] })).toBe('sign-in-to-accept');
     expect(rowAction(row, ROBIN, { held: [], pending: [{ scope: 'acme.crm', email: 'robin@work.example' }] })).toBe('sign-in-to-accept');
+  });
+
+  it("an accepted membership does not open on another email's session, at its scope or above it", () => {
+    const row = node({ scope: 'acme.crm', tier: 'galaxy', accepted: true });
+    const heldBy = (email: string, scope: string) => rowAction(row, ROBIN, { pending: [], held: [{ scope, email, scopeAdmin: true }] });
+    expect([heldBy(DANA, 'acme.crm'), heldBy(DANA, 'acme')]).toEqual(['sign-in-again', 'sign-in-again']);
+    expect([heldBy(ROBIN, 'acme.crm'), heldBy(ROBIN, 'acme')]).toEqual(['open', 'open']);
   });
 
   it('an ACCEPTED membership, or a DESCENDANT of one, opens, after a sign-in where the browser holds nothing for it', () => {

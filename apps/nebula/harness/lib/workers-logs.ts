@@ -23,11 +23,13 @@ const POLL_MS = 30_000;
 const WINDOW_MS = 15 * 60_000;
 const PAGE = 2000;
 
-/** A JSON value with object keys sorted, so two copies of a line compare equal: Workers Logs reorders keys. */
+/** A JSON value with object keys sorted and `null` fields left out, so two copies of a line compare
+ *  equal: Workers Logs reorders the keys, and drops a field that is `null`. */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') {
-    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`).join(',')}}`;
+    return `{${Object.entries(value).filter(([, v]) => v !== null).sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
   }
   return JSON.stringify(value) ?? 'undefined';
 }

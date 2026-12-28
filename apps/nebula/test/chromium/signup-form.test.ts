@@ -399,19 +399,33 @@ describe("HomeScreen.vue's rows", () => {
   const heldBy = (email: string, ...scopes: string[]) => scopes.map((scope) => ({ scope, scopeAdmin: true, email }));
 
   /** Home over the answer each route gives, the last part of its path. Any other host is a probe. */
-  async function home(answers: Record<string, () => Response | Promise<Response>>, probe: (host: string) => Promise<Response> = async () => new Response()) {
+  async function home(answers: Record<string, (body: { scope?: string }) => Response | Promise<Response>>, probe: (host: string) => Promise<Response> = async () => new Response()) {
     const probed: string[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = new URL(String(input), location.href);
       if (url.hostname.endsWith('lumenize.dev') && !url.hostname.startsWith('platform.')) { probed.push(url.hostname); return probe(url.hostname); }
       const route = url.pathname.split('/').at(-1)!;
       if (!answers[route]) throw new Error(`nothing answers ${route}`);
-      return answers[route]!();
+      return answers[route]!(JSON.parse(String(init?.body ?? '{}')));
     });
     const { host } = mountAsApp(HomeScreen);
     await vi.waitFor(() => expect(host.querySelector('[data-testid="home-create-account"]'), 'Home is drawn').not.toBeNull());
     const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.includes(text))!;
-    return { host, probed, button };
+    const at = <T extends HTMLElement>(id: string) => host.querySelector<T>(`[data-testid="${id}"]`);
+    /** Press `row`, tick its card and press Accept, then close the card while the answer is out. */
+    const closeWhileAccepting = async (row: string) => {
+      button(row).click();
+      await vi.waitFor(() => expect(at('consent-checkbox')).not.toBeNull());
+      at('consent-checkbox')!.click();
+      await nextTick();
+      at('consent-accept')!.click();
+      await vi.waitFor(() => expect(at('consent-accept')!.textContent).toContain('Accepting…'));
+      at<HTMLDialogElement>('consent-dialog')!.close(); // what Escape does
+      await vi.waitFor(() => expect(at('consent-dialog')).toBeNull());
+    };
+    /** Everything an answer started has settled. */
+    const settled = () => new Promise((resolve) => setTimeout(resolve));
+    return { host, probed, button, at, closeWhileAccepting, settled };
   }
 
   it('asks the row pressed last, and goes there alone', async () => {
@@ -440,29 +454,64 @@ describe("HomeScreen.vue's rows", () => {
 
   it('stays, with the row accepted, when the card is closed while its Accept is under way', async () => {
     let joined = false;
+    let cardsRead = 0;
     let answer!: () => void;
     const answered = new Promise<void>((resolve) => { answer = resolve; });
-    const { host, probed, button } = await home({
+    const { probed, button, at, closeWhileAccepting, settled } = await home({
       'home-summary': () => Response.json({
         groups: [cardOf(ROBIN, accepted('acme'), { scope: 'globex', tier: 'universe', accepted: joined, invited: true })],
         pending: joined ? [] : [{ scope: 'globex', email: ROBIN, invited: true }], held: heldBy(ROBIN, 'acme', ...(joined ? ['globex'] : [])),
       }),
-      'pending-membership': () => Response.json({ email: ROBIN, invited: true, accepted: false, nickname: 'Robin' }),
+      'pending-membership': () => { cardsRead++; return Response.json({ email: ROBIN, invited: true, accepted: false, nickname: 'Robin' }); },
       'accept-membership': async () => { await answered; joined = true; return Response.json({}); },
     });
-    button('globex').click();
-    const at = <T extends HTMLElement>(id: string) => host.querySelector<T>(`[data-testid="${id}"]`);
-    await vi.waitFor(() => expect(at('consent-checkbox')).not.toBeNull());
-    at('consent-checkbox')!.click();
-    await nextTick();
-    at('consent-accept')!.click();
-    await vi.waitFor(() => expect(at('consent-accept')!.textContent).toContain('Accepting…'));
-    at<HTMLDialogElement>('consent-dialog')!.close(); // what Escape does
-    await vi.waitFor(() => expect(at('consent-dialog')).toBeNull());
+    await closeWhileAccepting('globex');
+    button('globex').click(); // it still says Invitation
+    await settled();
+    expect([cardsRead, at('consent-dialog')], 'a press before the answer opens nothing').toEqual([1, null]);
     answer();
     await vi.waitFor(() => expect(button('globex').textContent, 'the row says they joined').not.toContain('Invitation'));
-    await new Promise((resolve) => setTimeout(resolve)); // everything the answer started has settled
+    await settled();
     expect(probed, 'it is on its way nowhere').toEqual([]);
+  });
+
+  it('keeps the list when an Accept whose card was closed is refused', async () => {
+    let refuse!: () => void;
+    const refused = new Promise<void>((resolve) => { refuse = resolve; });
+    let answered = false;
+    const { button, at, closeWhileAccepting, settled } = await home({
+      'home-summary': () => Response.json({ groups: [], pending: [{ scope: 'globex', email: ROBIN, invited: true }, { scope: 'initech', email: ROBIN, invited: true }], held: [] }),
+      'pending-membership': () => Response.json({ email: ROBIN, invited: true, accepted: false, nickname: 'Robin' }),
+      'accept-membership': async () => { await refused; answered = true; return Response.json({ error_description: 'It was withdrawn.' }, { status: 409 }); },
+    });
+    await closeWhileAccepting('globex');
+    refuse();
+    await vi.waitFor(() => expect(answered).toBe(true));
+    await settled();
+    expect(button('globex')?.textContent, 'the list, and its row as it was').toContain('Invitation');
+    // And the next press opens a card again.
+    button('initech').click();
+    await vi.waitFor(() => expect(at('consent')?.textContent).toContain('initech'));
+  });
+
+  it('opens the invitation pressed last, however late the other answers', async () => {
+    const answers: Record<string, () => void> = {};
+    const { button, at, settled } = await home({
+      'home-summary': () => Response.json({ groups: [], pending: [{ scope: 'globex', email: ROBIN, invited: true }, { scope: 'initech', email: ROBIN, invited: true }], held: [] }),
+      'pending-membership': async ({ scope }) => {
+        await new Promise<void>((resolve) => { answers[scope!] = resolve; });
+        return Response.json({ email: ROBIN, invited: true, accepted: false, nickname: 'Robin' });
+      },
+    });
+    button('globex').click();
+    button('initech').click();
+    await vi.waitFor(() => expect(Object.keys(answers)).toEqual(['globex', 'initech']));
+    answers.initech!();
+    await vi.waitFor(() => expect(at('consent')?.textContent).toContain('initech'));
+    answers.globex!();
+    await settled();
+    await settled();
+    expect(at('consent')!.textContent, 'the card still names the one pressed last').toContain('initech');
   });
 });
 

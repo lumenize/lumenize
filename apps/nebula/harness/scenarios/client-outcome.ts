@@ -22,7 +22,7 @@ import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { sharedApp } from '../lib/shared-app';
 import { acceptInviteAndLogin, refreshAccessToken } from '../../test/lib/email-login';
-import { socketFor, type SocketLog } from '../lib/socket-stand-in';
+import { GRACE_PERIOD_MS, socketFor, type SocketLog } from '../lib/socket-stand-in';
 import { waitForDebugLines, type DebugLine } from '../lib/stdio';
 
 export const needsContainer = false;
@@ -31,8 +31,6 @@ export const bootVars = { DEBUG: 'lmz.mesh.ClientGateway.socketClosed' };
 
 /** How long `callAsync` waits by default before its own timeout, which an offline write outlasts. */
 const CALLASYNC_DEFAULT_TIMEOUT_MS = 30_000;
-/** How long the Gateway keeps a Client's answers after its socket drops, in the harness's stack. */
-const GRACE_PERIOD_MS = 5_000;
 
 /**
  * The premise of each limb that loses an answer: the host started the tab's grace period, and the

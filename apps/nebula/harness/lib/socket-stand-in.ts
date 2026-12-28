@@ -4,6 +4,9 @@
  * a socket slow in one direction. It wraps a real socket, so every frame still reaches the real
  * host. {@link recordingSocket} is a plain real socket that keeps every frame its page is sent.
  */
+/** How long the Gateway keeps a Client's answers after its socket drops, in the harness's stack. */
+export const GRACE_PERIOD_MS = 5_000;
+
 /** What a scenario-local socket recorded, and what it will do next. */
 export interface SocketLog {
   /** When each `connection_status` reached the Client, by `Date.now()`, in order. */

@@ -32,7 +32,7 @@ import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
+import { debugLines, inLoggedOrder, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { provisionAndLogin, refreshAccessToken, requestStarClaim } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -301,8 +301,8 @@ export async function run(stack: DevStack): Promise<void> {
       // Limb 6's refused create logged no teardown marker. It is the fourth create on this galaxy's
       // name — after limb 1's stranger, limb 2's and limb 5's re-create — and the universe deletion
       // this block waited for came after it.
-      const creates = all.filter((l) => l.namespace === 'nebula-auth.facade.createGalaxy'
-        && l.message === 'called' && l.data.target === galaxy);
+      const creates = inLoggedOrder(all.filter((l) => l.namespace === 'nebula-auth.facade.createGalaxy'
+        && l.message === 'called' && l.data.target === galaxy));
       assert.equal(creates.length, 4, `four creates name ${galaxy}, the fourth limb 6's refused one`);
       assert.equal(all.filter((l) => l.namespace === 'nebula.scope.teardown'
         && l.data.operationId === creates[3].data.operationId).length, 0,

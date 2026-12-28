@@ -32,7 +32,7 @@ import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, superuserEmail } from '../lib/harness';
 import { letterLink } from '../lib/browser';
 import { testSlug } from '../lib/test-scopes';
-import { waitForDebugLines, type DebugLine } from '../lib/stdio';
+import { debugLines, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import {
   provisionAndLogin, refreshAccessToken, requestSignupLink, setCookieHeaders, acceptMembership, submitSignup,
   tradeSignupLink, nicknameFor, loginViaEmail,
@@ -110,27 +110,29 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── 4. A refused create or form orders nothing; below the cap each site does ────────────────
     {
-      const isWakeOf = (galaxy: string) => (l: DebugLine) => l.namespace === 'nebula.Galaxy.orderCertificate' && l.data.instanceName === galaxy;
-      const formRefused = (l: DebugLine) => l.message === 'Signup refused by the galaxy cap' && l.data.slug === second;
-      // Limb 5's create ran after every refusal had answered, so whatever a refusal caused is logged
-      // by the time that create's wake is.
-      const all = await waitForDebugLines(stack, (a) => a.some(isWakeOf(`${second}.more`)) && a.some(formRefused),
-        "the form's refusal, and the wake of the create after it");
-      const wakesOf = (op: string) => all.filter((l) => l.namespace === 'nebula.Galaxy.orderCertificate' && l.data.operationId === op)
-        .map((l) => l.data.instanceName);
-      const createOp = (target: string, message: string) => all.find((l) => l.namespace === 'nebula-auth.facade.createGalaxy'
-        && l.message === message && l.data.target === target)!.data.operationId;
-      const acceptOp = (outcome: string) => all.find((l) => l.namespace === 'nebula-auth.worker.acceptMembership'
-        && l.data.outcome === outcome && l.data.scope === universe)!.data.operationId;
-      // Positive controls: below the cap, the create, the form and Home's Accept each wake.
       const last = `${universe}.g${MAX_GALAXIES_PER_OWNER}`;
-      assert.deepEqual(wakesOf(createOp(last, 'created')), [last], 'a create below the cap must wake its galaxy');
-      assert.deepEqual(wakesOf(acceptOp('accepted')), [`${universe}.crm`], 'the form below the cap must wake');
-      assert.deepEqual(wakesOf(acceptOp('already-accepted')), [`${universe}.crm`], "Home's Accept below the cap must wake");
-      const refusedOps = [createOp(over, 'called'), all.find(formRefused)!.data.operationId];
-      assert.deepEqual(refusedOps.map(wakesOf), [[], []], 'a refused create or form must wake nothing');
+      const createOp = (a: DebugLine[], target: string, message: string) => a.find((l) => l.namespace === 'nebula-auth.facade.createGalaxy'
+        && l.message === message && l.data.target === target)?.data.operationId;
+      const acceptOp = (a: DebugLine[], outcome: string) => a.find((l) => l.namespace === 'nebula-auth.worker.acceptMembership'
+        && l.data.outcome === outcome && l.data.scope === universe)?.data.operationId;
+      // Below the cap: the last create, the form and Home's Accept, then limb 5's create, which ran
+      // after every refusal had answered.
+      const admittedOps = (a: DebugLine[]) => [createOp(a, last, 'created'), acceptOp(a, 'accepted'), acceptOp(a, 'already-accepted'),
+        createOp(a, `${second}.more`, 'created')];
+      const refusedOps = (a: DebugLine[]) => [createOp(a, over, 'called'),
+        a.find((l) => l.message === 'Signup refused by the galaxy cap' && l.data.slug === second)?.data.operationId];
+      const wakesOf = (a: DebugLine[], op: string) => a.filter((l) => l.namespace === 'nebula.Galaxy.orderCertificate' && l.data.operationId === op)
+        .map((l) => l.data.instanceName);
+      await waitForDebugLines(stack, (a) => [...admittedOps(a), ...refusedOps(a)].every((op) => op !== undefined)
+        && admittedOps(a).every((op) => wakesOf(a, op).length > 0), 'a line from each site, and a wake for each it admitted');
+      await settleForAbsence();
+      const all = debugLines(stack.logs());
+      assert.deepEqual(admittedOps(all).map((op) => wakesOf(all, op)), [[last], [`${universe}.crm`], [`${universe}.crm`], [`${second}.more`]],
+        "below the cap a create, the form and Home's Accept must each wake their own app's galaxy");
+      const refusals = refusedOps(all);
+      assert.deepEqual(refusals.map((op) => wakesOf(all, op)), [[], []], 'a refused create or form must wake nothing');
       const teardownsOf = (op: string) => all.filter((l) => l.namespace === 'nebula.scope.teardown' && l.data.operationId === op).length;
-      assert.deepEqual(refusedOps.map(teardownsOf), [0, 0], 'a refused create or form must tear nothing down');
+      assert.deepEqual(refusals.map(teardownsOf), [0, 0], 'a refused create or form must tear nothing down');
     }
     console.error('  ✓ limb 4 — the refusals tore nothing down and woke nothing, and below the cap each site woke one');
   } finally {

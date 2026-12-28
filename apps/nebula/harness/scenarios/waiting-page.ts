@@ -50,7 +50,7 @@ import { limbs } from '../lib/limbs';
 import { testSlug } from '../lib/test-scopes';
 import { until } from '../lib/until';
 import {
-  launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, sessionInBrowser, letterLink, acceptInviteInBrowser, holdFrames, homeRow, drawPngs, captureArtifacts,
+  launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, sessionInBrowser, letterLink, acceptInviteInBrowser, assertStalled, holdFrames, homeRow, drawPngs, captureArtifacts,
   steerHost, movedOnceReady, type HostSteering,
 } from '../lib/browser';
 
@@ -282,8 +282,7 @@ export async function run(stack: DevStack): Promise<void> {
         const error = tab.getByTestId('setup-app').getByTestId('setup-app-error');
         await error.waitFor({ state: 'visible', timeout: 20_000 });
         console.log(`    the part said: ${await error.textContent()}`);
-        assert.equal(hold.releasedBy, 'timer', 'the refusal must come once the stall is let go by its timer');
-        assert.ok((hold.heldMs ?? 0) >= STALL_MS, `the stall held ${hold.heldMs} ms, under the ${STALL_MS} it set`);
+        assertStalled(hold, STALL_MS);
         assert.equal(await tab.getByTestId('setup-app-description').inputValue(), 'What we mean to read', 'a refused Save must keep what was typed');
         assert.deepEqual((await aboutOf(BOOKS)).value, { ...rest, name: RENAMED }, 'and store nothing');
         await save(tab, 'app');
