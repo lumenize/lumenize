@@ -1,6 +1,6 @@
 # Nebula Pre-Alpha Fast-Follow
 
-**What this file is.** The work that follows pre-alpha's first invite. What comes after it is in [roadmap-on-demand.md](roadmap-on-demand.md). Most items are picked up when their trigger fires. A few are here because Jennifer's app needs them. [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes first, and nothing here jumps ahead of it. The table in § *The items, by when they start* says which items need a task file. One is drafted with `/write-task` when its item goes active, and this file then keeps the item's goal and a pointer. The publish file for RM4, RM5 and RM321 is the exception: Larry had it stubbed ahead on 2026-12-17, with its objective and references only.
+**What this file is.** The work that follows pre-alpha's first invite. What comes after it is in [roadmap-on-demand.md](roadmap-on-demand.md). Most items are picked up when their trigger fires. A few are here because Jennifer's app needs them. [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes first, and nothing here jumps ahead of it. The table in § *The items, by when they start* says which items need a task file. One is drafted with `/write-task` when its item goes active, and this file then keeps the item's goal and a pointer. Two files are exceptions, which Larry had stubbed ahead. The publish file for RM4, RM5 and RM321 has its objective and references only (2026-12-17). The wallet's file for RM322 has its goals and no design (2026-12-28).
 
 **Nothing here is done.** When an item is built it leaves this file: its archived task file, or pre-alpha's § *Shipped*, records it.
 
@@ -25,11 +25,12 @@
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
 | | RM406 A Star's data is kept safe, and a person can take all of theirs. Recovery comes after RM5 and before real users sign up. The ZIP waits until someone asks | Needed |
 | Once RM5 serves a tenant Star | RM397 An app leans on its chat, and has fewer views | Needed |
+| | RM322 One wallet pays for what a person uses in any app. What it needs outside the code starts before RM5 | Goals written: [rm322-one-wallet-pays-for-any-app.md](rm322-one-wallet-pays-for-any-app.md) |
 | | RM425 People who came for someone else's app are offered their own, after RM422 | None: its section is the spec |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
 | When a large app is ready to build | RM374 Effort and coaching on a large app | None: its section is the spec, and its runs are an experiment |
 
-**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM397 follows RM5 too, so that each household trying it has a Star of its own. It came from pre-alpha on 2026-12-23 (Larry). What it finds changes how Studio builds every app, so it does not wait for a user to ask. RM32 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20.
+**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM397 follows RM5 too, so that each household trying it has a Star of its own. It came from pre-alpha on 2026-12-23 (Larry). What it finds changes how Studio builds every app, so it does not wait for a user to ask. RM322 came from `roadmap-on-demand.md` on 2026-12-28 (Larry), because getting paid is part of what sets Lumenize apart. It follows RM397, and RM5 before that, since only a published app has anyone to charge. RM32 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20.
 
 ## Items in other files
 
@@ -315,6 +316,14 @@ What was passed over:
 
 - **One sitting, or a week with each.** A week shows what people do once the novelty is gone, and it takes three weeks. Either way, people should start with different conditions, since whatever comes first is where they learn the app.
 - **An app for each condition, or one app with a switch.** With a switch, a household keeps its recipes as it moves from one condition to the next. Separate apps are what Studio's agent would really build.
+
+## RM322: One wallet pays for what a person uses in any app
+
+**Goal:** a person adds money once with Lumenize and spends it in any app on the platform. The user-developer whose app they used is paid, and Lumenize keeps its cut.
+
+**[rm322-one-wallet-pays-for-any-app.md](rm322-one-wallet-pays-for-any-app.md) is this item's task file.** It holds the goals, what has to be settled before the design, and the questions that change the goals. [strategy.md](../docs/vision/strategy.md) § *How the money moves* proposes the model, and is not yet decided.
+
+**Why it is here (Larry, 2026-12-28).** It waited in `roadmap-on-demand.md` for the first app that charged anyone. lumenize.com now advertises getting paid, marked "Soon", and nobody is sent to that site until the work catches up.
 
 ## RM425: People who came for someone else's app are offered their own
 

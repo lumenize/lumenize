@@ -31,8 +31,7 @@ The order below is by subject. Only a *needs* says that one item comes before an
 | | RM428 An app has end-to-end tests, run on a Star of their own. Gains from RM427 | The same, for a break that needs real data or two people to show |
 | The platform and its data | RM27 Retiring the code that writes an old platform shape | A platform type must drop, rename or retype a field |
 | | RM28 Charts of how things changed over time | The toolchain bump that brings Temporal, then the port of `Timeline` |
-| What people pay and carry | RM322 One wallet pays for what a person uses in any app | An app charges someone, or the agents' bill is one we no longer want to carry |
-| | RM424 A person puts an app's icon on their phone | A user-developer wants their app on people's phones |
+| On people's phones | RM424 A person puts an app's icon on their phone | A user-developer wants their app on people's phones |
 
 ## RM30: The agent writes code that runs in a Dynamic Worker
 
@@ -358,29 +357,6 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 **Where it stands.** Larry placed it here on 2026-11-29, the day its design intent was written and went through `/review-task` Stage 1. [rm28-time-series-cube.md](rm28-time-series-cube.md) is the task file. Its phases wait on the build then running in another session.
 
 **What comes first.** The toolchain bump that makes Temporal available, which Larry will do right before the wipe. Then a port of [tzTime's `Timeline`](https://github.com/lmaccherone/tzTime) to Temporal, which turns a granularity, a timezone, work days and holidays into the moments a chart asks for. The port has no task file yet and gets one when it starts. Then the cube.
-
-## RM322: One wallet pays for what a person uses in any app
-
-**Goal:** an end user tops up one dollar wallet with Lumenize and spends it in any app on the platform. Each billable action debits the wallet of the person who did it. It credits the user-developer whose app ran it. Lumenize keeps its cut and pays the rest out. [strategy.md](../docs/vision/strategy.md) § *How the money moves* proposes the model and holds its open questions, which this item does not copy. Building it starts once that section is decided.
-
-**Trigger:** the first app that charges anyone, or a bill for the agents in people's apps that we no longer want to carry, whichever comes first. It was RM29's agent in every app until that moved ahead of the first invite (2026-12-22). Under a flat subscription one heavy user of an AI feature can cost an app more than they pay, and the wallet charges for each model call as it happens. Strategy also makes the wallet the only way to pay, so no paid app can ship before it.
-
-**What every call already carries.** A billable action names two parties, and a call holds both (Larry, 2026-12-09). The token's `sub` names the person whose wallet pays. The Star the call ran on names the app, and so the user-developer Lumenize pays. An anonymous visitor's read through a grant to `anyone` is paid by whoever wrote the grant, so RM24 keeps each such grant's author.
-
-**What does not exist yet:**
-
-- **A record of what each action cost.** The Galaxy logs each model call's token counts in its `reply` line and stores nothing. AI Gateway reports a call's cost only as an estimate, so the record of what a call cost has to be our own.
-- **Prices an app declares.** Nothing in an app's source says `$0.40 per report` or `$20 a month`, and nothing reads such a declaration.
-- **A home for the balance.** Any Star a person uses can debit their wallet, so the balance cannot sit in one Star. A singleton cannot hold it either ([ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md)). One Durable Object per person puts a hop on every billable action. Debits a Star batches and settles later avoid the hop, at the price of a small overdraft.
-
-**The payment processor needs a fresh analysis.** Stripe was the plan. It was chosen for an app charging its own customers, before the wallet existed, and strategy.md cites it only for suspending a breached merchant. The wallet asks a processor for more:
-
-- **Lumenize sells the usage packs.** As merchant of record it owes sales tax or VAT on each pack, and handles refunds and chargebacks.
-- **Lumenize pays many user-developers.** Each one is paid for what was spent in their app. That is a marketplace payout, with an identity check and tax forms for each payee.
-- **Lumenize holds a balance it later pays to others.** That may fall under stored-value and money-transmission law. A processor that holds the funds and makes the payouts under its own licenses may carry that for us.
-- **Metering and prepaid credit** come from the processor or from a billing layer above it.
-
-The analysis compares Stripe with the processors that act as merchant of record, such as Paddle. It also compares the billing layers built for prepaid credit and metering, such as Orb, Metronome and Lago, on top of whichever processor they need. For each, it says how each need above is met, and what a pack, a debit and a payout cost.
 
 ## RM424: A person puts an app's icon on their phone
 

@@ -73,7 +73,7 @@ A pre-alpha user will test every claim within a day, and an investor will ask ab
 | Try the app as each kind of user before anyone else does | Yes |
 | Publish an app to customers | No: [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), rows RM4 and RM5 |
 | Connect an app to outside services | No: [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) |
-| Charge customers and get paid | No, and the design is not decided: [roadmap-on-demand.md](roadmap-on-demand.md), row RM322 |
+| Charge customers and get paid | No, and the design is not decided: [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), row RM322 |
 
 "Built" means built on the `pre-alpha` branch. Production was last deployed on 2026-07-06, so the site's link to the product waits for RM50 in [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
 
@@ -142,7 +142,7 @@ Larry set this order (2026-12-28):
 
 1. The site goes live as it is, with the illustration and with "get paid" advertised. (Done 2026-12-28)
 2. Larry improves how Studio and the apps it builds look. Captures of them then replace the illustration.
-3. Larry moves "get paid" to [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). Opening an app to customers is already there.
+3. Larry moves "get paid" to [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). Opening an app to customers is already there. (Done 2026-12-28)
 4. **Nobody is sent to the site until all of that is done.** That means no advertising, no posts and no link from a talk.
 
 ## Decisions
