@@ -1,6 +1,6 @@
 # One page takes a new person from their emailed link into Studio
 
-**Status:** Pass 1, reviewed once (2026-12-28), with Q4 to Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
+**Status:** Pass 1, reviewed once (2026-12-28), with Q5 to Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
 
 ## Conventions
 
@@ -24,7 +24,7 @@ A few words are kept apart throughout. A **name** is the friendly one, "Northwin
 
 *On Home:*
 
-- **G6. Signing in never lands a person on an empty page.** Someone whose one membership is an app's `.dev` workspace is sent there on every sign-in, even when it says "Nothing is built here yet". Q4 asks how far to go. A person sent to Studio or to an account's page always has something to see.
+- **G6. Neither signing in nor accepting an invitation lands a person on an empty page.** Someone whose one membership is an app's `.dev` workspace is sent there on every sign-in, even when it says "Nothing is built here yet". They stay on Home until there is an app to see.
 - **G7. Someone invited to help build an app is offered their own.** Austen, invited into Jennifer's app, sees "Build your own app". Someone invited only to use an app sees a small "Built with Lumenize" link instead.
 - **G8. An invitation is a page of its own when there is nothing behind it.** Today it is a dialog over an empty page.
 
@@ -56,11 +56,11 @@ The next sections say what stays, and then the design.
 - **RM269, in the same file,** is built here for the waiting page: a wait with no end says so (DI19).
 - **RM272, in the same file,** would ask during the wait what the app should do, and open Studio's chat with the answer. It stays open, and the waiting page is now its place.
 - **RM278, in the same file,** would let one person hold several emails. Until then a different email is a different person to us, with a Profile of its own, and Home shows the two as separate groups.
-- **RM199, in the same file,** holds where Home sends each kind of person. Q4 and DI11 settle parts of it, so its text is corrected when this is built.
+- **RM199, in the same file,** holds where Home sends each kind of person. DI10 and DI11 settle parts of it, so its text is corrected when this is built.
 - **RM300, in the same file,** says a claim made without a token records nothing. This removes one of its two cases, `claim-universe`, and leaves `claim-star`.
 - **RM13, in the same file,** says a founder always passes a card that asks for a nickname. That stops being true, and DI5 says what asks instead.
 - **Text this makes stale,** corrected by the build that removes `claim-universe`: rows RM123, RM267 and RM283, `on-hold/turnstile-on-in-prod.md`, the account of the first invites in [roadmap-pre-alpha.md](roadmap-pre-alpha.md), `docs/vision/auth.md` and `website/docs/nebula/auth-flows.md`.
-- **RM4 and RM5, in [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md),** give a tenant's own copy of an app something to show. Until then only an app's `.dev` workspace can answer yes to G6.
+- **RM4 and RM5, in [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md),** give a tenant's own copy of an app something to show. Until then a tenant's host always answers no to DI10's question, and that build makes it answer yes.
 
 ## Current state
 
@@ -157,7 +157,11 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 ### Home
 
-- **DI10. `/` asks the app whether it has something to show** (Q4 asks whether to build this). A `.dev` workspace answers yes once a build has landed, and a tenant's host once the app is published there. Studio and an account's page always have content, so neither is asked. A no, or no answer, leaves the person on Home.
+- **DI10. Before we send someone to an app, we ask it whether it has something to show.** A `.dev` workspace says yes once a build has landed, and a tenant's host once the app is published there. Studio and an account's page always have content, so neither is asked.
+  - **When we ask:** as `/` is about to send someone to their one app, and as an accepted invitation is about to send them to the app it names. A person who presses an app's row, or signs in from the app's own address, goes there without being asked about.
+  - **On a yes:** they go straight in.
+  - **On a no, or no answer:** they are on Home, and the app's row says "Nothing is built here yet", or that it isn't published yet.
+  - **How:** each app's host answers a small request of its own. Today's check of a new app's host cannot do this, because the browser hides the reply from the page. The new answer lets a page on the platform host read it, and no other site.
 - **DI11. Home's offer depends on the memberships the person has accepted.** Someone who has accepted none yet, or has none left, sees "New account".
   - **A membership at an app or an account**, by invitation, shows "Build your own app". Someone who already has an account of their own sees "New account" in its place.
   - **Memberships at tenants or `.dev` workspaces alone** show the small "Built with Lumenize" link.
@@ -198,10 +202,6 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 ## Open questions
 
-- **Q4. How does signing in avoid an empty page?** Only someone whose one membership is a `.dev` workspace or a tenant can land on one.
-  - **Build DI10 (recommended).** Home already asks an app's host whether it answers before it sends anyone there. This has the same request ask whether there is an app to show. It is what tenants' users need once published apps run for them.
-  - **Always stop at Home.** It only removes code, and an app's user then has one more press at every sign-in, until we build DI10 after all.
-  - **Leave it.** The empty page now has the avatar menu, so nobody is stuck, but it is still the first thing they see.
 - **Q5. Is the typed list of pages (G9, DI14) part of this build?** `/auth/signup` is in every list already, and the waiting page needs an entry in none.
   - **Give it a row of its own, after the first invite (recommended).** RM32 and RM39 each rebuild half of it, so it is better designed with them. DI13 stays here.
   - **Keep it here.** Mesh's router cannot read a list kept in Nebula, so this has to settle first which of them owns it.
@@ -222,7 +222,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 | D8 | **No Vue Router. We improve the pattern we have** (Larry, 2026-12-28). | Adopting it: a dependency for a few pages, which the typed list covers. |
 | D9 | **The signup page is `/auth/signup`** (Claude, 2026-12-28). | `/auth/login?create`: a page of its own hidden behind a flag. `/auth/create`: it does not say what is created. |
 | D10 | **"Build your own app" is for people invited to build, and app users get something subtler** (Larry, 2026-12-28). | The button for everyone: a tenant's user came for that app, not for us. |
-| D11 | **An app is asked whether it has something to show, when it matters** (Claude, 2026-12-28, on Larry's "Can we sense that?"). | A column in the Registry kept in step with each build: a copy that can go stale, on the one Durable Object that does not scale (ADR-018). |
+| D11 | **An app is asked whether it has something to show, at sign-in and when an invitation is accepted** (Larry, 2026-12-28; was Q4). It is built now. | Always stopping at Home: one more press at every sign-in for anyone with one app, and code taken out now that the fast-follow needs back. Leaving it: the empty page has a way out, but it is still the first thing they see. A column in the Registry kept in step with each build: a copy that can go stale, on the one Durable Object that does not scale (ADR-018). |
 | D12 | **The picture of an account or app is labelled "Logo or icon"** (Larry, 2026-12-28, for the account; Claude, for the app). | "Picture" for all three: it reads as a photo of a person. |
 | D13 | **The optional parts are filled in during the wait** (Larry, 2026-12-28; was Q1). DI15 and DI16 have the page. | Everything on the signup form, then a count of seconds: a longer form, and minutes with nothing to do. Landing on the account's page: an extra stop, and the same wait when they open the app. |
 | D14 | **The waiting page is on the account's host, and every new app uses it** (Claude, 2026-12-28). | On the platform host: a page there has no token, so each part would need a new route to save it. For signup alone: "+ App" has the same wait, and would keep the spinner. |
