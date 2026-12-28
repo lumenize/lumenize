@@ -22,8 +22,6 @@ The order below is by subject. Only a *needs* says that one item comes before an
 | | RM370 An app sends and receives email through its own account. Needs RM367 and RM368 | A user asks for email |
 | | RM377 Studio reads a private repo. Needs RM367 | A user-developer whose spec cannot be public |
 | Chat, and the agents in it | RM6 Mid-generation chat UX | People trip over one turn at a time in a shared chat |
-| | RM16 Studio replies to a message, and never edits one | Pre-alpha threads get hard to follow, as for RM56 |
-| | RM56 A reply UI like Discord's | Pre-alpha threads get hard to follow |
 | | RM396 An app's agent speaks at a time it chose | An app has a reason to, such as Gigi Kaizen's seasons |
 | | RM402 Studio's agent speaks first in its own chat | Nothing holds it back |
 | | RM405 The chat draws charts and richer layouts of data | People ask for a view the agent can only describe, after RM397 of fast-follow |
@@ -251,26 +249,6 @@ const { respond } = await env.AI.run('typesafe/jev', {
 **RM29 built all of this for an app's agent (2026-12-23).** `apps/nebula/src/app-agent.ts` reads the tags, and asks Clef 2 when nobody is tagged and others are in the chat. Clef 2 is told the app's slug and the names of its types. A post it passes over leaves nothing on the page. An app's chat has a list of the people in it, so case 3 there reads that list and not a roster. What is left here is Studio's chat, and, for both chats, the sub-agents and what is open above.
 - **ADR-001 is not in play.** The questions say what to ask about one state, never the shape of our data.
 - **Measure the calibration before trusting a threshold.** "Calibrated" is the vendor's word, and `calibration.md` §8 says a measurement outlasts a label.
-
-## RM16: Studio replies to a message, and never edits one
-
-**Goal:** a person who wants to correct or build on an earlier chat message replies to it, and Studio shows the reply with the message it answers. Studio offers no way to edit a message, its author's own included (Larry, 2026-11-12).
-
-**No message can be edited** (RM401). A message is a `_ChatMessage`, and a page may only create one. It has no `replyTo`. This item adds one as an optional field, so an app's chat can have replies too.
-
-**Today:** the agent's posts say in `answers` which posts they answer. A person's post names none.
-
-**Open:** whether the affordance is a reply, which sets `replyTo` on the new post, or a quote, which copies the earlier message's text into it. Larry leaned toward the reply.
-
-**Not this item:** refusing the edit below Studio. RM401 did that, and RM57 of [roadmap-backlog.md](roadmap-backlog.md) has what is left.
-
-## RM56: A reply UI like Discord's, in Studio's chat and in generated apps'
-
-**Goal** (Larry, 2026-11-11)**:** a post quotes the post it replies to, and a click jumps to it. Today a person's post names no post it replies to, and an agent message's byline stands in, *Lumenize, re: {author}* (`tasks/archive/nebula-agent-posts-as-itself.md`'s D23). It adds a reply affordance to the composer, a person's post naming the post it replies to, and the agent being shown that. That file also defers a structured yes to the first call that discloses tenant data. Larry dropped it on 2026-12-22, since a plain yes in the chat is enough. Jumping to a post rides the URL ([ADR-017](../docs/adr/017-the-url-is-the-view-state.md)).
-
-**Trigger:** pre-alpha threads with three or more people getting hard to follow.
-
-**RM29 leaves this open for both chats (2026-12-23).** A person's post in an app's chat names no post it replies to, and `AppChat` draws the agent's byline as Studio does.
 
 ## RM396: An app's agent speaks at a time it chose
 
