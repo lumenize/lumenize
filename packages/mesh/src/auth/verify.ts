@@ -1,7 +1,7 @@
 /**
  * Nebula access-token verification — the shared JWT verify used by the Worker router, the Worker
- * token layer, and the app entrypoint. Extracted from `router.ts` so `router.ts` and `worker-token.ts`
- * can both import it without an import cycle.
+ * token layer, and the app entrypoint. It is a file of its own so that `router.ts` and `worker-token.ts`
+ * can both import it without a cycle.
  */
 import { isAtOrAbove } from './parse-id';
 import { deploymentOrigin, platformOrigin } from './hosts';
@@ -11,8 +11,8 @@ import type { AuthClaims } from './types';
 /**
  * Verify a Nebula access token: signature, standard claims, and the internal-consistency check that
  * `aud` (the active scope) sits at or below `access.authScope`. Returns the decoded payload if
- * valid, `null` if invalid/expired. `email` / `adminApproved` are no longer claims — a valid token
- * proves authorized membership by construction (enforced at mint), so there is no gate to feed here.
+ * valid, `null` if invalid/expired. A valid token proves an authorized membership by construction,
+ * because the mint issues no other.
  */
 export async function verifyAccessToken(
   token: string,
@@ -23,9 +23,7 @@ export async function verifyAccessToken(
   const rawPayload = await verifyDeploymentJwt(token, env);
   if (!rawPayload) return null;
 
-  // A single legal downcast: `AuthClaims` is structurally a `JwtPayload` (registered
-  // claims) plus Nebula's own `access`/`profileId` custom claims, so the two types are
-  // comparable and the `as unknown as` double cast this replaced is no longer needed.
+  // `AuthClaims` is a `JwtPayload` plus the `access` and `profileId` claims, so the downcast is legal.
   const payload = rawPayload as AuthClaims;
 
   if (!payload.aud || typeof payload.aud !== 'string') return null;
@@ -40,7 +38,8 @@ export async function verifyAccessToken(
   // about dominion.
   if (!isAtOrAbove(payload.access.authScope, payload.aud)) return null;
   // A plain membership's token is for its own scope's host alone: passage reads `aud`, so a plain
-  // member of `acme.crm` holding a token for `acme.crm.tenant1` would otherwise reach the tenant.
+  // member of `acme.crm` holding a token for `acme.crm.tenant1` would otherwise have passage into
+  // the tenant.
   if (!payload.access.scopeAdmin && payload.aud !== payload.access.authScope) return null;
 
   return payload;
