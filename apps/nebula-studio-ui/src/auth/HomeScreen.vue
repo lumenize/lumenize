@@ -18,8 +18,8 @@
  * `home-logic.ts`, so they are assertable. See that file's header for why.
  *
  * **Every move into a scope's host waits for that host to answer** (`HostWait`). An Accept moves to
- * the accepted row's own page, so an account claimed and never accepted lands on its account's page,
- * as its emailed link does. The account's host answers at once; an app's may still be waiting for its
+ * the accepted row's own page, so a Star claimed and never accepted lands on the Star's page, as its
+ * emailed link does. The account's host answers at once; an app's may still be waiting for its
  * certificate. Someone who may write at the app's account then waits on its setup page there, and
  * anyone else on the count-up here, instead of a certificate error.
  *
@@ -63,7 +63,7 @@ const setupUrl = computed(() => {
 
 /**
  * Pending memberships no summary lists — the browser holds their cookies but no accepted one that
- * reaches the same Profile, as after a signup or a first invite. Each still needs its consent.
+ * reaches the same Profile, as after a first invite or a Star's claim. Each still needs its consent.
  */
 const orphanPending = computed<ScopeNode[]>(() => {
   const listed = new Set((home.value?.groups ?? [])
@@ -171,8 +171,8 @@ onMounted(async () => {
     const straightIn = mayGoStraightIn(viewState.value.pathname) ? homeFastForward(loaded) : undefined;
     if (straightIn) { waitingFor.value = straightIn; return; }
 
-    // A lone pending membership and nothing else — a signup's, typically — opens its consent at
-    // once: it is the only thing here to do.
+    // A lone pending membership and nothing else opens its consent at once: it is the only thing here
+    // to do.
     if (loaded.groups.length === 0 && orphanPending.value.length === 1) void openConsent(orphanPending.value[0]);
   } catch {
     error.value = 'Could not load your accounts.';

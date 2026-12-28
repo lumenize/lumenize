@@ -116,7 +116,7 @@ export default async function setup(project: TestProject) {
   // boot persists under `test/browser/worker/.wrangler`, NOT the package root's — so wiping
   // `apps/nebula/.wrangler` (the obvious target, and what an earlier diagnosis wiped) leaves
   // this one untouched. A registry predating the `Emails.profileId` column survived here and
-  // 500'd every `claim-universe`, which read as a caller-vs-route mystery in the backlog.
+  // 500'd every signup, which read as a caller-vs-route mystery in the backlog.
   // "Wipe, don't migrate" is the pre-alpha model; local persisted state has no claim on us.
   rmSync(resolvePath(process.cwd(), 'test/browser/worker/.wrangler/state'), { recursive: true, force: true });
 

@@ -8,8 +8,8 @@
  * address has already been: one who holds an accepted membership somewhere.
  *
  * The cast: **O** owns the account and invites everyone, signing invites as "Olive". **A** is invited
- * and has never signed in. **B** accepted a membership in an account of their own as "Bee". **C**
- * accepted one as "Cee" and deleted that account, so C holds a nickname and no accepted membership.
+ * and has never signed in. **B** founded an account of their own as "Bee". **C** founded one as "Cee"
+ * and deleted that account, so C holds a nickname and no accepted membership.
  *
  * Limbs, each isolated (`live.md` — per limb):
  *
@@ -41,12 +41,13 @@ import assert from 'node:assert/strict';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { Page } from 'playwright';
 import type { DevStack } from '../lib/harness';
-import { connectDriver, inviteViaMesh, readDevVar, waitForHost } from '../lib/harness';
+import { inviteViaMesh, readDevVar, waitForHost } from '../lib/harness';
+import { deleteAsOwner } from '../lib/kept-apps';
 import { testSlug } from '../lib/test-scopes';
 import { launchChromium, bootStudioVite, letterLink } from '../lib/browser';
 import { waitForDebugLines, type DebugLine } from '../lib/stdio';
 import {
-  provisionAndLogin, refreshAccessToken, requestUniverseClaim, requestMagicLink, consumeLink,
+  foundAccount, provisionAndLogin, refreshAccessToken, requestMagicLink,
 } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -62,11 +63,11 @@ export async function run(stack: DevStack): Promise<void> {
   const origin = vite.viteBaseUrl;
   try {
     const linkTo = (to: string, send: () => Promise<unknown>) => letterLink(testToken, to, send);
-    /** A universe of `email`'s own, accepted on its claim link's page under `nickname`. */
-    const ownAccount = async (email: string, slug: string, nickname: string) => {
-      const link = await linkTo(email, () => requestUniverseClaim({ baseUrl: origin, universe: slug, appSlug: 'own', email }));
-      const accepted = await consumeLink(link, fetch, { nickname });
-      assert.equal(accepted.status, 200, `${nickname}'s own claim could not be accepted (${accepted.status})`);
+    /** An account of `email`'s own, founded under `nickname`, and the session it signs in. */
+    const ownAccount = async (email: string, universe: string, nickname: string) => {
+      const session = await foundAccount({ baseUrl: origin, universe, appSlug: 'own', email, nickname, testToken });
+      assert.ok(session, `${nickname}'s own account could not be founded`);
+      return session;
     };
 
     // ── The cast ────────────────────────────────────────────────────────────────────────────────
@@ -82,15 +83,7 @@ export async function run(stack: DevStack): Promise<void> {
     const c = uniqueTestEmail();
     const cee = testSlug('cee');
     await ownAccount(b, testSlug('bee'), 'Bee');
-    await ownAccount(c, cee, 'Cee');
-    const cSession = await provisionAndLogin({ baseUrl: origin, scope: cee, email: c, testToken });
-    const cDriver = await connectDriver(stack, { scope: cee, session: cSession });
-    try {
-      // The account's own page deletes it, so the call rejects with `HostDeletedError`: it happened.
-      await cDriver.client.scopes.delete(cee).catch((e: Error) => { if (e.name !== 'HostDeletedError') throw e; });
-    } finally {
-      cDriver.dispose();
-    }
+    await deleteAsOwner(stack, cee, await ownAccount(c, cee, 'Cee'));
     const aInvite = await invite(a);
     const bInvite = await invite(b);
     const cInvite = await invite(c);

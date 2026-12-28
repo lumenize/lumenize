@@ -18,7 +18,7 @@
  * via audited login / stored-refresh, never this local mint (Phase 3 security boundary).
  */
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, rmSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnWranglerDev } from '@lumenize/testing/wrangler';
@@ -402,8 +402,8 @@ export async function connectDriver<C extends NebulaClient = NebulaClient>(
     }
   } else {
     // provisionAndLogin, not a bare login: a fresh boot has no scopes at all, and login
-    // never mints an identity. It claims the universe (the one open admin-minting entry),
-    // logs in there for real, then creates the galaxy/star beneath with that admin's token.
+    // never mints an identity. It founds the universe by the signup form, then
+    // creates the galaxy/star beneath with that admin's token.
     const result = await provisionAndLogin({
       baseUrl: stack.baseUrl,
       scope,

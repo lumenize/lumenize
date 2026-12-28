@@ -746,7 +746,7 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 - The random file for `/simplify` was `apps/nebula/src/universe.ts`. It needed no edit.
 - When "Create a new account" fails on Home, its error replaces the whole page, as every error on Home does. The only thing left to press is "Sign in".
 
-**Runs:** the whole of `packages/mesh` (1229 passed) and of `tooling/email-test` (40 passed). In `apps/nebula`, `baseline` passed 1080. Its `unit`, `offline`, `frontend` and `dev-studio` projects passed 1048 between them. `signup-form.test.ts` passed 39 in `chromium`. `drive.ts` ran by name every scenario the phase rewrote, and every one that signs up through `signUpInBrowser` or opens a page it changed. All passed: `signup-one-email` · `whose-account-it-will-be` · `signup-to-first-app` · `home-lists-every-profile` · `failed-send-says-try-again` · `links-sign-in-once` · `links-sign-nobody-in` · `auth-pages-render` · `studio-signed-out-landing` · `delete-from-its-own-page` · `store-answers-in-values` · `persona-tabs` · `studio-app-settings` · `every-page-has-a-way-out` · `cast-from-a-tab` · `waiting-page` · `logout-everywhere` · `claim-lifecycle` · `pages-ask-for-names` · `studio-shows-names` · `escape-closes-dialogs` · `studio-overlays-by-url`. `shared-lists-turn` signed up through the new form, and its agent was still answering when the phase was committed. No full sweep ran, since the phase names none.
+**Runs:** the whole of `packages/mesh` (1229 passed) and of `tooling/email-test` (40 passed). In `apps/nebula`, `baseline` passed 1080. Its `unit`, `offline`, `frontend` and `dev-studio` projects passed 1048 between them. `signup-form.test.ts` passed 39 in `chromium`. `drive.ts` ran by name every scenario the phase rewrote, and every one that signs up through `signUpInBrowser` or opens a page it changed. All passed: `signup-one-email` · `whose-account-it-will-be` · `signup-to-first-app` · `home-lists-every-profile` · `failed-send-says-try-again` · `links-sign-in-once` · `links-sign-nobody-in` · `auth-pages-render` · `studio-signed-out-landing` · `delete-from-its-own-page` · `store-answers-in-values` · `persona-tabs` · `studio-app-settings` · `every-page-has-a-way-out` · `cast-from-a-tab` · `waiting-page` · `logout-everywhere` · `claim-lifecycle` · `pages-ask-for-names` · `studio-shows-names` · `escape-closes-dialogs` · `studio-overlays-by-url`. `shared-lists-turn` was still running when the phase was committed, and passed. No full sweep ran, since the phase names none.
 
 **Mutations, all caught.** The first runs left some alive, and each led to a stronger test. They were about an account's founder who was demoted, two accounts made in the same instant, a refused "Use a different email" and a nickname typed over the one on file.
 
@@ -761,3 +761,65 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 | `signup-one-email`, limb by limb | `o4` · `o5` · `o5l` · `o6` · `o8` · `o8r` · `o9s` · `o9w` · `o10` · `o11` · `o11a` · `o11b` |
 | `whose-account-it-will-be`, limb by limb | `w1` · `w2h` · `w2a` · `w2l` · `w3` · `w4` · `w4s` · `w5d` · `w5f` · `w6h` · `w6s` · `w7` · `w7a` |
 | The rewritten limbs of the other scenarios | `h5d` · `h5o` · `h5u` · `f4w` · `f4u` · `f4l` · `a1s` · `a1l` · `a1f` · `a2` · `a2n` · `a6` |
+
+### Phase 5: nobody can hold an address with an email that is not theirs
+
+**What was built beyond the phase's words**
+
+- **`AuthRegistry.claimUniverseWithTicket` is now `AuthRegistry.foundAccount`,** and its result `FoundingResult`. It founds an account from a form, and a claim is now only a Star's. The older mentions above keep the name they were written with.
+- **`#pendingFounderRefusal` became `#isFounderPending`,** which is asked about a Star and nothing else. An account's founder has accepted by the time the account exists, and nobody claims an app.
+- **The Registry's founding and accepting methods are synchronous.** The cap check was the only thing either awaited.
+- **`#insertGalaxy` writes an app's rows for both callers,** the form and "New app". A teardown lists its scopes one way for an account and a Star.
+- **One sign-in helper for the tests, `signInOrFound`.** It asks for one letter, then signs in to the account or founds it, whichever the letter allows. Before, a helper tried to found the account and fell back to signing in, which cost a second letter. `provisionStarAdmin` takes `appStands` when the app is already there.
+- **The harness deletes what a scenario founds,** so `claimedAccounts` and its helpers are named for that: `foundedAccounts`, `recordFoundedAccount`, `keepFoundedAccount` and `deleteFoundedAccounts`.
+- **A founder always has a nickname now, since the form asks for it.** Some tests used a founder as their person with no name. They use an invited member instead, who can still have none.
+
+**Where the phase's table and the build differ**
+
+- `links-sign-in-once` limb 3: a refused form leaves its link working. The old limb asserted that the refused claim's link was spent.
+- `failed-send-says-try-again` limb 2: asking for a taken Star again answers `slug_taken`, for its claimer and for a stranger. That is how `claim-star` already answered, so that nobody learns whose claim is unfinished. The limb reads the claimer's second letter from the log.
+- `certificate-wake` limb 2 is gone. It asserted that the form wakes its app with no Accept after it, and limb 1 now asserts exactly that. Its number is not used again.
+- `claim-lifecycle` limb 6 keeps its number and reads the form's record beside the Star claim's.
+
+**For the human**
+
+- **A tenant told to try again is then told the Star is taken.** When a first `claim-star` letter fails to send, the page says "Try again". Trying again does send a letter, but the page says "already claimed". This is older than the build, and it follows from giving a claimer and a stranger one answer.
+- ADR-012 changed by two words beyond D20's, where it called founding a "claim". `live-scenarios.md` says "founding" for the same reason.
+- `tasks/on-hold/turnstile-on-in-prod.md` was rewritten rather than corrected, since most of it was about the route that is gone. Rows RM136, RM233, RM242 and RM307 were corrected too.
+
+**Retro notes**
+
+- **A leftover route row answered 404 and passed the test for its removal.** The row forwarded to the Registry, which no longer knew the path and gave its own 404. The test now also sends a `GET`, which a path with a row answers with 405.
+- **The superuser's exemption from the galaxy cap was written in two places, so removing either changed nothing.** One is gone. The test's zone had too few accounts to tell, so it now holds a cap's worth.
+- **A superuser's browser founds an account differently.** It is not given the names the form held, so Studio asks for them again, as DI5 says. A harness helper that founded the account after signing in as the superuser stopped there. It signs up first.
+
+**For phase 6**
+
+- `#endSignupTickets` still finds its emails through a membership.
+
+**Close-out notes**
+
+- **Things `/simplify` proposed and this phase left alone,** each a candidate row:
+  - `acceptMembership` could stop naming an account's apps, so that only the form wakes its one app. It would give up the retry that a second Accept makes when a Worker died before its wake.
+  - `claim-star` could be a step of the Worker over RPC, as the signup form is, in place of the Registry's `fetch()`.
+  - One helper that reads a letter, outside the Playwright module. `letterLink` and `mailedLink` do the same job on either side of it.
+  - Scenarios that copy what `sessionInBrowser` does, and a `linkTo` wrapper written out in several.
+- The random file for `/simplify` was `apps/nebula/src/app-chats.ts`. `openChat` worked out the same key once per chat, and now does it once.
+- `waiting-posts.test.ts` failed once under load and passed alone. It read a subscription's list that had not heard the last reply yet, and now waits for it.
+
+**Runs:** the whole of `packages/mesh` (1214 passed). In `apps/nebula`, `baseline` passed 1079 and its one failure passed once fixed, as above. The `unit`, `offline`, `frontend`, `dev-studio` and `browser` projects passed 1053 between them. Every scenario that needs no container passed, 91 of them, as `drive.ts all --fast` runs them, and `turnstile-canary` passed on its own. The list was split over copies of the tree that ran at the same time, so the sweep took fourteen minutes. `build-box` and `first-app-built` ran by name, since both sign up and need Docker, and passed.
+
+**Mutations, all caught.** Six survived at first. Two showed code or a test that nothing needed: the second place that exempted the superuser from the cap, and a test of a claim's card that `claim-lifecycle` limb 1 covers. The other four led to a stronger test or a stronger break.
+
+| What it guards | Mutations |
+|---|---|
+| The route that is gone, and the guards on those left | `rr-edge` · `rr-registry` · `ts-ungated` · `ts-ungated-c` · `rg-any-verb` · `rg-rebuilt` |
+| Who counts as a founder | `adm-galaxy` · `adm-star` · `adm-invite` · `i-founder-admin` · `invited-founder` |
+| What the form refuses, and the cap | `f-app-slug` · `f-reserved` · `f-slug` · `f-cap` · `f-cap-low` · `f-taken` · `c-pending-counts` · `c-no-cap` · `c-root-counts` |
+| What a first Accept tears down | `t-star-none` · `t-any-admin` · `t-every-accept` · `t-no-galaxies` · `g-leaves` · `g-pack` |
+| A Star's claim | `r-parent` · `r-return-claim` · `r-return-resume` · `r-malformed` · `w-link` |
+| Names and the rows a founding writes | `i-first-app` · `h-nameless` · `e-row` · `chat-key` |
+| `claim-lifecycle`, limb by limb | `c1` · `c1a` · `c1g` · `c2` · `c2s` · `c2o` · `c3` · `c4i` · `c4r` · `c5c` · `c6` · `c6s` |
+| `galaxy-cap` | `g3` · `g3w` · `g4w` · `g4t` · `g4f` · `g5` |
+| `links-sign-in-once` and `failed-send-says-try-again` | `l3` · `l3j` · `l3s` · `f1` · `f2n` · `f2w` · `f2s` · `f3` · `f4c` |
+| `auth-pages-render`, `certificate-wake` and `dev-star-follows-the-build` | `a3d` · `a3t` · `a3c` · `a4` · `a5` · `a5w` · `a7` · `w1` · `w5` · `w5d` · `d1` · `d2` |

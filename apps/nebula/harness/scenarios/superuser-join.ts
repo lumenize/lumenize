@@ -70,7 +70,7 @@ export async function run(stack: DevStack): Promise<void> {
   const drivers: Driver[] = [];
 
   try {
-    // The user: a real claim of an account and its first app, then a node of their own in the
+    // The user: a real signup for an account and its first app, then a node of their own in the
     // app's tree, which is what later names them to the superuser.
     const user = await connectDriver(stack, { scope: app, Client: StudioClient });
     drivers.push(user);

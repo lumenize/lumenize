@@ -18,7 +18,6 @@ import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 import { images, PNG, uploader, type Part } from './scripted-app';
 import { call } from './scripted-reply';
-import { NAMELESS } from '../../../src/profile-names';
 
 const uniqueScope = () => `att-${crypto.randomUUID().slice(0, 8)}.app`;
 
@@ -61,7 +60,7 @@ describe('the turn that answers a post gets its attachments', () => {
     const seen = await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Seen[];
     const user = seen[0]!.find((m) => m.role === 'user')!;
     const text = textOf(user.content);
-    expect(text).toContain(` ${NAMELESS} (post ${asked}): Here are my files.`);
+    expect(text).toMatch(new RegExp(` "owner-[0-9a-f]{8}" \\(post ${asked}\\): Here are my files\\.`));
     expect(text).toContain(`"spec.md" (text/markdown, id "${spec.id}")`);
     expect(text, 'the prompt holds the spec\'s text').toContain(SPEC);
     expect(text, 'the prompt names the .docx unreadable').toContain(`Attached "notes.docx" (${DOCX_TYPE}, id "${docx.id}"): you cannot read this kind of file. Ask for it as Markdown or text.`);

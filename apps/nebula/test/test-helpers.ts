@@ -18,7 +18,8 @@ import type { StoredRound } from '../src/model-reply';
 import { roundsOf, turnCalls, TURN_SUMMARIES } from '../src/participants';
 import type { TurnCall } from '../src/participants';
 import {
-  requestUniverseClaim, requestStarClaim, requestMagicLink, createGalaxyViaFacade, consumeLink,
+  foundAccount, requestStarClaim, requestMagicLink, createGalaxyViaFacade, consumeLink, setCookieHeaders,
+  refreshTokenForScope, signInOrFound,
 } from './lib/email-login';
 
 /**
@@ -103,37 +104,24 @@ export function uniqueGalaxyScope(): {
 }
 
 /**
- * The universe segment of any scope id (`a.b.c` → `a`). The universe is the only tier
- * `claim-universe` accepts (`isValidSlug` rejects dots), and therefore the only tier at
- * which an *admin* identity can be minted.
+ * The universe segment of any scope id (`a.b.c` → `a`), the account the signup form founds.
  */
 export function universeOf(scope: string): string {
   return scope.split('.')[0];
 }
 
 /**
- * Claim a universe and its first app — the **only open admin-minting path**
- * (`#mintIdentity(..., scopeAdmin: true)`). Returns the test-mode magic-link URL.
+ * Found an account and its first app through the signup form, signed in to `browser`. Answers whether
+ * it was founded: `false` when the address is taken, so the caller falls through to an ordinary login.
  *
- * ⚠️ Login NEVER mints. `requestMagicLink` creates a link for any email, but consuming it fails
- * unless a membership already exists (`resolveConsume` → no memberships → no session). So an
- * identity must be established here (claim) or via `createSubject` (invite) *before* any login.
+ * ⚠️ Login NEVER mints. `requestMagicLink` creates a link for any email, but its consume signs nobody
+ * in unless a membership already exists (`resolveConsume` → no memberships → no session). So an
+ * identity must be established here or via `createSubject` (invite) *before* any login.
  */
-export async function claimUniverse(
-  browser: Browser,
-  universe: string,
-  email: string,
-  appSlug = 'first',
-): Promise<string | null> {
-  // Delegates to the vitest-free core in ./lib/email-login so the Node harness and these
-  // vitest helpers can't drift apart on endpoint shape or 409 semantics. The 409 rule lives
-  // there: slug already claimed → null, so the caller falls through to an ordinary login.
-  const magicLinkUrl = await requestUniverseClaim({
-    baseUrl: ORIGIN, universe, appSlug, email, fetchImpl: browser.fetch,
-  });
-  if (magicLinkUrl === null) return null;
-  expect(magicLinkUrl).toBeDefined();
-  return magicLinkUrl!;
+export async function foundUniverse(browser: Browser, universe: string, email: string, appSlug = 'first'): Promise<boolean> {
+  return await foundAccount({
+    baseUrl: ORIGIN, universe, appSlug, email, fetchImpl: browser.fetch, channel: 'test-mode',
+  }) !== null;
 }
 
 /**
@@ -177,24 +165,16 @@ export async function foundStarAndLogin(
   const [universe, galaxySlug] = star.split('.');
   const galaxy = `${universe}.${galaxySlug}`;
 
-  // 1–2. Universe + galaxy, by their own owner in their own browser. A new universe's claim writes
+  // 1–2. Universe + galaxy, by their own owner in their own browser. Founding a new universe writes
   // the galaxy as its first app. An existing one keeps whoever founded it: when that is this
   // helper's owner, the galaxy is created through the facade, the one way a session creates one
   // (an existing one is success); when a test founded it as someone else, the galaxy is theirs to
   // have made, and a missing one fails the star claim below as `parent_not_found`.
   const ownerBrowser = new Browser();
-  const founded = await claimUniverse(ownerBrowser, universe, ownerOf(email), galaxySlug);
-  if (founded) {
-    await consumeLink(founded, ownerBrowser.fetch);
-  } else {
+  if (!await foundUniverse(ownerBrowser, universe, ownerOf(email), galaxySlug)) {
     const link = await requestMagicLink({ baseUrl: ORIGIN, email: ownerOf(email), fetchImpl: ownerBrowser.fetch });
-    await consumeLink(link!, ownerBrowser.fetch);
-    const holds = await ownerBrowser.fetch(authUrl('accept-membership'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' },
-      body: JSON.stringify({ scope: universe }),
-    });
-    if (holds.ok) {
+    const signedIn = setCookieHeaders(await consumeLink(link!, ownerBrowser.fetch));
+    if (refreshTokenForScope(signedIn, universe)) {
       const { accessToken: ownerToken, payload: owner } = await refreshToken(ownerBrowser, universe);
       await createGalaxyViaFacade({
         baseUrl: pageOf(universe), accessToken: ownerToken, sub: owner.sub, universeGalaxyId: galaxy,
@@ -218,9 +198,9 @@ export async function foundStarAndLogin(
 }
 
 /**
- * Establish an admin for `scope`'s universe and capture its refresh cookie in `browser`. A new
- * universe's claim writes `scope`'s galaxy as its first app, or `first` when `scope` names none;
- * returns whether the claim was new, so a caller knows that galaxy exists.
+ * Establish an admin for `scope`'s universe and capture its refresh cookie in `browser`. Founding a
+ * new universe writes `scope`'s galaxy as its first app, or `first` when `scope` names none; returns
+ * whether the universe is new, so a caller knows that galaxy exists.
  *
  * The cookie is named for the universe and lives on the platform host; a page anywhere beneath the
  * universe gets this admin's token from it.
@@ -230,25 +210,10 @@ export async function bootstrapAdmin(
   scope: string,
   email: string,
 ): Promise<boolean> {
-  const universe = universeOf(scope);
-  const claimLink = await claimUniverse(browser, universe, email, scope.split('.')[1] ?? 'first');
-  if (claimLink) {
-    // The claim's page is its consent screen: its Accept sets a cookie per membership and accepts
-    // the claim's own.
-    await consumeLink(claimLink, browser.fetch);
-    return true;
-  }
-  // Already claimed (this admin backing a second client, or a second Browser for the same
-  // identity) — request a fresh login link for the existing identity and press its Continue.
-  const magicLinkUrl = await requestMagicLink({
-    baseUrl: ORIGIN, email, fetchImpl: browser.fetch,
-  });
-  expect(magicLinkUrl).toBeDefined();
-  await consumeLink(magicLinkUrl!, browser.fetch);
-  // Idempotent: this identity may already have consented on an earlier Browser, and accepting
-  // twice writes nothing new.
-  await acceptMembershipVia(browser, universe);
-  return false;
+  return (await signInOrFound({
+    baseUrl: ORIGIN, universe: universeOf(scope), appSlug: scope.split('.')[1] ?? 'first', email,
+    fetchImpl: browser.fetch, channel: 'test-mode',
+  })).founded;
 }
 
 /**
@@ -341,7 +306,7 @@ export async function refreshToken(
  *
  * ⚠️ The identity must already exist at `authScope` — login never mints. Use this for an
  * **invited member** (`createSubject` minted them at that scope). For an admin use
- * {@link foundAndLogin}, which claims the universe first.
+ * {@link foundAndLogin}, which founds the universe first.
  */
 export async function browserLogin(
   browser: Browser,
@@ -372,11 +337,11 @@ export async function browserLogin(
 }
 
 /**
- * Found a universe and log its admin in: claim (mints the universe admin, `scopeAdmin: true`) → click →
- * refresh. The admin counterpart to {@link browserLogin}.
+ * Found a universe and log its admin in: the signup form (mints the universe admin, `scopeAdmin: true`),
+ * then a refresh. The admin counterpart to {@link browserLogin}.
  *
  * `scope` is the **hierarchy** you want to authenticate within — its universe is what gets
- * claimed and what the refresh cookie is scoped to. `activeScope` (defaulting to `scope`) is the
+ * founded and what the refresh cookie is scoped to. `activeScope` (defaulting to `scope`) is the
  * JWT `aud`; it may be any descendant, since the universe admin's pattern is `{universe}.*`.
  *
  * Returns the `authScope` actually used (the universe) so callers can configure a client with it.
@@ -388,13 +353,13 @@ export async function foundAndLogin(
   activeScope?: string,
 ): Promise<{ accessToken: string; payload: AuthClaims; authScope: string }> {
   const universe = universeOf(scope);
-  const claimed = await bootstrapAdmin(browser, scope, email);
+  const founded = await bootstrapAdmin(browser, scope, email);
   // A galaxy exists in the Registry before anything is written into it, as in production: its
   // creation wipes its Durable Objects, so registering it after a test had written there would
-  // erase what the test wrote. A new claim wrote it as its first app; otherwise an existing one is
+  // erase what the test wrote. A new account was founded with it; otherwise an existing one is
   // success.
   const [, galaxySlug] = scope.split('.');
-  if (galaxySlug && !claimed) {
+  if (galaxySlug && !founded) {
     const { accessToken: ownerToken, payload: owner } = await refreshToken(browser, universe);
     await createGalaxyViaFacade({
       baseUrl: pageOf(universe), accessToken: ownerToken, sub: owner.sub, universeGalaxyId: `${universe}.${galaxySlug}`,
@@ -539,7 +504,7 @@ export async function universeAdminClient<T extends NebulaClient, C extends Nebu
  *
  * Each test-app passes its own client class (e.g., NebulaClientTest).
  *
- * `scope` is the **hierarchy** to authenticate within: its universe is claimed (minting a universe admin
+ * `scope` is the **hierarchy** to authenticate within: its universe is founded (minting a universe admin
  * with `scopeAdmin: true` at `{universe}`), and that membership becomes the client's `authScope` on
  * every page beneath it. `activeScope` is the page, and so the JWT `aud` — any descendant of that
  * universe. ⚠️ **The client's `authScope` is therefore the universe, not `scope`.**

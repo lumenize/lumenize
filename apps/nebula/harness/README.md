@@ -39,15 +39,15 @@ it wrong costs a scenario run.** All live in `apps/nebula/test/lib/email-login.t
 | `loginViaEmail({ authScope })` | that scope | an identity already exists there |
 | `refreshAccessToken(origin, session, activeScope)` | unchanged; only `aud` moves | switching active scope on one session |
 
-🚨 **`provisionAndLogin` CLIMBS — it claims the universe, logs in there, then creates the galaxy/star
+🚨 **`provisionAndLogin` CLIMBS — it founds the universe by the signup form, then creates the galaxy/star
 beneath with that admin's token and re-issues at `scope`.** So it can never hand you a non-covering
 principal, and `connectDriver(stack, { scope: someStar })` gives you a *universe* admin whose `aud`
 is that Star. If your scenario is about a refusal, that is the wrong identity and it will pass for
 the wrong reason.
 
 ⚠️ **`provisionStarAdmin` is not idempotent across identities**: it provisions the universe above as
-`owner-${email}`, so calling it twice with *different* emails fails on the second — the universe is
-already claimed and there is no identity for the new `owner-` address. Provision the tree once, then
+`owner-${email}`, so calling it twice with *different* emails fails on the second — the universe
+stands already and there is no identity for the new `owner-` address. Provision the tree once, then
 create siblings with the owner's token.
 
 **The one escape hatch on `connectDriver` — `session: { accessToken, sub }`** — builds the client

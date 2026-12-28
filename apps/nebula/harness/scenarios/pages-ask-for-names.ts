@@ -184,7 +184,7 @@ export async function run(stack: DevStack): Promise<void> {
   const accountUrl = `${vite.scopeUrl(UNIVERSE)}/`;
 
   try {
-    // ── The owner: the account and `notes`, claimed through the rendered sign-up ────────────────
+    // ── The owner: the account and `notes`, founded through the rendered sign-up ────────────────
     const ownerEmail = uniqueTestEmail();
     const o = await person();
     await signUpInBrowser(o, vite.viteBaseUrl, { universe: UNIVERSE, appSlug: 'notes', email: ownerEmail, nickname: 'Olive', testToken, nameless: true });

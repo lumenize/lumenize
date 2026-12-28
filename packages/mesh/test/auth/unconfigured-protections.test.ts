@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SELF, env } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { UNCONFIGURED_PROTECTIONS, reportUnconfiguredProtections } from '../../src/auth/router';
-import { authUrl } from './test-helpers';
+import { claimStar } from './test-helpers';
 
 let sink: any[] = [];
 beforeEach(() => { sink = []; setDebugSink((e) => sink.push(e)); });
@@ -26,12 +26,9 @@ describe('the Registry constructor runs the check', () => {
   it('construction emits exactly the protections absent from THIS lane\'s env, at their declared levels', async () => {
     // Touch the singleton so it constructs with the sink installed. ⚠️ A post-gate-FAILING request:
     // this only needs the DO entered, and every surviving open row mints or sends mail on success
-    // (`discover`, which wrote nothing, is retired). An invalid slug reaches the DO and is refused by
+    // (`discover`, which wrote nothing, is retired). An invalid id reaches the DO and is refused by
     // its own grammar — construction still happens, which is the whole point.
-    const resp = await SELF.fetch(new Request(authUrl('claim-universe'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug: 'Not A Valid Slug', email: 'construct-probe@example.com' }),
-    }));
+    const resp = await claimStar(SELF, 'Not A Valid Slug', 'construct-probe@example.com');
     expect(resp.status).toBe(400);
 
     // Expectation COMPUTED from env, not hard-coded: the limiter binding is declared in this lane's

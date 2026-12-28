@@ -40,7 +40,7 @@ import { cloudflareCertificateApi, packNamesGalaxy } from '../src/certificate';
 import { isStaleTestAccount, sweepStaleTestAccounts, sweepStaleTestPacks } from './lib/test-scopes';
 import { superuserAccounts } from './lib/superuser-accounts';
 import { installLocalhostLookup } from './lib/localhost-lookup';
-import { deleteClaimedUniverses, sharedApp } from './lib/shared-app';
+import { deleteFoundedAccounts, sharedApp } from './lib/shared-app';
 import { LEASE_ENV, sweepKeptApps } from './lib/kept-apps';
 import { isKeptPack, poolSize } from './lib/kept-app-names';
 import { ordersLine, watchPackOrders, type ListedPack } from './lib/pack-orders';
@@ -197,7 +197,7 @@ interface Scenario extends PageExpectations {
   needsContainer?: boolean;
   /**
    * Whether the scenario works in a Galaxy's own state: its chat, its builds, its source. On a
-   * deployed target `drive.ts` then leases it a kept app, reset to what a fresh claim leaves
+   * deployed target `drive.ts` then leases it a kept app, reset to what a fresh signup leaves
    * (`lib/kept-apps.ts`), so it orders no certificate pack. The scenario takes the app from
    * `scenarioApp`, which on a local stack hands back a fresh `test-` app as before.
    */
@@ -344,12 +344,12 @@ const SCENARIOS: Record<string, Scenario> = {
   'redeploy-strands-no-client': redeployStrandsNoClient, // after a redeploy a change still reaches every tab its host held, whatever the sockets did; deployed only, with HARNESS_REDEPLOY=1 (no Docker)
   'deploy-cuts-a-turn': deployCutsATurn, // a deploy with an immediate code update cuts a turn, and the Galaxy's next construction takes it up again, to its reply; deployed only, with HARNESS_REDEPLOY=1
   'scope-teardown': scopeTeardown, // the facade's creates and deletes wipe Durable Objects server-side; records name the page (no Docker)
-  'galaxy-cap': galaxyCap, // one owner cannot pass MAX_GALAXIES_PER_OWNER at create or acceptance; the root counts none (no Docker)
-  'claim-lifecycle': claimLifecycle, // nothing enters a pending claim; a first acceptance wipes its scopes; every acceptance, claim and consume records (no Docker)
+  'galaxy-cap': galaxyCap, // one owner cannot pass MAX_GALAXIES_PER_OWNER at create or signup; the root counts none (no Docker)
+  'claim-lifecycle': claimLifecycle, // nothing enters a Star its founder has not accepted; a founding acceptance wipes its scopes; every founding, acceptance and consume records (no Docker)
   'refresh-reads-the-host': refreshReadsTheHost, // which cookies the refresh reads, which membership it picks, and a dead cookie's expiry (no Docker)
   'links-sign-nobody-in': linksSignNobodyIn, // an image, a navigation or a rendered page signs nobody in; an invite pre-fills only for an accepted someone (no Docker)
   'links-sign-in-once': linksSignInOnce, // a link's button spends it, every replay finds it used, the cap refuses on the page (no Docker)
-  'failed-send-says-try-again': failedSendSaysTryAgain, // a send the provider refuses answers 502 "try again" on a claim, its resume and a login (no Docker)
+  'failed-send-says-try-again': failedSendSaysTryAgain, // a send the provider refuses answers 502 "try again" to a Star's claim, a login and a signup link (no Docker)
   'invites-land-on-their-host': invitesLandOnTheirHost, // a re-invite lands on its host; a 401 with a pending membership offers consent (no Docker)
   'logout-ends-every-host': logoutEndsEveryHost, // one logout ends every host, records each sub, and is bounded (no Docker)
   'hosts-and-frames': hostsAndFrames, // each host gets its own page, token and framing; no scope page reads Home's data (no Docker)
@@ -401,9 +401,9 @@ const SCENARIOS: Record<string, Scenario> = {
  * spends most of its time waiting on Cloudflare — a new app's certificate, a teardown's listing —
  * so overlapping those waits is where a deployed sweep's two hours go. A local sweep refuses it: each
  * scenario boots a `wrangler dev` and the sweep clears stray `workerd` processes between them, which
- * a neighbour would lose. Three things keep concurrent scenarios apart. Each claims accounts of its
- * own under `testSlug`. The run's shared app is claimed here before any scenario starts, since two
- * first callers would each claim one. And a scenario whose `bootVars` name the bootstrap address
+ * a neighbour would lose. Three things keep concurrent scenarios apart. Each founds accounts of its
+ * own under `testSlug`. The run's shared app is founded here before any scenario starts, since two
+ * first callers would each found one. And a scenario whose `bootVars` name the bootstrap address
  * signs in as the one deployed superuser, whose mail every such scenario waits on, so those run one
  * at a time. A failure under concurrency that passes alone is contention: say so, never retry it away.
  *
@@ -666,7 +666,7 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
       const name = p.hosts.filter((h) => !h.startsWith('*.')).join(', ');
       const ours = sharedHost !== undefined && packNamesGalaxy(p.hosts, sharedHost);
       const kept = isKeptPack(p.hosts, zoneHost);
-      console.log(`  📜 ${name}${ours ? " — the run's shared app" : kept ? ' — a kept app, claimed now' : ' — left behind'}`);
+      console.log(`  📜 ${name}${ours ? " — the run's shared app" : kept ? ' — a kept app, founded now' : ' — left behind'}`);
       if (!ours && !kept) leaked.push(name);
     }
   }
@@ -1034,13 +1034,13 @@ async function main(): Promise<void> {
       console.error(`── the whole capture: ${file}`);
     }
   };
-  // Every account the scenario claimed, deleted as its owner, pass or fail, which hands back the
+  // Every account the scenario founded, deleted as its owner, pass or fail, which hands back the
   // certificate pack its app ordered on a deployed target (lib/shared-app.ts).
   // Locally a stack's storage goes with the stack and it ordered no pack, so nothing is handed back.
   let cleanedUp: Promise<void> | undefined;
   const cleanup = () => (cleanedUp ??= (async () => {
     if (process.env.HARNESS_TARGET_URL) {
-      await deleteClaimedUniverses(stack, readDevVar('TEST_TOKEN'), (line) => console.error(`[harness] cleanup: ${line}`));
+      await deleteFoundedAccounts(stack, readDevVar('TEST_TOKEN'), (line) => console.error(`[harness] cleanup: ${line}`));
     }
     await stack.cleanup();
   })());

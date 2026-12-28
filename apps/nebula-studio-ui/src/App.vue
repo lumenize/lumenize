@@ -794,7 +794,7 @@ const createError = ref<string | undefined>();
 
 /** The apps under the account this page manages: the galaxies directly beneath this page's own
  *  scope, read through `expand`, whose parent is the token's `aud`. `undefined` until the list has
- *  loaded. Empty once an account's last app is deleted — a claim writes the first — which is what
+ *  loaded. Empty once an account's last app is deleted — it is founded with one — which is what
  *  makes the create modal open. */
 const universeApps = ref<{ scope: string }[] | undefined>();
 

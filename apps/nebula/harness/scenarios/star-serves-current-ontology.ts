@@ -102,7 +102,7 @@ export async function run(stack: DevStack): Promise<void> {
   const tenant = `${galaxy}.${testSlug('t')}`;
   const dev = `${galaxy}.dev`; // every Galaxy is born with its `.dev` Star
 
-  // One real login. It claims the universe, so its admin reaches both Stars beneath the Galaxy;
+  // One real signup. It founds the universe, so its admin reaches both Stars beneath the Galaxy;
   // the `.dev` token is an ordinary refresh at that scope, as a Studio tab does.
   const loginBrowser = new Browser();
   const provisioned = await step('login + provision', 90_000, () => provisionAndLogin({

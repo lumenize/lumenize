@@ -1,38 +1,39 @@
 /**
- * The names a person gives at consent reach everyone watching their profile.
+ * The names a person gives as they accept a membership reach everyone watching their profile.
  *
- * The consent screen's Accept — the claim link's page, `POST /auth/magic-link` — takes the nickname
- * (and optional full name) along with the acceptance, and the auth Worker writes them through
- * `Profile.setDisplayNames` — over the `@rawRpc()`
- * bridge (ADR-023), the one Nebula caller of the Profile's fan-out that brings no mesh call context.
- * The fan-out then pushes the new snapshot to every subscriber through `lmz.broadcast`. Two limbs, one
- * real person throughout:
+ * The signup form and the consent screen each take the nickname (and the consent screen an optional
+ * full name) along with the acceptance, and the auth Worker writes them through
+ * `Profile.setDisplayNames` — over the `@rawRpc()` bridge (ADR-023), the one Nebula caller of the
+ * Profile's fan-out that brings no mesh call context. The fan-out then pushes the new snapshot to every
+ * subscriber through `lmz.broadcast`. The limbs share one real person:
  *
- *  1. **A first acceptance lands the names without a failure.** No mesh call has reached a brand-new
- *     person's Profile yet, and nobody is subscribed to it: its first touch is the `@rawRpc()` entry,
- *     which stamps the identity a mesh entry would. The names must be there when they then subscribe,
- *     and the Worker must not have logged a failed display-name write. *Reds against dropping `@rawRpc()` from `setDisplayNames`, which the entry
- *     then refuses.*
- *  2. **A later acceptance reaches a live subscriber.** The same person, now signed in with a tab
- *     subscribed to their own profile, claims a second Universe and accepts it under a new nickname.
- *     That tab must hear the new nickname. *Reds against a `broadcast` that needs a call context.*
+ *  1. **A first acceptance, by the signup form, lands the names without a failure.** No mesh call has
+ *     been made to a brand-new person's Profile yet, and nobody is subscribed to it: its first touch is
+ *     the `@rawRpc()` entry, which stamps the identity a mesh entry would. The names must be there when
+ *     they then subscribe, and the Worker must not have logged a failed display-name write. *Reds
+ *     against dropping `@rawRpc()` from `setDisplayNames`, which the entry then refuses.*
+ *  2. **A later acceptance, on a consent screen, reaches a live subscriber.** The same person, now
+ *     signed in with a tab subscribed to their own profile, claims a tenant Star and accepts it under a
+ *     new nickname. That tab must hear the new nickname. *Reds against a `broadcast` that needs a call
+ *     context.*
  *
- * ⚠️ **Nothing is constructed.** Both memberships come from real claims, real letters and real
- * clicks (ADR-009 rung 1), and the accept is the POST the consent screen sends, with a nickname.
+ * ⚠️ **Nothing is constructed.** Both memberships come from real letters and the requests their pages
+ * send (ADR-009 rung 1), each with a nickname.
  *
  * ⚠️ **Every limb runs and the verdict comes at the end** (`.claude/rules/live.md`).
  */
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
-import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { NebulaClient } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, scopeUrlOf } from '../lib/harness';
+import { letterLink } from '../lib/browser';
 import { testSlug } from '../lib/test-scopes';
 import { debugLines, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import {
-  requestUniverseClaim, refreshTokenForScope, setCookieHeaders, refreshAccessToken, consumeLink,
+  foundAccount, requestStarClaim, refreshAccessToken, consumeLink,
 } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -65,7 +66,7 @@ export async function run(stack: DevStack): Promise<void> {
   const origin = stack.baseUrl.replace(/\/$/, '');
   const person = uniqueTestEmail();
   const first = testSlug('names-a');
-  const second = testSlug('names-b');
+  const second = `${first}.first.tenant`;
   const browser = new Browser();
   const results: Array<{ name: string; ok: boolean; detail: string }> = [];
   const record = (name: string, ok: boolean, detail: string) => {
@@ -73,29 +74,14 @@ export async function run(stack: DevStack): Promise<void> {
     console.log(`${ok ? '✅' : '❌'} ${name.padEnd(58)} ${detail}`);
   };
 
-  /** Claim `universe` for `person` and accept it under `nickname`, as the consent screen does. */
-  const claimAndAccept = async (universe: string, nickname: string): Promise<string> => {
-    const waiter = waitForEmail({ testToken, instance: universe, to: person, timeout: 60_000 });
-    let link: string;
-    try {
-      const claimed = await requestUniverseClaim({ baseUrl: origin, universe, appSlug: 'first', email: person, fetchImpl: browser.fetch });
-      assert.notEqual(claimed, null, `the Universe "${universe}" was already claimed`);
-      link = extractMagicLink(await waiter.emailPromise);
-    } finally {
-      waiter.cleanup(); // a leaked waiter's WebSocket keeps Node's event loop alive past the verdict
-    }
-    const accepted = await consumeLink(link, browser.fetch, { nickname });
-    assert.equal(accepted.status, 200, `the Accept for "${universe}" answered ${accepted.status}`);
-    const refreshToken = refreshTokenForScope(setCookieHeaders(accepted), universe);
-    assert.ok(refreshToken, `the Accept set no refresh cookie for "${universe}"`);
-    return refreshToken;
-  };
-
   let watcher: ProfileWatcher | undefined;
   try {
-    // ── LIMB 1: a first acceptance, on a Profile the mesh has never reached ────────────────────
-    const refreshToken = await claimAndAccept(first, 'First');
-    const { accessToken, sub } = await refreshAccessToken(origin, { refreshToken, authScope: first }, first, browser.fetch);
+    // ── LIMB 1: a first acceptance, on a Profile no mesh call has been made to ─────────────────
+    const session = await foundAccount({
+      baseUrl: origin, universe: first, appSlug: 'first', email: person, nickname: 'First', testToken, fetchImpl: browser.fetch,
+    });
+    assert.ok(session, `the account "${first}" could not be founded`);
+    const { accessToken, sub } = await refreshAccessToken(origin, session, first, browser.fetch);
     const ctx = browser.context(scopeUrlOf(stack, first));
     watcher = new ProfileWatcher({
       baseUrl: scopeUrlOf(stack, first),
@@ -138,7 +124,12 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: a later acceptance, with this person's own tab subscribed ──────────────────────
     //    POSITIVE CONTROL: the tab already heard its initial snapshot, so the subscription is live.
     const heardBefore = watcher.nicknames.length;
-    await claimAndAccept(second, 'Second');
+    const link = await letterLink(testToken, person, async () => {
+      const claimed = await requestStarClaim({ baseUrl: origin, universeGalaxyStarId: second, email: person, fetchImpl: browser.fetch });
+      assert.notEqual(claimed, null, `the Star "${second}" was already claimed`);
+    });
+    const accepted = await consumeLink(link, browser.fetch, { nickname: 'Second' });
+    assert.equal(accepted.status, 200, `the Accept for "${second}" answered ${accepted.status}`);
     const pushDeadline = Date.now() + PUSH_TIMEOUT_MS;
     while (!watcher.nicknames.slice(heardBefore).includes('Second') && Date.now() < pushDeadline) {
       await new Promise((r) => setTimeout(r, 150));

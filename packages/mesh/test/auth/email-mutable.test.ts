@@ -89,8 +89,8 @@ describe('changeEmail — the registry primitive: a re-point is ONE row, not one
     const registry = getRegistry();
 
     const first = await foundUniverse(SELF, a, old);
-    await registry.claimUniverse(b, 'first', old, 'http://localhost');
-    await registry.claimUniverse(c, 'first', old, 'http://localhost');
+    await foundUniverse(SELF, b, old);
+    await foundUniverse(SELF, c, old);
     const before = (await membershipsOf(registry, old)).map((d) => d.universeGalaxyStarId).sort();
     expect(before).toEqual([a, b, c].sort());
 
@@ -170,7 +170,7 @@ describe.skip('the email-change FLOW (unbuilt) — pinned contract', () => {
   });
 
   it('a request carrying an `act` chain is refused, and mails nothing', async () => {
-    // Scope authority over an identity can be MANUFACTURED (claim a Universe, invite any address),
+    // Scope authority over an identity can be MANUFACTURED (found a Universe, invite any address),
     // and a narrower token's top-level `sub` IS the victim — so without this predicate an attacker
     // makes Nebula send a legitimate confirm link to the victim's real mailbox. Presence-only: it
     // tests that `act` is present, never who the actor is.

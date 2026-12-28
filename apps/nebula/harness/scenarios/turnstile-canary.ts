@@ -14,9 +14,8 @@
  * `discover`, which was unauthenticated and wrote nothing — the perfect canary target, and gone with
  * the enumeration oracle it was. Every surviving open row MINTS a scope or SENDS MAIL when it
  * succeeds, so a gate-PASS probe against one would leave real state behind on every run. Instead each
- * probe posts a slug the DO's own grammar rejects: it clears the gate (which is all probes 2 and 4
- * assert) and is then refused, so the canary claims nothing and sends nothing. Zero emails, zero
- * universes.
+ * probe posts an id the DO's own grammar rejects: it clears the gate (which is all probes 2 and 4
+ * assert) and is then refused, so the canary claims nothing and sends nothing.
  *
  * Capable-of-failing: every probe asserts. If probe 1 doesn't block, the gate isn't on (the run is
  * missing HARNESS_TURNSTILE_SECRET) and the scenario fails loudly with that guidance.
@@ -26,13 +25,12 @@ import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 
 const BYPASS_HEADER = 'x-lumenize-turnstile-bypass';
-/** A Star-tier scope for the login-path probe; the gate runs before scope resolution, so any works. */
 /**
- * A body that clears every EDGE check and is then refused by the Registry's own slug grammar.
+ * A body that clears every EDGE check and is then refused by the Registry's own scope grammar.
  *
  * The gate is what these probes are about; the endpoint behind it is incidental, and must not act.
  */
-const POST_GATE_FAILING = (email: string) => ({ slug: 'Not A Valid Slug', email });
+const POST_GATE_FAILING = (email: string) => ({ universeGalaxyStarId: 'Not A Valid Id', email });
 
 interface ProbeResult {
   status: number;
@@ -73,7 +71,7 @@ export async function run(stack: DevStack): Promise<void> {
   const email = 'canary@example.com';
 
   // ── 1. Gate ON: a plain request (what the current SPA sends — no token, no bypass) is BLOCKED ──
-  const plain = await post('/auth/claim-universe', POST_GATE_FAILING(email));
+  const plain = await post('/auth/claim-star', POST_GATE_FAILING(email));
   // A deployed target carries the Turnstile secret production does, and production has none until
   // public signup (`tasks/roadmap-backlog.md`'s Turnstile row), so its gate is off and nothing here shows.
   if (process.env.HARNESS_TARGET_URL && !isTurnstileBlock(plain)) {
@@ -89,7 +87,7 @@ export async function run(stack: DevStack): Promise<void> {
   console.error(`  ✓ probe 1 — gate ON, plain request BLOCKED (${plain.status})`);
 
   // ── 2. Bypass WORKS: the authorized header carries the request THROUGH the gate ──
-  const bypassed = await post('/auth/claim-universe', POST_GATE_FAILING(email), { [BYPASS_HEADER]: bypassToken });
+  const bypassed = await post('/auth/claim-star', POST_GATE_FAILING(email), { [BYPASS_HEADER]: bypassToken });
   assert.ok(
     !isTurnstileBlock(bypassed),
     `Probe 2 (bypass): an open row WITH the authorized bypass header must pass the gate, but was ` +
@@ -98,7 +96,7 @@ export async function run(stack: DevStack): Promise<void> {
   console.error(`  ✓ probe 2 — authorized bypass PASSES the gate (${bypassed.status})`);
 
   // ── 3. WRONG bypass token is still BLOCKED (validated, not header-presence) ──
-  const wrongBypass = await post('/auth/claim-universe', POST_GATE_FAILING(email), { [BYPASS_HEADER]: `${bypassToken}x` });
+  const wrongBypass = await post('/auth/claim-star', POST_GATE_FAILING(email), { [BYPASS_HEADER]: `${bypassToken}x` });
   assert.ok(
     isTurnstileBlock(wrongBypass),
     `Probe 3 (wrong token): a WRONG bypass token must still be blocked, got ${wrongBypass.status} ` +
@@ -108,7 +106,7 @@ export async function run(stack: DevStack): Promise<void> {
 
   // ── 4. Widget path: a request carrying a Turnstile token PASSES (test secret always-passes) ──
   //     Confirms the SPA fix (send `cf-turnstile-response`) will clear the gate. Real siteverify call.
-  const widget = await post('/auth/claim-universe',
+  const widget = await post('/auth/claim-star',
     { ...POST_GATE_FAILING(email), 'cf-turnstile-response': 'canary-dummy-token' });
   assert.ok(
     !isTurnstileBlock(widget),

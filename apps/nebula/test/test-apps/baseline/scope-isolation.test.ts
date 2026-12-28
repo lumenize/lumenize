@@ -243,10 +243,7 @@ describe('structural scope isolation (Fix 1)', () => {
   // of T6 (which now reaches). Mutation: blank the isAtOrAbove(aud) reject →
   // this passes.
   //
-  // ⚠️ The caller is an INVITED MEMBER, not a scope admin. An exact-star
-  // `authScope` can only be minted by an invite (the registry's scope row
-  // returns the exact id at star tier); `claim-universe` — the only admin-
-  // minting path — always yields a universe-tier `<u>.*`. So the dominion clause
+  // ⚠️ The caller is an INVITED MEMBER, not a scope admin. So the dominion clause
   // here is skipped because the caller is non-admin, whereas the original
   // fixture skipped it because an exact-star *admin* pattern missed the sibling.
   // Branch (e) is reached identically either way. The exact-pattern-ADMIN

@@ -203,7 +203,7 @@ describe('the summary is the whole picture, bounded', () => {
     // alone passes. Reds against dropping `after` from the WHERE clause.
     const seen = new Set(first.children.map((c) => c.scope));
     expect(second.children.every((c) => !seen.has(c.scope))).toBe(true);
-    // The claim's first app is one more child of the universe, beside the seeded rows.
+    // The first app is one more child of the universe, beside the seeded rows.
     expect(second.children).toHaveLength(WIDE + 1 - SCOPE_TREE_NODE_BUDGET);
     expect(second.nextCursor).toBeUndefined(); // the level is exhausted, so paging terminates
 

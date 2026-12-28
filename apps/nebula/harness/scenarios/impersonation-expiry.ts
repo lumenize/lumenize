@@ -82,12 +82,11 @@ export async function run(stack: DevStack): Promise<void> {
   // The SUBJECT: a real star-scoped admin, reached through the open claim-star path, beneath the
   // shared app, whose owner is precisely the admin we need.
   const subject = await provisionStarAdmin({
-    baseUrl: stack.baseUrl, scope: star, email: subjectEmail, ownerEmail: app.ownerEmail, testToken, fetchImpl: browser.fetch,
+    baseUrl: stack.baseUrl, scope: star, email: subjectEmail, appStands: true, testToken, fetchImpl: browser.fetch,
   });
 
-  // The ADMIN: log that universe owner in. A plain login, NOT provisionAndLogin — the universe is
-  // already claimed, and claiming is the one open admin-minting entry, so re-provisioning would
-  // fail rather than re-authenticate.
+  // The ADMIN: log that universe owner in. A plain login, since the account
+  // is founded already.
   const adminSession = await loginViaEmail({
     baseUrl: stack.baseUrl, authScope: universe, email: app.ownerEmail,
     testToken, fetchImpl: browser.fetch,

@@ -1,16 +1,16 @@
 /**
- * The apps a deployed run keeps, and the lease that hands one to a scenario reset to a fresh claim.
+ * The apps a deployed run keeps, and the lease that hands one to a scenario reset to a fresh signup.
  * `kept-app-names.ts` says why they exist and what they are called.
  *
- * A kept app is claimed once through the real signup, `provisionAndLogin`, and on a later run the
- * same call finds the account claimed and signs its owner in instead. A lease then resets the app as
+ * A kept app is founded once through the real signup, `provisionAndLogin`, and on a later run the
+ * same call finds the account standing and signs its owner in instead. A lease then resets the app as
  * its owner: `Galaxy.resetToClaimed`, which only the test target enables, then the plane's
- * `resetDevData` on its `.dev` Star, then the names the claim's page writes. The reset is the one
+ * `resetDevData` on its `.dev` Star, then the names its founder's page writes. The reset is the one
  * step here that production does not take; `test/test-apps/baseline/galaxy-reset.test.ts` proves a
- * reset Galaxy holds what a fresh claim holds, which is what keeps it from being a fixture built wrong.
+ * reset Galaxy holds what a new one holds, which is what keeps it from being a fixture built wrong.
  *
  * A local stack keeps nothing: each boot has empty storage and orders no pack, so a lease there is
- * the fresh `test-` app the scenario always claimed.
+ * the fresh `test-` app the scenario founds.
  */
 import assert from 'node:assert/strict';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
@@ -25,7 +25,7 @@ import {
 } from './kept-app-names';
 import { isFinalStatus } from '../../src/certificate';
 import {
-  claimedUniverses, provisionAndLogin, refreshAccessToken, nameAccountAndApp, nameOfSlug, homeSummary, refreshCookie,
+  keepFoundedAccount, provisionAndLogin, refreshAccessToken, nameAccountAndApp, nameOfSlug, homeSummary, refreshCookie,
 } from '../../test/lib/email-login';
 
 /** The env var through which `drive.ts` hands a child the pool index it leases. */
@@ -39,13 +39,13 @@ const PENDING_PACK_POLL_MS = 15_000;
 export interface ScenarioApp {
   galaxy: string;
   ownerEmail: string;
-  /** Whether it is a kept app reset for this scenario, rather than one claimed fresh. */
+  /** Whether it is a kept app reset for this scenario, rather than one founded fresh. */
   leased: boolean;
 }
 
 /**
- * The kept app at `index` on the deployed `stack`, claimed now if no run has claimed it, and its
- * owner signed in. Resolves once the app's host answers, so a first claim waits out its pack.
+ * The kept app at `index` on the deployed `stack`, founded now if no run has founded it, and its
+ * owner signed in. Resolves once the app's host answers, so a first run waits out its pack.
  */
 export async function keptApp(
   stack: Pick<DevStack, 'baseUrl' | 'origin'>, index: KeptIndex, testToken: string,
@@ -54,18 +54,16 @@ export async function keptApp(
   const { session } = await provisionAndLogin({
     baseUrl: stack.baseUrl, scope: names.galaxy, email: names.ownerEmail, testToken,
   });
-  // The target's, not this scenario's: no scenario's cleanup deletes it.
-  const mine = claimedUniverses.findIndex((c) => c.universe === names.universe);
-  if (mine >= 0) claimedUniverses.splice(mine, 1);
+  keepFoundedAccount(names.universe); // the target's, not this scenario's
   await waitForHost(scopeUrlOf(stack, names.galaxy));
   return { ...names, session };
 }
 
 /**
  * The app a scenario that needs a Galaxy of its own works in. On a deployed run that hands this
- * process a lease, it is the pool's app at that index, reset to a fresh claim. Anywhere else it is a
- * fresh `test-{label}….{appSlug}` app and a fresh owner address, which the scenario claims as it
- * always has, by its first login.
+ * process a lease, it is the pool's app at that index, reset to a fresh signup. Anywhere else it is a
+ * fresh `test-{label}….{appSlug}` app and a fresh owner address, which the scenario founds by its
+ * first login.
  */
 export async function scenarioApp(
   stack: DevStack, label: string, testToken: string, appSlug = 'app',
@@ -76,7 +74,7 @@ export async function scenarioApp(
   }
   const index = Number(lease);
   const app = await resetKeptApp(stack, index, testToken);
-  console.log(`[harness] leased ${app.galaxy}, reset to a fresh claim`);
+  console.log(`[harness] leased ${app.galaxy}, reset to a fresh signup`);
   return { galaxy: app.galaxy, ownerEmail: app.ownerEmail, leased: true };
 }
 
@@ -84,10 +82,10 @@ export async function scenarioApp(
 const RESET_MARKER = 'lease-marker.txt';
 
 /**
- * Reset the kept app at `index` to what a fresh claim leaves, as its owner. A pack still being
+ * Reset the kept app at `index` to what a fresh signup leaves, as its owner. A pack still being
  * validated is waited for, since the reset drops the job that polls it. A pack that ended in any
  * other final status is never ordered again, so the app is deleted, which deletes the pack, and
- * claimed afresh.
+ * founded afresh.
  */
 async function resetKeptApp(stack: DevStack, index: number, testToken: string): Promise<KeptAppNames> {
   const origin = stack.baseUrl.replace(/\/$/, '');
@@ -120,8 +118,8 @@ async function resetKeptApp(stack: DevStack, index: number, testToken: string): 
     }
     if (inProgress) throw new Error(`the kept app ${app.galaxy}'s pack is still ${status} after ${PENDING_PACK_WAIT_MS / 60_000} min`);
     if (status) {
-      if (retired) throw new Error(`the kept app ${app.galaxy} was claimed afresh and its pack is ${status} again`);
-      console.log(`[harness] ${app.galaxy}'s pack ended ${status}; deleting the app and claiming it again`);
+      if (retired) throw new Error(`the kept app ${app.galaxy} was founded afresh and its pack is ${status} again`);
+      console.log(`[harness] ${app.galaxy}'s pack ended ${status}; deleting the app and founding it again`);
       await deleteAsOwner(stack, app.universe, app.session);
       retired = true;
       continue;
@@ -131,7 +129,7 @@ async function resetKeptApp(stack: DevStack, index: number, testToken: string): 
   }
 }
 
-/** The `.dev` Star's data, the names the claim's page writes, and a read that the reset held. */
+/** The `.dev` Star's data, the names its founder's page writes, and a read that the reset held. */
 async function finishReset(
   stack: DevStack, app: KeptAppNames & { session: Awaited<ReturnType<typeof provisionAndLogin>>['session'] },
 ): Promise<void> {

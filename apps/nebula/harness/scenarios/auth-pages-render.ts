@@ -1,8 +1,8 @@
 /**
  * **The auth screens actually render — the half a green suite cannot see.**
  *
- * The vitest-plugin lane asserts the auth screens' server side: the routes exist, the ticket is spendable only
- * at the claim, the coming-soon tag is a closed set. None of that says a person sees a form. The
+ * The vitest-plugin lane asserts the auth screens' server side: the routes exist, a ticket founds one
+ * account, the coming-soon tag is a closed set. None of that says a person sees a form. The
  * capability that was fully present in code and never wired into the UI is this repo's own cautionary
  * tale (`live.md`), and these screens are where a repeat would be most expensive — they are every
  * pre-alpha user's first contact.
@@ -25,7 +25,7 @@
  *  2. **With a proof of an email, the signup page renders its form**: whose it is, a field for each
  *     answer and the data-use notice. In a page and a browser of its own. *Reds if the page draws
  *     its email field alone, whatever it holds.*
- *  3. **A claim link's page renders the CONSENT SCREEN, and loading it signs nobody in**: the
+ *  3. **A Star claim's link renders the CONSENT SCREEN, and loading it signs nobody in**: the
  *     checkbox and a disabled Accept render, the token has left the address bar, and the browser
  *     holds no cookie. *Reds against a modal bypass — the failure that would let a click enrol
  *     someone silently — against Accept being live before the box is ticked, and against a page
@@ -49,18 +49,18 @@
  * `needsContainer = false` — auth screens only, never a build.
  */
 import assert from 'node:assert/strict';
-import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
+import { sharedApp } from '../lib/shared-app';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, openSignupForm, textOf, CONSOLE_401 } from '../lib/browser';
-import { requestUniverseClaim } from '../../test/lib/email-login';
+import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, letterLink, openSignupForm, textOf, CONSOLE_401 } from '../lib/browser';
+import { requestStarClaim } from '../../test/lib/email-login';
 
 export const needsContainer = false;
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
-  const universe = testSlug('render');
   const person = uniqueTestEmail();
 
   const browser = await launchChromium();
@@ -96,26 +96,17 @@ export async function run(stack: DevStack): Promise<void> {
     await signup.context().close();
     console.error('  ✓ limb 2 — with a proof of an email the signup page shows its whole form');
 
-    // ── Set up an UNACCEPTED membership by the real claim path, then land on Home ───────────────
-    const waiter = waitForEmail({ testToken, instance: universe, to: person, timeout: 60_000 });
-    let link: string;
-    try {
-      // ⚠️ Request the claim THROUGH vite — the same origin the page drives — never at the wrangler
-      // port directly. The Worker builds the emailed link from the request origin, so requesting
-      // where the page lives is what makes the link land there (the Studio proxy forwards the real
-      // Host). Until 2026-09-02 this requested at the wrangler port and a helper re-pointed the
-      // link at vite afterwards, which is exactly the compensating-helper shape that hid the
-      // links-point-at-prod bug from every lane; the link is now followed AS SENT.
-      const claimed = await requestUniverseClaim({ baseUrl: vite.viteBaseUrl, universe, appSlug: 'first', email: person });
+    // ── A tenant's claim of a Star, whose link opens the consent screen ─────────────────────────
+    // ⚠️ Request the claim THROUGH vite — the same origin the page drives — never at the wrangler port
+    // directly. The Worker builds the emailed link from the request origin, so requesting where the page
+    // lives is what makes the link land there, followed AS SENT.
+    const { galaxy } = await sharedApp(stack, testToken);
+    const link = await letterLink(testToken, person, async () => {
+      const claimed = await requestStarClaim({ baseUrl: vite.viteBaseUrl, universeGalaxyStarId: `${galaxy}.${testSlug('render')}`, email: person });
       assert.notEqual(claimed, null, 'the claim was refused — the slug should be free');
-      link = extractMagicLink(await waiter.emailPromise);
-    } finally {
-      waiter.cleanup();
-    }
+    });
     assert.ok(link.startsWith(vite.viteBaseUrl),
       `the emailed link must name the page's own origin as sent (got ${new URL(link).origin}, page is ${vite.viteBaseUrl})`);
-    // The link opens its page on the platform host, which for a claim is the consent screen.
-    //
     // ⚠️ **ONE navigation, not two.** A second `goto` here is not merely redundant: it CANCELS this
     // page's in-flight lookup, which Chromium reports as `net::ERR_ABORTED` on a request nothing was
     // wrong with — a failure the scenario causes itself and then trips limb 6 over. Readiness is

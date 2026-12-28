@@ -10,7 +10,7 @@
  * move to them.
  *
  * It asks the Registry's list whether the app exists before anything calls the app's mesh node, since
- * a call to a name nobody claimed would create that node. Everything it offers is optional, and it
+ * a call to a name nobody created would create that node. Everything it offers is optional, and it
  * offers only what is empty as it opens, so loading it again offers what is left.
  *
  * A founder arrives here from the signup form, so before anything else it saves the names they typed

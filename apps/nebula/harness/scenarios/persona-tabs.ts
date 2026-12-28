@@ -173,7 +173,7 @@ export async function run(stack: DevStack): Promise<void> {
   const personaHost = (slug: string) => devUrl.hostname.replace(/^dev\./, `${slug}--dev.`);
   const disposers: Array<() => void> = [];
   try {
-    // ── O: the app, claimed through the rendered sign-up, with a client and a cast ───────────
+    // ── O: the app, founded through the rendered sign-up, with a client and a cast ───────────
     const o = await instrumentedPage(browser);
     await signUpInBrowser(o, vite.viteBaseUrl, { universe, appSlug: 'app', email: uniqueTestEmail(), nickname: 'Olive', testToken });
     await o.page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 60_000 });

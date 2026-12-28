@@ -8,7 +8,7 @@
  * except where a limb is about a cookie someone forged.
  *
  * The cast, all in one account `acme` with its first app `crm` and two tenant Stars, `t1` and `t2`:
- *  - **O**, who claimed `acme` and so holds dominion over all of it.
+ *  - **O**, who founded `acme` and so holds dominion over all of it.
  *  - **X**, who founded a universe of their own, `evil`, and is a plain member of `t1` and `t2`.
  *  - **Y**, invited as an admin at `acme` and at `acme.crm`, and as a plain member of `t1`.
  *  - **P**, invited as an admin at `acme`, never accepted, and a plain member of `t1`.

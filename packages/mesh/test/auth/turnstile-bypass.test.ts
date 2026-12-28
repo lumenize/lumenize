@@ -64,15 +64,12 @@ describe('Turnstile gating (behavioural, per-test env spread)', () => {
     }), gatedEnv, { hooks: recordingHooks });
 
   // The open rows — the ONLY bound on them besides the connection limiter: `checkRateLimit`
-  // keys on the verified `payload.sub`, so it never runs where there is no JWT. (`discover` was a
-  // fourth until it was retired; the list is the table's, not a fixed count.)
-  it.each(['claim-star', 'claim-universe'])(
-    'gates the open registry route %s (403 turnstile_required, before any siteverify)',
-    async (endpoint) => {
-      const resp = await post(endpoint, { email: 'x@example.com' });
-      expect(resp?.status).toBe(403);
-      expect((await resp!.json() as any).error).toBe('turnstile_required');
-    });
+  // keys on the verified `payload.sub`, so it never runs where there is no JWT.
+  it('gates the open registry route claim-star (403 turnstile_required, before any siteverify)', async () => {
+    const resp = await post('claim-star', { email: 'x@example.com' });
+    expect(resp?.status).toBe(403);
+    expect((await resp!.json() as any).error).toBe('turnstile_required');
+  });
 
   it.each(['email-magic-link', 'email-signup-link'])('gates %s, which mails a link to whoever is named', async (endpoint) => {
     const resp = await post(endpoint, { email: 'x@example.com' });
@@ -113,9 +110,9 @@ describe('Turnstile gating (behavioural, per-test env spread)', () => {
   // Cloudflare's always-fail dummy secret — this is what catches a route silently LOSING
   // `turnstileGuard` while the sweep above stays green on `turnstile_required` alone.
   it('refuses a bad token via a real siteverify (always-fail dummy secret)', { timeout: 10_000 }, async () => {
-    const resp = await routeAuthRequest(new Request(`${PLATFORM}/auth/claim-universe`, {
+    const resp = await routeAuthRequest(new Request(`${PLATFORM}/auth/claim-star`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug: 'x', email: 'x@example.com', turnstileToken: 'dummy-token' }),
+      body: JSON.stringify({ universeGalaxyStarId: 'x', email: 'x@example.com', turnstileToken: 'dummy-token' }),
     }), { ...env, TURNSTILE_SECRET_KEY: '2x0000000000000000000000000000000AA' } as any, { hooks: recordingHooks });
     expect(resp?.status).toBe(403);
     expect((await resp!.json() as any).error).toBe('turnstile_failed');
@@ -124,8 +121,8 @@ describe('Turnstile gating (behavioural, per-test env spread)', () => {
   // The pass-through paths, each still passing through after the migration:
   it('passes through on an ABSENT/empty secret (the dev + test-lane path)', async () => {
     // The lane's own env — TURNSTILE_SECRET_KEY bound '' — so this reaches the DO and 400s on the
-    // missing slug rather than on Turnstile.
-    const resp = await routeAuthRequest(new Request(`${PLATFORM}/auth/claim-universe`, {
+    // missing id rather than on Turnstile.
+    const resp = await routeAuthRequest(new Request(`${PLATFORM}/auth/claim-star`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'x@example.com' }),
     }), env as any, { hooks: recordingHooks });
@@ -133,10 +130,10 @@ describe('Turnstile gating (behavioural, per-test env spread)', () => {
   });
 
   it('passes through on the authorized bypass header, with the gate otherwise ON', async () => {
-    const resp = await routeAuthRequest(new Request(`${PLATFORM}/auth/claim-universe`, {
+    const resp = await routeAuthRequest(new Request(`${PLATFORM}/auth/claim-star`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', [TURNSTILE_BYPASS_HEADER]: TOKEN },
-      body: JSON.stringify({ email: 'x@example.com' }), // no slug → the DO's own 400, not Turnstile's
+      body: JSON.stringify({ email: 'x@example.com' }), // no id → the DO's own 400, not Turnstile's
     }), { ...env, TURNSTILE_SECRET_KEY: 'gate-on', AUTH_TURNSTILE_BYPASS_TOKEN: TOKEN } as any, { hooks: recordingHooks });
     expect((await resp!.json() as any).error).not.toBe('turnstile_required');
   });

@@ -5,12 +5,12 @@
  * Loading it changes nothing: it reads the link through `POST /auth/magic-link/lookup`, which writes
  * no state, and drops the token from the address bar at once. Only this page's own `POST` consumes
  * the link — so a mail scanner fetching it, an `<img>` loading it, or a redirector sending the tab
- * here signs nobody in. For a link that opens a pending membership, an invite or a claim, the page is
+ * here signs nobody in. For a link that opens a pending membership, an invite or a Star's claim, the page is
  * that membership's consent screen and its Accept signs in and accepts in one click; a plain login
  * link shows "Continue as {address}". Either way the answer names where to go next, and the page
  * goes there once that host answers (`HostWait`). An invite to an app may name a host whose
- * certificate is still being issued, so the count-up runs here meanwhile; a claim returns to the
- * account's host, which answers at once.
+ * certificate is still being issued, so the count-up runs here meanwhile; a claim's Star is on a host
+ * whose app has its certificate already.
  */
 import { onMounted, ref } from 'vue';
 import { pageQuery, forgetQuery, leaveTo, platformUrl } from '../view-state';

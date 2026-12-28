@@ -1414,8 +1414,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost, ProfileNamesN
   }
 
   /**
-   * Wake this galaxy's certificate order — the auth layer's `orderCertificate` hook, after a create or a
-   * claim's acceptance. `@rawRpc()`, never `@mesh()`: no client may make a Galaxy spend a pack, so a
+   * Wake this galaxy's certificate order — the auth layer's `orderCertificate` hook, after a create, or
+   * once an account is founded. `@rawRpc()`, never `@mesh()`: no client may make a Galaxy spend a pack, so a
    * Galaxy nobody created never orders one (ADR-023). It records that a pack is wanted and arms the
    * alarm, which is the one caller of Cloudflare's API, so two wakes order once.
    *
@@ -1442,8 +1442,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost, ProfileNamesN
   }
 
   /**
-   * Put this Galaxy back as its claim left it: its chat, turns, source, builds and grants go, and its
-   * certificate state stays, so the next start builds the tree a fresh claim has under the pack it
+   * Put this Galaxy back as it was founded: its chat, turns, source, builds and grants go, and its
+   * certificate state stays, so the next start builds the tree a new Galaxy has under the pack it
    * already holds. Only a deployment whose `GALAXY_RESET` is `"on"` runs it, which is the test target
    * alone, where a `/live` run reuses its apps rather than ordering a pack for each scenario.
    *

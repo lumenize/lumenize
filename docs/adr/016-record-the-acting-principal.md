@@ -50,7 +50,7 @@ These depend on it:
 
 ### In scope today
 
-Scope deletion (`executeScopeDeletion`) · identity-authority changes (`setIdentityAdmin`) · scope and data wipes (`resetDevData` and any teardown) · scope creation and claim (`claimUniverse`, `claimStar`, `createGalaxy`) · establishing a session. Creation is an authority event: a claim mints an admin identity, and an admin-gated create hands its caller a scope they administer. A login moves no authority, but it is the first thing a post-incident reader asks about, and the moment a principal starts acting. Anything later that **deletes, wipes, moves authority, or establishes a session** joins by construction.
+Scope deletion (`executeScopeDeletion`) · identity-authority changes (`setIdentityAdmin`) · scope and data wipes (`resetDevData` and any teardown) · scope creation and claim (`foundAccount`, `claimStar`, `createGalaxy`) · establishing a session. Creation is an authority event: a signup or a claim mints an admin identity, and an admin-gated create hands its caller a scope they administer. A login moves no authority, but it is the first thing a post-incident reader asks about, and the moment a principal starts acting. Anything later that **deletes, wipes, moves authority, or establishes a session** joins by construction.
 
 **A resource write records on EVERY snapshot.** A chat message is none of the members above, and `Snapshots.recordedClaims` is written on every row anyway. The list bounds what must be added elsewhere, never what the resource plane may omit.
 

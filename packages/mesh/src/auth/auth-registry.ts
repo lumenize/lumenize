@@ -9,7 +9,7 @@
  * refresh, never touching this DO.
  *
  * Three callers:
- * - **Worker router (`fetch` endpoints)**: claim-universe / claim-star, after Turnstile.
+ * - **Worker router (`fetch`)**: claim-star, after Turnstile.
  * - **`AuthFacade` (raw RPC)**: createGalaxy / expandScope / planScopeDeletion /
  *   executeScopeDeletion / issueInvites, each handed the call's verified claims, which it checks and
  *   records.
@@ -18,12 +18,12 @@
  *   getIdentityScope (the mint's authorization read, accepted-only) /
  *   getAcceptedSubAt (who holds a persona's address at its Star, accepted-only) /
  *   requestSignupLink / tradeLinkForTicket / tradeSessionForTicket / readSignupTicket /
- *   endSignupTicket / claimUniverseWithTicket (the form that founds an account) — the login channel
+ *   endSignupTicket / foundAccount (the form that founds an account) — the login channel
  *   and the refresh-token lifecycle. The Worker generates the raw refresh token (cookie) and passes only its
  *   hash; this DO writes the index.
  *
- * Identity minting: `sub` is minted ONLY at mint points — Universe/Star claim + invite
- * issuance. Login (`consumeLink`) proves the address's EXISTING memberships and mints none, so a
+ * Identity minting: `sub` is minted ONLY at mint points — founding an account, a Star's claim and
+ * invite issuance. Login (`consumeLink`) proves the address's EXISTING memberships and mints none, so a
  * minted token proves authorized membership by construction (the retired `adminApproved` gate).
  *
  * @see tasks/archive/nebula-auth-surrogate-sub.md § The schema / The seam / Founder & pre-create
@@ -35,12 +35,12 @@ import { generateRandomString, hashString } from '@lumenize/crypto';
 import { REGISTRY_MIGRATIONS } from './schemas';
 import {
   PLATFORM_SCOPE, RESERVED_STAR_SLUGS, RESERVED_UNIVERSE_SLUGS,
-  SCOPELESS_INSTANCE_TAG, MAGIC_LINK_TTL, INVITE_TTL, REFRESH_TOKEN_TTL, SWEEP_INTERVAL_SECONDS,
-  SCOPE_TREE_NODE_BUDGET, SIGNUP_TICKET_TTL, MAX_GALAXIES_PER_OWNER, GALAXY_CAP_MESSAGE, NEBULA_SUB, sameRefreshRecord,
+  SCOPELESS_INSTANCE_TAG, MAGIC_LINK_TTL, INVITE_TTL, SWEEP_INTERVAL_SECONDS,
+  SCOPE_TREE_NODE_BUDGET, SIGNUP_TICKET_TTL, MAX_GALAXIES_PER_OWNER, GALAXY_CAP_MESSAGE, sameRefreshRecord,
   kvTtlSeconds,
 } from './types';
 import type {
-  AccessEntry, EmailMessage, InviteMintResult, InviteeError, InviteeMintResult,
+  EmailMessage, InviteMintResult, InviteeError, InviteeMintResult,
   ConsumeMembership, ConsumePlan, EmailScopes, InviteeRequest, InvitedByStamp, MagicLinkPurpose, LinkLookup, LinkRefusal,
   SignupTicketView, TicketRefusal,
   ScopeNode, ScopeSummary, Tier,
@@ -58,7 +58,7 @@ export type StandingAcceptance = Extract<AcceptanceOutcome, { outcome: 'accepted
 
 /**
  * What founding an account with a signup ticket answers with. Refusals are values rather than
- * throws — see {@link AuthRegistry.claimUniverseWithTicket} for why.
+ * throws — see {@link AuthRegistry.foundAccount} for why.
  *
  * - `ok` — `sub` is the founding membership and `galaxy` the first app, `acme.crm`, whose account is
  *   `acme`. `acceptance` is `accepted` when this call founded it, and `already-accepted` when the
@@ -67,7 +67,7 @@ export type StandingAcceptance = Extract<AcceptanceOutcome, { outcome: 'accepted
  * - `already_founded` — this ticket founded `account` already, and the form names another one.
  * - `already_yours` — this email founded `account` with another ticket.
  */
-export type TicketClaimResult =
+export type FoundingResult =
   | { ok: true; sub: string; galaxy: string; acceptance: StandingAcceptance }
   | {
     ok: false;
@@ -77,23 +77,14 @@ export type TicketClaimResult =
   | { ok: false; reason: 'already_founded' | 'already_yours'; account: string };
 
 /**
- * Why a universe slug cannot be claimed, or `undefined` when it can. Both claim paths call this,
- * so the ticket-backed claim refuses exactly what a direct claim does. The root needs no arm of its
- * own: `_platform` fails the slug grammar.
+ * Why the signup form's two addresses cannot be used, or `undefined` when they can. The root needs no
+ * arm of its own: `_platform` fails the slug grammar. An app's slug reserves nothing, since its host
+ * sits under its account's, where no platform label lives.
  */
-function universeSlugRefusal(slug: string): 'invalid_slug' | 'reserved_slug' | undefined {
+function slugRefusal(slug: string, appSlug: string): 'invalid_slug' | 'reserved_slug' | 'invalid_app_slug' | undefined {
   if (!isValidSlug(slug)) return 'invalid_slug';
   if (RESERVED_UNIVERSE_SLUGS.has(slug)) return 'reserved_slug';
-  return undefined;
-}
-
-/**
- * Why a claim's first app slug cannot be used, or `undefined` when it can. Both claim paths call
- * this, as they call {@link universeSlugRefusal}. A galaxy slug reserves nothing: its host sits
- * under the universe's, where no platform label lives.
- */
-function appSlugRefusal(appSlug: unknown): 'invalid_app_slug' | undefined {
-  return typeof appSlug === 'string' && isValidSlug(appSlug) ? undefined : 'invalid_app_slug';
+  return isValidSlug(appSlug) ? undefined : 'invalid_app_slug';
 }
 
 /** What a `MagicLinks` row says to the methods that take its token. */
@@ -269,8 +260,8 @@ export class AuthRegistry extends DurableObject {
   // ============================================
 
   /**
-   * MINT a membership in a scope — an **mint-point-only** operation (Universe/Star claim + invite
-   * issuance). Returns the surrogate `sub`. NEVER call from a login path.
+   * MINT a membership in a scope — a **mint-point-only** operation (founding an account, a Star's claim,
+   * an invite). Returns the surrogate `sub`. NEVER call from a login path.
    *
    * Find-or-create at BOTH levels, so it is idempotent twice over: an address that already exists keeps
    * its row — and therefore its `profileId` — and a membership that already exists is returned unchanged
@@ -539,7 +530,7 @@ export class AuthRegistry extends DurableObject {
    *
    * ⚠️ **ONLY ACCEPTED memberships count — `acceptedAt IS NOT NULL` is load-bearing AUTHZ here, not a
    * tidy-up.** Without it, dominion over a profile can be MANUFACTURED, and a profile is a
-   * *global* object: claim a Universe (unauthenticated, Turnstile only) → invite any address you can
+   * *global* object: found a Universe (anyone may) → invite any address you can
    * guess → you now "administer a scope that profile touches" → the Profile DO's scoped-admin branch
    * hands you write on their public fields and read/write on their private ones. `acceptedAt` is
    * written only by `#takeUp`, for someone who followed a link in mail sent to the address: a consent
@@ -593,93 +584,18 @@ export class AuthRegistry extends DurableObject {
   }
 
   // ============================================
-  // Scope creation — claim (identity-minting self-signup) + create (admin, scope-only)
+  // Scope creation — an account by its form, a Star by its claim, an app by its admin
   // ============================================
 
   /**
-   * Universe self-signup (open, Turnstile-gated at the Worker). Writes the account and its first
-   * app in one act — the universe's `Scopes` row, the galaxy `{slug}.{appSlug}` and its `.dev`
-   * Star — mints the claiming admin identity at the universe via `#mintIdentity` (an `Emails` row
-   * for a new address plus the `Memberships` row, `scopeAdmin=1` and unaccepted), and issues a
-   * magic link. A mint point — this is where a Universe's first admin identity is minted. Nothing
-   * else can enter the three scopes until that membership is accepted: `claimStar`, `createGalaxy`
-   * and `issueInvites` each refuse beneath a universe nobody accepted.
-   *
-   * ⚠️ Self-signup idempotency (mints the scope itself, so `Memberships`' `UNIQUE (emailId,
-   * universeGalaxyStarId)` can't backstop a double-submit) is deferred for pre-alpha — the planned
-   * fix is a pending-signup single-flight keyed on the address alone; the empty `it.skip` stub in
-   * `test/identity-mint-point.test.ts` marks the hole.
+   * An app's two `Scopes` rows, the galaxy and its `.dev` Star, so no app stands without one.
+   * Synchronous, for its caller's `transactionSync`. Each caller knows the address is free, so a
+   * conflict here is an invariant breach and throws.
    */
-  async claimUniverse(slug: string, appSlug: string, email: string, origin: string):
-    Promise<{ message: string; magicLinkUrl?: string }> {
-    const log = debug('nebula-auth.Registry.claimUniverse');
-    // Hash FIRST — see the ordering pin above `#prepareMagicLink`. No `await` may sit between the
-    // checks below and the write.
-    const link = await this.#prepareMagicLink();
-
-    if (!isValidEmail(email)) throw new RegistryError(400, 'invalid_email', 'Invalid email format');
-    const refusal = universeSlugRefusal(slug);
-    if (refusal === 'invalid_slug') throw new RegistryError(400, 'invalid_slug', 'Invalid universe slug format');
-    if (refusal === 'reserved_slug') throw new RegistryError(400, 'reserved_slug', `"${slug}" is reserved`);
-    if (appSlugRefusal(appSlug)) throw new RegistryError(400, 'invalid_app_slug', 'Invalid app slug format');
-    if (!this.checkSlugAvailable(slug)) {
-      // ⚠️ **The same-address RESUME, which `claimStar` has always had and this path did not.** The
-      // form takes the account's address as typed, so a double-click posts
-      // the SAME slug twice — and a bare 409 would tell a brand-new user their workspace is "already
-      // claimed" by themselves. Resuming re-sends the link to an unfinished claim's own claimer; a
-      // DIFFERENT address still gets the conflict, so a pending claim cannot be taken over. (m6's
-      // convergence covers the other double-submit shape: two different slugs.) The resumed link
-      // returns where the first one did, to the account's page.
-      const lc = normalizeEmail(email);
-      if (this.#resumeClaimIfOwner(slug, lc, link, this.#scopeHome(slug, origin))) {
-        // Deliver it exactly as a first claim does, awaited, so neither the answer nor its timing
-        // tells a resume from an original, and a failed send fails both the same way.
-        return this.#deliverMagicLink(link.rawToken, lc, slug, origin, 'claim');
-      }
-      throw new RegistryError(409, 'slug_taken', `Universe "${slug}" is already claimed`);
+  #insertGalaxy(galaxy: string): void {
+    for (const scope of [galaxy, `${galaxy}.dev`]) {
+      this.ctx.storage.sql.exec('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', scope);
     }
-
-    const lc = normalizeEmail(email);
-    let galaxy!: string;
-    let sub!: string;
-    // Scope rows + admin-identity mint + claim link, atomically. The first app's rows are what make
-    // this load-bearing: a leftover galaxy row under a fresh universe would throw after the universe
-    // row is written, and the transaction is what keeps that from stranding a universe with no app.
-    this.ctx.storage.transactionSync(() => {
-      // No ON CONFLICT: checkSlugAvailable proved no row exists and there's no await between —
-      // surface a UNIQUE conflict loudly if that invariant is ever violated (slug is not secret).
-      try {
-        this.ctx.storage.sql.exec('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', slug);
-      } catch (err) {
-        log.error('Universe INSERT conflicted unexpectedly — checkSlugAvailable invariant violated', {
-          slug, error: err,
-        });
-        throw err;
-      }
-      galaxy = this.#insertFirstApp(slug, appSlug);
-      // MINT the claiming admin identity (mint point), at the universe and nowhere below it: its
-      // dominion reaches the first app, which needs no membership of its own.
-      sub = this.#mintIdentity(email, slug, /* scopeAdmin */ true).sub;
-      // The claim's link returns to the account's page, which asks the founder for the account's
-      // name and lists the app they click through to. The account's host answers at once, since
-      // the wildcard certificate covers it.
-      this.#insertMagicLinkRow(link.tokenHash, lc, slug, 'claim', link.expiresAt, this.#scopeHome(slug, origin));
-    });
-    log.info('Universe claimed', { email: lc, sub, universe: slug, galaxy, devStar: `${galaxy}.dev` });
-
-    return this.#deliverMagicLink(link.rawToken, lc, slug, origin, 'claim');
-  }
-
-  /**
-   * The first app's two `Scopes` rows, the galaxy and its `.dev` Star. Synchronous, for a claim's
-   * `transactionSync`; the universe row is already written, and nothing can sit beneath a universe
-   * that did not exist a moment ago, so a conflict here is an invariant breach and throws.
-   */
-  #insertFirstApp(universe: string, appSlug: string): string {
-    const galaxy = `${universe}.${appSlug}`;
-    this.ctx.storage.sql.exec('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', galaxy);
-    this.ctx.storage.sql.exec('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', `${galaxy}.dev`);
-    return galaxy;
   }
 
   /**
@@ -757,14 +673,14 @@ export class AuthRegistry extends DurableObject {
   }
 
   /**
-   * The accounts an email founded itself, oldest first: the universes where it holds an accepted admin
-   * membership that nobody invited it to. An admin its founder invited has founded nothing. Neither
-   * has a tenant, whose membership sits at a Star, nor the superuser, whose sits at the platform root.
+   * The accounts an email founded itself, oldest first: the universes where it holds an admin
+   * membership that nobody invited it to. An admin its founder invited has founded nothing. Neither has
+   * a tenant, whose membership sits at a Star, nor the superuser, whose sits at the platform root.
    */
   #accountsFoundedBy(lcEmail: string): string[] {
     return this.#sql`
       SELECT m.universeGalaxyStarId AS scope FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
-      WHERE e.email = ${lcEmail} AND m.scopeAdmin = 1 AND m.invitedBySub IS NULL AND m.acceptedAt IS NOT NULL
+      WHERE e.email = ${lcEmail} AND m.scopeAdmin = 1 AND m.invitedBySub IS NULL
         AND instr(m.universeGalaxyStarId, '.') = 0 AND m.universeGalaxyStarId <> ${PLATFORM_SCOPE}
       ORDER BY m.createdAt, m.universeGalaxyStarId`.map((r) => r.scope as string);
   }
@@ -776,9 +692,9 @@ export class AuthRegistry extends DurableObject {
 
   /**
    * Found an account with a signup ticket: the account, its first app, the founder's membership and
-   * its acceptance, in one transaction. Submitting the form is the acceptance (ADR-012), so nothing
-   * is left pending and no link is sent: the ticket was issued to a click on mail that reached this
-   * address.
+   * its acceptance, in one transaction. The one way an account comes to exist, and the mint point of
+   * its first admin. Submitting the form is the acceptance (ADR-012), so nothing is left pending and
+   * no link is sent: the ticket was issued to a click on mail that reached this address.
    *
    * ⚠️ **The account is founded for the TICKET's address.** The form sends the address it shows, and
    * that is only compared with the ticket's. Founding for the form's would let anyone holding any
@@ -794,11 +710,11 @@ export class AuthRegistry extends DurableObject {
    * with a blanket 500, the same for "this ticket expired" as for "the database is on fire".
    * `raw-comm.md` § *Errors over raw Workers RPC* states the rule; a throw here means a genuine 500.
    */
-  async claimUniverseWithTicket(
+  foundAccount(
     ticketHash: string, form: { slug: string; appSlug: string; email: string; operationId: string },
-  ): Promise<TicketClaimResult> {
+  ): FoundingResult {
     const { slug, appSlug, operationId } = form;
-    const log = debug('nebula-auth.Registry.claimUniverseWithTicket');
+    const log = debug('nebula-auth.Registry.foundAccount');
     const ticket = this.#ticketRow(ticketHash);
     if (!ticket) return { ok: false, reason: 'invalid_ticket' };
     const lc = ticket.email;
@@ -815,7 +731,7 @@ export class AuthRegistry extends DurableObject {
       return { ok: true, sub, galaxy, acceptance: { outcome: 'already-accepted', scope: account, profileId: founder.profileId, galaxies: [galaxy] } };
     }
 
-    const refusal = universeSlugRefusal(slug) ?? appSlugRefusal(appSlug);
+    const refusal = slugRefusal(slug, appSlug);
     if (refusal) return { ok: false, reason: refusal };
     if (!this.checkSlugAvailable(slug)) {
       // Theirs only if they founded it: an invited member is told what a stranger is.
@@ -830,9 +746,10 @@ export class AuthRegistry extends DurableObject {
       return { ok: false, reason: 'galaxy_cap' };
     }
 
+    const galaxy = `${slug}.${appSlug}`;
     const founded = this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', slug);
-      const galaxy = this.#insertFirstApp(slug, appSlug);
+      this.#insertGalaxy(galaxy);
       const { sub } = this.#mintIdentity(lc, slug, /* scopeAdmin */ true);
       this.#proveMailbox(lc);
       this.ctx.storage.sql.exec(
@@ -852,7 +769,6 @@ export class AuthRegistry extends DurableObject {
     log.info('Account founded', {
       operationId, email: lc, sub: founded.sub, universe: slug, galaxy: founded.galaxy, devStar: `${founded.galaxy}.dev`,
     });
-    await this.#convergePendingClaims(founded.sub);
     return { ok: true, ...founded };
   }
 
@@ -865,11 +781,9 @@ export class AuthRegistry extends DurableObject {
    * flows strictly downward), so a squatter gains a slug and nothing else — and a covering admin can
    * delete the squatted Star. **Do not add an approval step, invite code, or per-Galaxy on/off switch.**
    *
-   * ⚠️ **Not a `claimUniverse` copy.** It is open and identity-minting like `claimUniverse`, but nests
-   * under an existing Galaxy, as a tenant Star does. Three divergences are load-bearing security, each with
-   * its own test: the **parent-exists** check (without it, an unauthenticated caller writes star admins
-   * under galaxies that never existed — including fully-orphan stars no covering admin can remediate);
-   * the **reserved-slug** reject (without it, a stranger founds the user-developer's own `.dev` Studio
+   * Its checks are load-bearing security, each with its own test: the **parent-exists** check (without
+   * it, an unauthenticated caller writes star admins under galaxies that never existed — including
+   * fully-orphan stars no covering admin can remediate); the **reserved-slug** reject (without it, a stranger founds the user-developer's own `.dev` Studio
    * workspace and can wipe it); and minting at the **3-segment star id** (minting at the universe
    * scope would put `{u}` in their claim — a universe admin wearing a star's name; the confinement
    * *enforces* a scope, it does not *validate* it).
@@ -910,14 +824,10 @@ export class AuthRegistry extends DurableObject {
       throw new RegistryError(400, 'reserved_slug', `"${parsed.star}" is a reserved environment name`);
     }
 
-    // Parent-exists — an integrity check, NOT an admin gate. Note the
-    // un-negated call: the slug being AVAILABLE is what proves the parent absent. A galaxy whose
-    // universe nobody has accepted answers the same: a claim writes its galaxy before anyone takes
-    // it up, and to anyone but its claimant that galaxy is not an app yet. Without this a stranger
-    // could found and accept a tenant beneath it and keep an admin session there after convergence
-    // retires the claim.
+    // Parent-exists — an integrity check, NOT an admin gate. Note the un-negated call: the slug being
+    // AVAILABLE is what proves the parent absent.
     const parentGalaxy = `${parsed.universe}.${parsed.galaxy}`;
-    if (this.checkSlugAvailable(parentGalaxy) || !this.#isUniverseAccepted(parsed.universe)) {
+    if (this.checkSlugAvailable(parentGalaxy)) {
       throw new RegistryError(400, 'parent_not_found', `Parent galaxy "${parentGalaxy}" does not exist`);
     }
 
@@ -955,12 +865,10 @@ export class AuthRegistry extends DurableObject {
   }
 
   /**
-   * The resumable claim: when the slug is taken by a claimer who never finished (link lost, failed, or
-   * expired), write a fresh link row for that claimer and return `true`; the caller sends it, by email
-   * only. Synchronous by construction, so it sits between a claim's slug check and its answer with no
-   * `await` opening the input gate. How each caller answers, and whether it waits on the send, is the
-   * caller's: `claimUniverse` answers as a first claim does, and `claimStar` answers `slug_taken`
-   * either way.
+   * The resumable claim: when a Star is taken by a claimer who never finished (link lost, failed, or
+   * expired), write a fresh link row for that claimer and return `true`; {@link claimStar} sends it, by
+   * email only. Synchronous by construction, so it sits between the claim's slug check and its answer
+   * with no `await` opening the input gate.
    *
    * ⚠️ **Writes ONLY a `MagicLinks` row — never a membership UPDATE.** The `scopeAdmin = 1` clause
    * keeps ordinary (non-admin) pending invitees out of the resume — and "resuming" one by setting
@@ -979,7 +887,7 @@ export class AuthRegistry extends DurableObject {
     universeGalaxyStarId: string,
     lcEmail: string,
     link: { tokenHash: string; expiresAt: string },
-    returnTo?: string,
+    returnTo: string,
   ): boolean {
     const claimer = [...this.ctx.storage.sql.exec(
       `SELECT m.sub AS sub FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
@@ -1009,10 +917,8 @@ export class AuthRegistry extends DurableObject {
    * (ADR-016), since a creation changes who holds authority over the new scope; `operationId` names
    * the facade call in the record, so a reader can find it.
    *
-   * Two refusals beyond dominion. A universe nobody has accepted answers `parent_not_found`, as
-   * `claimStar` does, since a superuser's dominion reaches a pending claim and nothing may be created
-   * beneath one. And the caller's address may own at most {@link MAX_GALAXIES_PER_OWNER} galaxies,
-   * counted here, where the write happens, so the check and the act share one invocation.
+   * One refusal beyond dominion: the caller's address may own at most {@link MAX_GALAXIES_PER_OWNER}
+   * galaxies, counted here, where the write happens, so the check and the act share one invocation.
    */
   createGalaxy(universeGalaxyId: string, callerClaims: AuthClaims, operationId?: string): { instanceName: string } {
     const log = debug('nebula-auth.Registry.createGalaxy');
@@ -1025,7 +931,7 @@ export class AuthRegistry extends DurableObject {
     if (!this.#hasDominionOverUniverse(callerClaims, parsed.universe)) {
       throw new RegistryError(403, 'forbidden', 'Caller does not have admin access to the parent universe');
     }
-    if (this.checkSlugAvailable(parsed.universe) || !this.#isUniverseAccepted(parsed.universe)) {
+    if (this.checkSlugAvailable(parsed.universe)) {
       throw new RegistryError(400, 'parent_not_found', `Parent universe "${parsed.universe}" does not exist`);
     }
     if (!this.checkSlugAvailable(universeGalaxyId)) {
@@ -1037,10 +943,7 @@ export class AuthRegistry extends DurableObject {
     if (this.#ownedGalaxyCount(owner[0].emailId as string) >= MAX_GALAXIES_PER_OWNER) {
       throw new RegistryError(403, 'galaxy_cap', GALAXY_CAP_MESSAGE);
     }
-    this.ctx.storage.transactionSync(() => {
-      this.ctx.storage.sql.exec('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', universeGalaxyId);
-      this.ctx.storage.sql.exec('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', `${universeGalaxyId}.dev`);
-    });
+    this.ctx.storage.transactionSync(() => this.#insertGalaxy(universeGalaxyId));
     log.info('Galaxy created with its .dev workspace', {
       universeGalaxyId, operationId, recordedClaims: toRecordedClaims(callerClaims),
     });
@@ -1048,21 +951,9 @@ export class AuthRegistry extends DurableObject {
   }
 
   /**
-   * Whether `universe` holds an ACCEPTED admin membership — what separates an account from a claim
-   * nobody has taken up. `claimStar`, `createGalaxy` and `issueInvites` refuse beneath a universe
-   * that holds none, so nothing enters a claim that convergence may retire.
-   */
-  #isUniverseAccepted(universe: string): boolean {
-    return this.#sql`
-      SELECT 1 FROM Memberships
-      WHERE universeGalaxyStarId = ${universe} AND scopeAdmin = 1 AND acceptedAt IS NOT NULL
-      LIMIT 1`.length > 0;
-  }
-
-  /**
    * The galaxies at or beneath `scope`: itself for a galaxy, its level for a universe, and none for
-   * a star or the platform root. No caller counts the root's: `#ownedGalaxyCount` leaves it out, and
-   * accepting a membership there founds nothing.
+   * a star or the platform root. A superuser owns none of the zone's galaxies, and accepting a
+   * membership at the root founds nothing.
    */
   #galaxiesAtOrBeneath(scope: string): string[] {
     const depth = isPlatformScope(scope) ? 0 : scope.split('.').length;
@@ -1075,18 +966,14 @@ export class AuthRegistry extends DurableObject {
   }
 
   /**
-   * How many galaxies the address behind `emailId` owns — those at or beneath its ACCEPTED admin
-   * memberships, less any at the platform root, plus `extraScope`'s when given (an acceptance
-   * counting the universe it is about to take up). Live, with no counter to converge: a claim
-   * nobody accepted counts for nothing, so claims naming a stranger cannot fill their count, and a
-   * superuser's root membership would otherwise count every galaxy on the zone.
+   * How many galaxies the address behind `emailId` owns: those at or beneath its ACCEPTED admin
+   * memberships. Live, with no counter to converge. An invite nobody accepted counts for nothing, so
+   * invites naming a stranger cannot fill their count.
    */
-  #ownedGalaxyCount(emailId: string, extraScope?: string): number {
+  #ownedGalaxyCount(emailId: string): number {
     const scopes = this.#sql`
       SELECT universeGalaxyStarId AS scope FROM Memberships
-      WHERE emailId = ${emailId} AND scopeAdmin = 1 AND acceptedAt IS NOT NULL
-        AND universeGalaxyStarId != ${PLATFORM_SCOPE}`.map((r) => r.scope as string);
-    if (extraScope !== undefined) scopes.push(extraScope);
+      WHERE emailId = ${emailId} AND scopeAdmin = 1 AND acceptedAt IS NOT NULL`.map((r) => r.scope as string);
     const owned = new Set<string>();
     for (const scope of scopes) for (const g of this.#galaxiesAtOrBeneath(scope)) owned.add(g);
     return owned.size;
@@ -1311,7 +1198,7 @@ export class AuthRegistry extends DurableObject {
 
   /**
    * `scope` and every scope `Scopes` holds beneath it, in key order: the set a deletion destroys
-   * and an acceptance or convergence tears down.
+   * and an acceptance tears down.
    *
    * ⚠️ **Containment computed in SQL, off the shared predicate**, because routing per row would mean
    * fetching every scope first. {@link descendantRange} is whole-segment, which matters most here:
@@ -1509,8 +1396,8 @@ export class AuthRegistry extends DurableObject {
    * a session is named in that ADR's § *In scope today*: a login moves no authority, but it is the
    * first thing a post-incident reader asks about, and it is the moment a principal starts acting.
    * The record lives HERE rather than at the call sites because a session is durable only once its
-   * index row exists, and this method writes every one — both consume paths and the signup-ticket
-   * claim — so a fourth caller inherits the record instead of having to remember it. Enumerating the
+   * index row exists, and this method writes every one — both consume paths and the signup
+   * form — so a fourth caller inherits the record instead of having to remember it. Enumerating the
    * sites is the shape ADR-016 explicitly rules out.
    *
    * ⚠️ **There is no `recordedClaims`, and its absence is the accurate record rather than a gap.** A
@@ -1578,15 +1465,12 @@ export class AuthRegistry extends DurableObject {
    * that profile's public fields. Acceptance behind the page's same-origin `POST` cannot be
    * forged by any fetch, redirect-follow, or JS render.
    *
-   * See {@link AcceptanceOutcome} for the four answers.
+   * See {@link AcceptanceOutcome} for its answers.
    */
-  async acceptMembership(
+  acceptMembership(
     sub: string, options: { credential: AcceptanceCredential; operationId: string },
-  ): Promise<AcceptanceOutcome> {
-    const outcome = this.ctx.storage.transactionSync(() => this.#takeUp(sub, options));
-    // After the flip, never before it: see `#convergePendingClaims`.
-    if (outcome.outcome === 'accepted') await this.#convergePendingClaims(sub);
-    return outcome;
+  ): AcceptanceOutcome {
+    return this.ctx.storage.transactionSync(() => this.#takeUp(sub, options));
   }
 
   /**
@@ -1605,7 +1489,6 @@ export class AuthRegistry extends DurableObject {
    * scopes that were founded with it, for the Worker to tear down before it answers: their Durable
    * Objects start empty, and since that Worker serves the founder's own request, this is the first
    * call to reach them and places them near the founder (`docs/vision/auth.md` § *Founding a Star*).
-   * The cap is checked here, before the flip, so a refused Accept leaves the membership as it was.
    */
   #takeUp(sub: string, options: { credential: AcceptanceCredential; operationId: string }): AcceptanceOutcome {
     const rows = this.#sql`
@@ -1620,16 +1503,6 @@ export class AuthRegistry extends DurableObject {
     const tier = isPlatformScope(scope) ? undefined : this.#tierOf(scope);
     const founding = !invited && Boolean(rows[0].scopeAdmin) && tier !== undefined && tier !== 'galaxy';
     const galaxies = (): string[] => tier === 'universe' ? this.#galaxiesAtOrBeneath(scope) : [];
-
-    // The cap, before the flip: a founded app joins the owner's count the moment its universe is
-    // accepted. Only a pending founding universe adds galaxies to the count.
-    if (founding && tier === 'universe' && rows[0].acceptedAt == null
-      && this.#ownedGalaxyCount(emailId, scope) > MAX_GALAXIES_PER_OWNER) {
-      debug('nebula-auth.Registry.identity.membershipAccepted').warn('Acceptance refused by the galaxy cap', {
-        operationId: options.operationId, email: rows[0].email, subjectSub: sub, scope,
-      });
-      return { outcome: 'refused', reason: 'galaxy_cap', message: GALAXY_CAP_MESSAGE };
-    }
 
     // The sibling: an invite into a galaxy co-mints `{galaxy}.dev` for the same address.
     const subs = [sub];
@@ -1664,12 +1537,12 @@ export class AuthRegistry extends DurableObject {
       }
     }
 
-    // A founding membership's first acceptance: every scope the claim wrote. Nothing can be created
-    // beneath a universe nobody accepted, so for a universe this is exactly the claim's galaxy and
-    // `.dev` Star; for a claim-star, the Star.
-    const teardown: ScopeTarget[] = !founding || !flipped.includes(sub) ? [] : tier === 'star'
-      ? [{ instanceName: scope, tier: 'star' }]
-      : this.#scopesAtOrBeneath(scope).map((s) => ({ instanceName: s, tier: this.#tierOf(s) }));
+    // A founding membership's first acceptance: every scope written with it. An account is accepted
+    // as it is founded, so for a universe this is exactly the first app and its `.dev` Star; for a
+    // claim-star, the Star.
+    const teardown: ScopeTarget[] = founding && flipped.includes(sub)
+      ? this.#scopesAtOrBeneath(scope).map((s) => ({ instanceName: s, tier: this.#tierOf(s) }))
+      : [];
 
     // ADR-016: acceptance moves authority — it is what `getScopesForProfile` counts. Written before
     // the Worker tears down, so it names what was ordered. There is no acting token: the credential
@@ -1681,95 +1554,6 @@ export class AuthRegistry extends DurableObject {
     });
 
     return { outcome: 'accepted', scope, profileId, accepted: flipped, sessions, teardown, galaxies: galaxies() };
-  }
-
-  /**
-   * **m6: one address, one Universe.** Taking up a self-created Universe retires the address's OTHER
-   * pending Universe claims — the "changed my mind about the name" case, which self-signup admits
-   * because a claim mints the scope itself, so `Memberships`' `UNIQUE (emailId, scope)` cannot
-   * backstop a second submission at a different slug.
-   *
-   * ⚠️ **Both sides carry the SAME conjuncts, and that symmetry is the whole safety argument.**
-   * A bare `acceptedAt IS NULL` is a STANDING state under this design — every unaccepted invitation
-   * and the never-entered bootstrap membership match it — so an unqualified predicate on either side
-   * destroys other people's live scopes. Hence, on both the trigger and the targets:
-   *
-   *  - **unstamped** (`invitedBySub IS NULL`) — self-created, never an invitation someone sent you;
-   *  - **universe-tier** — a `claimStar` take-up must not retire a pending Universe;
-   *  - **`scopeAdmin = 1`** — the claimant's own founding membership, not a peer seat;
-   *  - **not the platform scope** — the superuser's first login destroys nothing;
-   *  - and on the target side additionally **unaccepted** — which is also what excludes the scope
-   *    being accepted, since its flip commits before this is called ("accepted claim wins" in
-   *    `identity-mint-point.test.ts` reds if that order changes) — and **within its claim link's TTL**,
-   *    because an older pending claim whose link can no longer be consumed is nobody's live intention.
-   *
-   * ⚠️ **No transaction spans this.** Revoking a session awaits KV deletes, and `transactionSync`
-   * takes a SYNCHRONOUS closure — an async one type-checks and commits before the writes land (the
-   * pin above `#prepareMagicLink` documents the same trap). So: sync SELECT of the sibling set,
-   * `await` the revokes OUTSIDE any transaction, then the sync deletes in one `transactionSync`.
-   * `executeScopeDeletion` is the live precedent and this mirrors its body, link and invite rows
-   * included — a slug freed by deleting only its `Scopes` row would leave a consumable login channel
-   * pointed at a scope that no longer exists.
-   *
-   * **Each retired universe goes with its whole subtree, by prefix**, as `executeScopeDeletion`'s
-   * does: a claim writes its galaxy and `.dev` Star beneath the universe, so deleting the universe
-   * row alone would strand both and refuse the next claim of the same slug and first app.
-   */
-  async #convergePendingClaims(acceptedSub: string): Promise<void> {
-    // ── The TRIGGER side. Anything but a self-created universe-tier founding membership converges
-    // nothing at all — this is where a `claimStar` take-up and the bootstrap login stop.
-    const self = this.#sql`
-      SELECT emailId, universeGalaxyStarId AS scope, scopeAdmin, invitedBySub FROM Memberships WHERE sub = ${acceptedSub}`;
-    if (self.length === 0 || !self[0].scopeAdmin || self[0].invitedBySub != null) return;
-    const { emailId } = self[0];
-    const acceptedScope = self[0].scope as string;
-    if (acceptedScope === PLATFORM_SCOPE || acceptedScope.includes('.')) return; // universe-tier is the one-segment case
-
-    // ── The TARGET side, same conjuncts + unaccepted + live-link + not-self.
-    const nowIso = new Date().toISOString();
-    const siblings = this.#sql`
-      SELECT m.sub AS sub, m.universeGalaxyStarId AS scope
-      FROM Memberships m
-      WHERE m.emailId = ${emailId}
-        AND m.universeGalaxyStarId != ${PLATFORM_SCOPE}
-        AND m.invitedBySub IS NULL
-        AND m.scopeAdmin = 1
-        AND m.acceptedAt IS NULL
-        AND m.universeGalaxyStarId NOT LIKE '%.%'
-        AND EXISTS (
-          SELECT 1 FROM MagicLinks l
-          WHERE l.universeGalaxyStarId = m.universeGalaxyStarId AND l.expiresAt > ${nowIso}
-        )`;
-    if (siblings.length === 0) return;
-
-    // Every scope each retired claim wrote: the universe and everything beneath it.
-    const retired: string[] = [];
-    for (const s of siblings) retired.push(...this.#scopesAtOrBeneath(s.scope as string));
-
-    // Revoke first, OUTSIDE any transaction — these await KV. A session minted from a superseded
-    // claim must not outlive it: the slug is about to be free for someone else to take.
-    const retiredSubs = [...this.ctx.storage.sql.exec(
-      `SELECT sub FROM Memberships WHERE universeGalaxyStarId ${IN_LIST}`, JSON.stringify(retired),
-    )].map((r) => r.sub as string);
-    for (const sub of retiredSubs) {
-      await this.#invalidateRefreshTokensForSub(sub, 'pending-claim-superseded');
-    }
-
-    this.ctx.storage.transactionSync(() => {
-      for (const name of retired) {
-        this.ctx.storage.sql.exec('DELETE FROM Memberships WHERE universeGalaxyStarId = ?', name);
-        this.ctx.storage.sql.exec('DELETE FROM MagicLinks WHERE universeGalaxyStarId = ?', name);
-        this.ctx.storage.sql.exec('DELETE FROM Scopes WHERE universeGalaxyStarId = ?', name);
-      }
-    });
-
-    // ADR-016. The actor is SERVER-COMPOSED and syntactically not a human: nobody presented a token
-    // for this — the platform executed a convergence the accept implied. Naming the address as the
-    // actor would be ADR-016's own failure shape, a record that names the person acted upon. The
-    // record names every scope it deleted, as `executeScopeDeletion`'s does.
-    debug('nebula-auth.Registry.claim.converged').info('Pending claims superseded', {
-      actor: NEBULA_SUB, keptScope: acceptedScope, retired,
-    });
   }
 
   /**
@@ -1890,15 +1674,15 @@ export class AuthRegistry extends DurableObject {
    *
    * One row, so it is trivially atomic and needs no transaction. Callers that write a `Scopes` row or
    * mint an identity alongside the link must NOT use this: they compose the three halves above inside
-   * a `transactionSync` themselves (see `claimUniverse` / `claimStar`).
+   * a `transactionSync` themselves (see {@link claimStar}).
    */
   async #createMagicLinkAndSend(
     email: string, purpose: 'login' | 'signup', origin: string, returnTo?: string,
   ): Promise<{ message: string; magicLinkUrl?: string }> {
     const lc = normalizeEmail(email);
     const link = await this.#prepareMagicLink();
-    // Scope-less by construction: this path serves the login and signup pages only. The claim paths
-    // need a scope on their link and compose their own rows, per the note above.
+    // Scope-less by construction: this path serves the login and signup pages only. A claim's link
+    // needs a scope, so that path composes its own rows, per the note above.
     this.#insertMagicLinkRow(link.tokenHash, lc, undefined, purpose, link.expiresAt, returnTo);
     return this.#deliverMagicLink(link.rawToken, lc, undefined, origin, purpose);
   }
@@ -1930,11 +1714,9 @@ export class AuthRegistry extends DurableObject {
    * admin `.dev` membership. Both throw before any entry's writes. Malformed entries join the per-invitee errors; the
    * batch never fails whole.
    *
-   * **Nobody is invited into a scope its founder has not accepted**, which throws before any write.
-   * A pending claim's universe and everything beneath it is not an account yet, and a superuser's
-   * dominion reaches it; a tenant Star whose founder is still pending is refused too, since tenants
-   * claim their own Stars and nobody has a reason to invite into one first. So no stranger holds a
-   * membership beneath a claim that convergence may retire.
+   * **Nobody is invited into a tenant Star its founder has not accepted**, which throws before any
+   * write: tenants claim their own Stars, and nobody has a reason to invite into one first. An
+   * account needs no such check, since founding it accepts it.
    */
   async issueInvites(
     universeGalaxyStarId: string, invitees: InviteeRequest[], origin: string,
@@ -1959,17 +1741,18 @@ export class AuthRegistry extends DurableObject {
     // Only dominion invites into an app: every invite there mints its invitee an admin `.dev`
     // membership below, which a caller without dominion does not hold and cannot hand on. The
     // entry refuses such a caller first, so one arriving here is an invariant breach too.
-    let galaxyTier = false;
-    try { galaxyTier = parseId(universeGalaxyStarId).tier === 'galaxy'; } catch { /* not a scope id */ }
-    if (galaxyTier && !dominion) {
+    let tier: Tier | undefined;
+    try { ({ tier } = parseId(universeGalaxyStarId)); } catch { /* not a scope id */ }
+    if (tier === 'galaxy' && !dominion) {
       throw new Error(
         'issueInvites: an invite into an app arrived without dominion in callerClaims — the entry ' +
         'guard must refuse it (invariant breach, not a client error)',
       );
     }
 
-    const pending = this.#pendingFounderRefusal(universeGalaxyStarId);
-    if (pending) throw new RegistryError(409, 'scope_pending', pending);
+    if (tier === 'star' && this.#isFounderPending(universeGalaxyStarId)) {
+      throw new RegistryError(409, 'scope_pending', `Cannot invite into "${universeGalaxyStarId}": its founder has not accepted it yet`);
+    }
 
     for (const entry of invitees) {
       const rawEmail = (entry != null && typeof entry === 'object') ? entry.email : undefined;
@@ -2001,7 +1784,7 @@ export class AuthRegistry extends DurableObject {
         // It is a membership a third party created for this person exactly as the primary is, so an
         // unstamped one would render the self-flavor consent modal — "only accept if you initiated
         // this signup" — over a row they had nothing to do with.
-        if (galaxyTier) {
+        if (tier === 'galaxy') {
           const workspace = this.#mintIdentity(email, `${universeGalaxyStarId}.dev`, true, invitedBy);
           // Someone invited straight into the workspace earlier, by a peer, holds it without the
           // bit. That is an authority change on an existing row, so it goes through the one
@@ -2051,24 +1834,15 @@ export class AuthRegistry extends DurableObject {
   }
 
   /**
-   * Why `scope` cannot take an invite yet, or `undefined` when it can: its universe holds no
-   * accepted admin membership, or it is a Star whose founding membership is still pending. The
-   * platform root has no founder to wait for.
+   * Whether the founding membership of a tenant Star is still pending, so that the Star takes no
+   * invite yet. No other scope waits: an account's is accepted as it is founded, and a Star nobody
+   * claimed, such as `.dev`, has no founder.
    */
-  #pendingFounderRefusal(scope: string): string | undefined {
-    if (isPlatformScope(scope)) return undefined;
-    let parsed;
-    try { parsed = parseId(scope); } catch { return undefined; } // the facade has already parsed it
-    if (!this.#isUniverseAccepted(parsed.universe)) {
-      return `Cannot invite into "${scope}": its account's founder has not accepted it yet`;
-    }
-    if (parsed.tier === 'star' && this.#sql`
+  #isFounderPending(star: string): boolean {
+    return this.#sql`
       SELECT 1 FROM Memberships
-      WHERE universeGalaxyStarId = ${scope} AND invitedBySub IS NULL AND scopeAdmin = 1
-        AND acceptedAt IS NULL LIMIT 1`.length > 0) {
-      return `Cannot invite into "${scope}": its founder has not accepted it yet`;
-    }
-    return undefined;
+      WHERE universeGalaxyStarId = ${star} AND invitedBySub IS NULL AND scopeAdmin = 1
+        AND acceptedAt IS NULL LIMIT 1`.length > 0;
   }
 
   // ============================================
@@ -2518,7 +2292,7 @@ export class AuthRegistry extends DurableObject {
   }
 
   // ============================================
-  // HTTP fetch handler — the router-forwarded endpoints
+  // HTTP fetch handler — the one route the router forwards whole
   // ============================================
 
   async fetch(request: Request): Promise<Response> {
@@ -2543,43 +2317,26 @@ export class AuthRegistry extends DurableObject {
     if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
     const endpoint = url.pathname.slice(prefix.length + 1); // after '/auth/'
 
-    // ⚠️ The OPEN endpoints are forwarded RAW (`stub.fetch(request)`) — the Worker no longer
-    // rebuilds their body, so its `?? {}` no longer absorbs a malformed one. Without this guard
-    // `await request.json()` throws a `SyntaxError`, which is not a `RegistryError` and so falls to
-    // the 500 fallback below — turning a client's bad JSON into an internal error. Parse once, here,
-    // and answer in the same `{ error, error_description }` shape as the six sibling 400s.
-    // A non-object body (`null`, `"str"`, `[]`) is rejected the same way: every field read below would
-    // otherwise TypeError into the 500 fallback, which is the very shape this guard exists to prevent.
-    const OPEN_ENDPOINTS = new Set(['claim-universe', 'claim-star']);
-    let openBody: Record<string, any> | undefined;
-    if (OPEN_ENDPOINTS.has(endpoint)) {
-      let parsedBody: unknown;
-      try { parsedBody = await request.json(); }
-      catch { parsedBody = undefined; }
-      if (typeof parsedBody !== 'object' || parsedBody === null || Array.isArray(parsedBody)) {
-        return Response.json(
-          { error: 'invalid_request', error_description: 'Request body must be JSON' },
-          { status: 400 },
-        );
-      }
-      openBody = parsedBody as Record<string, any>;
+    if (endpoint !== 'claim-star') return new Response('Not Found', { status: 404 });
+
+    // ⚠️ The claim is forwarded RAW (`stub.fetch(request)`) — the Worker no longer rebuilds its body,
+    // so its `?? {}` no longer absorbs a malformed one. Without this guard `await request.json()`
+    // throws a `SyntaxError`, which is not a `RegistryError` and so falls to the 500 fallback below —
+    // turning a client's bad JSON into an internal error. A non-object body (`null`, `"str"`, `[]`) is
+    // rejected the same way: every field read below would otherwise TypeError into that same 500.
+    let body: unknown;
+    try { body = await request.json(); }
+    catch { body = undefined; }
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return Response.json(
+        { error: 'invalid_request', error_description: 'Request body must be JSON' },
+        { status: 400 },
+      );
     }
 
     try {
-      switch (endpoint) {
-        case 'claim-universe': {
-          const { slug, appSlug, email } = openBody as { slug: string; appSlug: string; email: string };
-          return Response.json(await this.claimUniverse(slug, appSlug, email, url.origin));
-        }
-        case 'claim-star': {
-          const { universeGalaxyStarId, email } = openBody as {
-            universeGalaxyStarId: string; email: string;
-          };
-          return Response.json(await this.claimStar(universeGalaxyStarId, email, url.origin));
-        }
-        default:
-          return new Response('Not Found', { status: 404 });
-      }
+      const { universeGalaxyStarId, email } = body as { universeGalaxyStarId: string; email: string };
+      return Response.json(await this.claimStar(universeGalaxyStarId, email, url.origin));
     } catch (err) {
       if (err instanceof RegistryError) {
         return Response.json({ error: err.errorCode, error_description: err.message }, { status: err.status });

@@ -144,7 +144,7 @@ export async function run(stack: DevStack): Promise<void> {
   const pageErrors = (inst: InstrumentedPage) => inst.consoleErrors.filter((e) => e.startsWith('pageerror:'));
 
   try {
-    // ── The owner: the account and `tracker`, claimed through the rendered sign-up ──────────────
+    // ── The owner: the account and `tracker`, founded through the rendered sign-up ──────────────
     const ownerEmail = uniqueTestEmail();
     const o = watch(await instrumentedPage(browser));
     await signUpInBrowser(o, vite.viteBaseUrl, { universe: UNIVERSE, appSlug: 'tracker', email: ownerEmail, nickname: 'Olive', testToken, nameless: true });

@@ -11,15 +11,12 @@
  * it looks like.** This scenario's subject is the BUILD; `signup-to-first-app` owns the
  * create-through-UI path and would be duplicated (at the cost of a second email round trip) by
  * repeating it here. Everything from the login onward is still driven by clicking, and the login is
- * a real one: the emailed link `provisionAndLogin` returns is followed AS SENT in the browser, which
- * is legitimate rather than a second letter — magic links are deliberately multi-use inside their
- * TTL (the mail-scanner invariant), and that is exactly what the returned `link` exists for.
+ * a real one: the person asks for a link on the login page and follows the letter's AS SENT.
  *
  * Limbs, each isolated (`live.md` — mutation-check PER LIMB):
  *
- *  1. **The emailed link re-clicked in the browser lands a live session, and the app is reachable
- *     from the Universe page by clicking.** *Reds if the hand-off hint stops being written: Studio
- *     then refreshes against a path holding no cookie.*
+ *  1. **The emailed link signs the browser in and opens the app.** *Reds if Home stops moving
+ *     someone with one app into it, or if Studio's page gets no token from the link's cookie.*
  *  2. **The empty thread shows its hint, and the first post CLEARS it.** *Reds in both directions —
  *     a hint that never shows, or one pinned to the bottom of a conversation that has content. The
  *     visible-first half is the positive control: without it, "gone" would also pass on a hint that
@@ -64,7 +61,7 @@ import { problemsOf } from '../../src/build-report';
 import type { BuildReport } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
-import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { Galaxy } from '@lumenize/nebula';
 import { deriveKind } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
@@ -75,8 +72,8 @@ import { checkedTurnCallsOf, turnCallsOf } from '../lib/turn-calls';
 import { turnLineNow } from '../lib/studio-chat';
 import { LOG_WAIT_MS, loggedAfter } from '../lib/stdio';
 import { until } from '../lib/until';
-import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts } from '../lib/browser';
-import { provisionAndLogin, requestMagicLink, nameOfSlug } from '../../test/lib/email-login';
+import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, signInByLetter } from '../lib/browser';
+import { provisionAndLogin, nameOfSlug } from '../../test/lib/email-login';
 import { NOTHING_BUILT_TEXT } from '../../src/serve';
 
 /** The build box is the subject — this one genuinely needs Docker. */
@@ -173,8 +170,6 @@ export async function run(stack: DevStack): Promise<void> {
   const browser = await launchChromium();
   const vite = await bootStudioVite(stack.baseUrl);
   try {
-    // Provisioned THROUGH vite, so the link the server composes names the origin the browser will
-    // follow it on (the Studio proxy forwards the real Host). Never re-pointed afterwards.
     const provisioned = await provisionAndLogin({
       baseUrl: vite.viteBaseUrl, scope: galaxy, email: person, testToken,
     });
@@ -182,27 +177,11 @@ export async function run(stack: DevStack): Promise<void> {
     const inst = await instrumentedPage(browser);
     const { page } = inst;
 
-    // ── LIMB 1: a letter of the browser's own → Home → Universe page → click into the app ──────
-    // Provisioning spent its link, which signs in once, so the browser signs in with its own.
-    const waiter = waitForEmail({ testToken, to: person, timeout: 120_000 });
-    let link: string;
-    try {
-      await requestMagicLink({ baseUrl: vite.viteBaseUrl, email: person });
-      link = extractMagicLink(await waiter.emailPromise);
-    } finally {
-      waiter.cleanup();
-    }
-    assert.ok(link.startsWith(vite.viteBaseUrl),
-      `the emailed link must name the browsing origin as sent (got ${new URL(link).origin})`);
-    // Continue lands on Home. The membership was accepted during provisioning and its account holds
-    // one app, so Home has nothing to choose and fast-forwards into that app's Studio — waited on
-    // below, which is an auto-waiting assertion rather than a delay.
-    await page.goto(link, { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('link-continue').click();
-    // ⚠️ Nothing to dismiss on the way in. A founder types their nickname on the signup form, so no
-    // completion gate stands between arriving and working. This identity accepted programmatically
-    // (`provisionAndLogin`), so it has none and its byline falls back to "Someone".
-    // `signup-to-first-app` limb 7 asserts that the form's nickname becomes the byline.
+    // ── LIMB 1: the login page → the letter's link → Continue → the app ────────────────────────
+    // The account holds one app, so Home has nothing to choose and fast-forwards into that app's
+    // Studio — waited on below, which is an auto-waiting assertion rather than a delay.
+    await signInByLetter(page, vite.viteBaseUrl, { email: person, testToken });
+    // Nothing to dismiss on the way in: a founder types their nickname on the signup form.
     await page.waitForURL((u) => u.origin === vite.scopeUrl(galaxy), { timeout: NEW_HOST_TIMEOUT_MS });
 
     const composer = page.getByPlaceholder(COMPOSER);

@@ -47,15 +47,15 @@
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { parseJwtUnsafe } from '@lumenize/crypto';
-import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { Page } from 'playwright';
 import type { DevStack } from '../lib/harness';
-import { inviteViaMesh, readDevVar, scopeUrlOf, waitForHost, NEW_HOST_TIMEOUT_MS, superuserEmail } from '../lib/harness';
+import { inviteViaMesh, readDevVar, scopeUrlOf, superuserEmail } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, letterLink, superuserInBrowser } from '../lib/browser';
 import {
-  provisionStarAdmin, refreshAccessToken, requestUniverseClaim, requestMagicLink, consumeLink,
+  provisionStarAdmin, refreshAccessToken, requestMagicLink, consumeLink,
 } from '../../test/lib/email-login';
 
 const SUPERUSER = superuserEmail('hosts-superuser@lumenize-test.dev');
@@ -72,43 +72,14 @@ export async function run(stack: DevStack): Promise<void> {
   const vite = await bootStudioVite(stack.baseUrl);
   const origin = vite.viteBaseUrl;
   try {
-    /** The one letter a send produces, armed before the send and filtered by its unique recipient. */
-    const letterTo = async (to: string, send: () => Promise<unknown>): Promise<string> => {
-      const waiter = waitForEmail({ testToken, to, timeout: 120_000 });
-      try {
-        await send();
-        const mail = await waiter.emailPromise;
-        const href = /href="([^"]*\/auth\/magic-link\?token=[^"]*)"/.exec(mail.html ?? '')?.[1];
-        return href ? href.replace(/&amp;/g, '&') : extractMagicLink(mail);
-      } finally {
-        waiter.cleanup();
-      }
-    };
+    /** The link in the letter `to` receives once `send` has sent it. */
+    const linkTo = (to: string, send: () => Promise<unknown>) => letterLink(testToken, to, send);
 
     // ── The fixture: S, signed in, holding the platform membership beside an account ───────────
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    await page.goto(await letterTo(SUPERUSER, () =>
-      requestUniverseClaim({ baseUrl: origin, universe, appSlug: 'crm', email: SUPERUSER })), { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('consent-checkbox').check();
-    await page.getByTestId('consent-nickname').fill('Sue');
-    await page.getByTestId('consent-accept').click();
-    // A claim's Accept lands on the account's page. The app is new, so on a deployed target its host
-    // answers only once its certificate is issued, which a person clicking in waits out in `HostWait`.
-    await page.waitForURL((u) => u.origin === vite.scopeUrl(universe), { timeout: NEW_HOST_TIMEOUT_MS });
-    await waitForHost(vite.scopeUrl(galaxy));
-    await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
-    // Pending on every local boot. A deployed target keeps its superuser between runs, so after the
-    // first run the platform membership is accepted already and its row has nothing to open.
-    const platformRow = page.getByRole('button', { name: /_platform/ });
-    await platformRow.waitFor({ state: 'visible', timeout: 30_000 });
-    if (await platformRow.isEnabled()) {
-      await platformRow.click();
-      await page.getByTestId('consent-checkbox').check();
-      await page.getByTestId('consent-nickname').fill('Sue');
-      await page.getByTestId('consent-accept').click();
-      await page.getByTestId('consent-checkbox').waitFor({ state: 'detached', timeout: 30_000 });
-    }
+    const inst = await instrumentedPage(browser);
+    const { page } = inst;
+    const context = page.context();
+    await superuserInBrowser(inst, origin, { universe, appSlug: 'crm', email: SUPERUSER, nickname: 'Sue', testToken });
 
     // ── LIMB 1: a page gets a token for its own host and no other ──────────────────────────────
     /** Load `host`'s page and read the refresh its client sends: the token's `aud`, and the CORS. */
@@ -235,16 +206,16 @@ export async function run(stack: DevStack): Promise<void> {
     console.error("  ✓ limb 5 — Studio's credentialed reads of Home's routes were refused; Home read its own");
 
     // ── LIMB 6: a minted link follows the request it was minted from ───────────────────────────
-    const viaWorker = await letterTo(SUPERUSER, () => requestMagicLink({ baseUrl: stack.baseUrl, email: SUPERUSER }));
-    const viaVite = await letterTo(SUPERUSER, () => requestMagicLink({ baseUrl: origin, email: SUPERUSER }));
+    const viaWorker = await linkTo(SUPERUSER, () => requestMagicLink({ baseUrl: stack.baseUrl, email: SUPERUSER }));
+    const viaVite = await linkTo(SUPERUSER, () => requestMagicLink({ baseUrl: origin, email: SUPERUSER }));
     assert.equal(new URL(viaWorker).origin, stack.baseUrl, "a link requested on the Worker's port names it");
     assert.equal(new URL(viaVite).origin, origin, "a link requested on vite's port names it");
     const atGalaxy = await refreshAccessToken(stack.baseUrl, { refreshToken: raw.value, authScope: universe }, galaxy);
     const invitee = uniqueTestEmail();
-    const invitedViaWorker = await letterTo(invitee, () => inviteViaMesh(stack, atGalaxy, galaxy, [{ email: invitee }]));
+    const invitedViaWorker = await linkTo(invitee, () => inviteViaMesh(stack, atGalaxy, galaxy, [{ email: invitee }]));
     assert.equal(new URL(invitedViaWorker).origin, stack.baseUrl, "an invite sent from the Worker's port names it");
     const viteInvitee = uniqueTestEmail();
-    const invitedViaVite = await letterTo(viteInvitee, () =>
+    const invitedViaVite = await linkTo(viteInvitee, () =>
       inviteViaMesh(stack, atGalaxy, galaxy, [{ email: viteInvitee }], undefined, { scopeUrl: vite.scopeUrl, platformOrigin: origin }));
     assert.equal(new URL(invitedViaVite).origin, origin, "an invite sent from vite's port names it");
     console.error("  ✓ limb 6 — magic links and invites each named the platform host at the port they were requested on");
@@ -260,16 +231,14 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal((await res.json() as { error?: string }).error, 'invalid_return_to', `return_to ${bad}: refused by name`);
     }
     const kept = `${scopeUrlOf(stack, galaxy)}/?view=kept`;
-    const keptLink = await letterTo(SUPERUSER, async () => assert.equal((await ask(kept)).status, 200, 'a scope host URL must be kept'));
+    const keptLink = await linkTo(SUPERUSER, async () => assert.equal((await ask(kept)).status, 200, 'a scope host URL must be kept'));
     const continued = await consumeLink(keptLink);
     assert.equal((await continued.json() as { redirect?: string }).redirect, kept, "the letter's Continue must land on the kept return_to");
     console.error('  ✓ limb 7 — four off-site return_to values were refused; a scope host URL was kept and honoured');
 
     // ── LIMB 8: a stored picture renders on every host ─────────────────────────────────────────
-    // A tenant under an account of its own, founded by its own claim — any tenant's host will do.
-    const tenant = `${universe}t.crm.t1`;
-    const founder = await provisionStarAdmin({ baseUrl: stack.baseUrl, scope: tenant, testToken });
-    await waitForHost(scopeUrlOf(stack, tenant)); // its galaxy is new, so on a deployed target its certificate is too
+    const tenant = `${galaxy}.t1`;
+    const founder = await provisionStarAdmin({ baseUrl: stack.baseUrl, scope: tenant, appStands: true, testToken });
     const shim = new Browser();
     const tenantCtx = shim.context(scopeUrlOf(stack, tenant));
     const tenantClient = new StudioClient({

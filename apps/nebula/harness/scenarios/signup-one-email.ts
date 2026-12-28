@@ -56,7 +56,7 @@ import {
 } from '../../test/lib/email-login';
 
 export const needsContainer = false;
-export const bootVars = { DEBUG: 'nebula-auth.Registry.identity,nebula-auth.Registry.signup,nebula-auth.Registry.claimUniverseWithTicket' };
+export const bootVars = { DEBUG: 'nebula-auth.Registry.identity,nebula-auth.Registry.signup,nebula-auth.Registry.foundAccount' };
 
 /** A letter names Lumenize, and never the code name. */
 function namesLumenize(letter: Letter, which: string): void {

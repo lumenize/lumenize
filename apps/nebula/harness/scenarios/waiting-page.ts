@@ -300,7 +300,7 @@ export async function run(stack: DevStack): Promise<void> {
           // Time for a call that should not be made. The other path spells no scope to call.
           if (path === 'nothere') await tab.waitForTimeout(1_000);
         }
-        assert.deepEqual(sent.filter((f) => f.includes(`${ACCOUNT}.nothere`)), [], 'nothing may be sent to a mesh node nobody claimed');
+        assert.deepEqual(sent.filter((f) => f.includes(`${ACCOUNT}.nothere`)), [], 'nothing may be sent to a mesh node nobody created');
         await tab.getByTestId('setup-to-account').click();
         // The account's page names each of its apps' mesh nodes, so the frames do show such a call.
         await tab.locator(`[data-testid="universe-app"][data-scope="${CRM}"]`).waitFor({ state: 'visible', timeout: 30_000 });

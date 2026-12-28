@@ -9,8 +9,8 @@
  *
  * Accounts are swept too, by the same label. Home lists at most fifty of them, and the superuser
  * scenarios assert that a fresh account appears there, so leftovers from earlier runs crowd it out
- * (both went red on 2026-10-04 with fifty listed). A run deletes most of what it claimed, as each
- * account's owner (`lib/shared-app.ts`), but leaves its shared app, every claim nobody accepted, and
+ * (both went red on 2026-10-04 with fifty listed). A run deletes most of what it founded, as each
+ * account's owner (`lib/shared-app.ts`), but leaves its shared app and
  * whatever a crashed run never reached — ten accounts after one deployed sweep on 2026-10-05. The
  * account sweep deletes those as the deployed superuser once they pass its window.
  * `test-` is also the marker the soft-delete reaper reserves (`tasks/roadmap-backlog.md` § *Other Nebula

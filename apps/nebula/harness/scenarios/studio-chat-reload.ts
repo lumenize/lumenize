@@ -125,8 +125,8 @@ export async function run(stack: DevStack): Promise<void> {
   SCOPE = app.galaxy;
   LOGIN_EMAIL = process.env.HARNESS_LOGIN_EMAIL ?? app.ownerEmail;
 
-  // 0. PROVISION through the real claim path (API): claims the universe for LOGIN_EMAIL and
-  //    creates the workspace galaxy beneath it. Login never mints, so a browser login only
+  // 0. PROVISION through the real signup (API): founds the universe for LOGIN_EMAIL with the
+  //    workspace galaxy as its first app. Login never mints, so a browser login only
   //    works for an email with a membership — this is what creates it, by the same path a
   //    real user's first visit does.
   const login = await provisionAndLogin({ baseUrl: stack.baseUrl, scope: SCOPE, email: LOGIN_EMAIL, testToken });

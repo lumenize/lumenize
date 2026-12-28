@@ -5,16 +5,15 @@
  * remains here is the pipeline itself: the refresh's host parse, the connection limiter,
  * per-request state, the forward terminals, and the table-is-the-registration properties.
  *
- * Grounding: rung 2 (test-mode server issuance) via the shared helpers — real claim → consume →
+ * Grounding: rung 2 (test-mode server issuance) via the shared helpers — real signup and link →
  * refresh loops, so `authScope`/`scopeAdmin` are server-decided, never fixture-built.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SELF } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { WS_TOKEN_PREFIX } from '@lumenize/mesh/client';
 import { env } from 'cloudflare:test';
 import {
-  foundUniverse, foundStarAndLogin, inviteAndLogin, verifiedClaims, authUrl, refreshCookie, PLATFORM,
+  foundUniverse, foundStarAndLogin, inviteAndLogin, verifiedClaims, authUrl, refreshCookie, claimStar,
 } from './test-helpers';
 import { mintImpersonationToken } from '../../src/auth/worker-token';
 import { recordingHooks } from './test-worker-and-dos';
@@ -167,23 +166,20 @@ describe('the table is the sole registration — every route in it', () => {
 });
 
 describe('no request the edge is going to REFUSE reaches the singleton', () => {
-  it('GET /auth/claim-universe answers 405 at the edge and the Registry is never entered', async () => {
+  it('GET /auth/claim-star answers 405 at the edge and the Registry is never entered', async () => {
     // Positive control FIRST: a request the edge admits does emit the entry marker — otherwise the
     // absence below is the marker being broken, not the singleton being protected.
     // ⚠️ **A POST-GATE-FAILING request, and it has to be.** This probe wants "the edge admitted it
     // and the singleton was entered" — nothing more — and every surviving open row MINTS or SENDS
     // MAIL when it succeeds (`discover`, which answered 200 and wrote nothing, is retired). So the
-    // request passes every edge check and is refused by the DO's own slug grammar: the marker is
-    // emitted, and no universe is claimed. The STATUS is incidental here; the sink is the assertion.
-    const admitted = await SELF.fetch(new Request(authUrl('claim-universe'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug: 'Not A Valid Slug', email: 'entry-probe@example.com' }),
-    }));
+    // request passes every edge check and is refused by the DO's own id grammar: the marker is
+    // emitted, and no Star is claimed. The STATUS is incidental here; the sink is the assertion.
+    const admitted = await claimStar(SELF, 'Not A Valid Slug', 'entry-probe@example.com');
     expect(admitted.status).toBe(400);
     expect(sink.filter((e) => e.namespace === 'nebula-auth.Registry.fetch').length).toBeGreaterThan(0);
 
     const mark = sink.length;
-    const refused = await SELF.fetch(new Request(authUrl('claim-universe'), { method: 'GET' }));
+    const refused = await SELF.fetch(new Request(authUrl('claim-star'), { method: 'GET' }));
     // An edge 405 and a DO 405 are identical to the caller — the sink is what distinguishes them.
     // Reds against the old forward-before-checking, which woke the singleton with a bare GET,
     // unauthenticated and unrate-limited (ADR-018: an anonymous path to the one DO is an outage).
@@ -198,11 +194,11 @@ describe('each forward terminal preserves what its row is allowed to touch', () 
     // header but Content-Type while leaving every status-only assertion green.
     const mark = sink.length;
     // Same post-gate-failing shape as above: the header has to REACH the DO, which a raw forward
-    // does and a rebuild does not — whether the DO then likes the slug is beside the point.
-    const withHeader = await SELF.fetch(new Request(authUrl('claim-universe'), {
+    // does and a rebuild does not — whether the DO then likes the id is beside the point.
+    const withHeader = await SELF.fetch(new Request(authUrl('claim-star'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-forward-fidelity-probe': '1' },
-      body: JSON.stringify({ slug: 'Not A Valid Slug', email: 'fidelity-probe@example.com' }),
+      body: JSON.stringify({ universeGalaxyStarId: 'Not A Valid Slug', email: 'fidelity-probe@example.com' }),
     }));
     expect(withHeader.status).toBe(400);
     const entries = sink.slice(mark).filter((e) => e.namespace === 'nebula-auth.Registry.fetch');
@@ -211,7 +207,7 @@ describe('each forward terminal preserves what its row is allowed to touch', () 
 
     // Body fidelity — a rebuild absorbs malformed JSON into `{}` at the edge, so the DO would
     // answer a field-level 400 instead of its own JSON guard's `invalid_request`.
-    const malformed = await SELF.fetch(new Request(authUrl('claim-universe'), {
+    const malformed = await SELF.fetch(new Request(authUrl('claim-star'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'not json{',
     }));
     expect(malformed.status).toBe(400);

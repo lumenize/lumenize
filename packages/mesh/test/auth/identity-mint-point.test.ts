@@ -10,8 +10,8 @@ import { hashString } from '@lumenize/crypto';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import {
   foundUniverse, inviteAndLogin, issueInvitesAs, requestMagicLink, clickLink, refreshAndParse,
-  authUrl, claimUniverse, claimStar, createGalaxy, platformLogin, verifiedClaims,
-  expectNoSession, consumeLink, lookupLink, plainLogin, refresh, refreshCookie, refreshCookiesSet,
+  authUrl, createGalaxy, verifiedClaims,
+  expectNoSession, consumeLink, refresh, refreshCookie, refreshCookiesSet,
   membershipsOf,
 } from './test-helpers';
 
@@ -30,10 +30,10 @@ async function kvRecord(refreshToken: string): Promise<any> {
 }
 
 describe('Identity authority — mint only at authority points', () => {
-  it('claim-universe mints the claiming admin identity; a returning email resolves to the SAME sub', async () => {
+  it('founding an account mints its admin identity; a returning email resolves to the SAME sub', async () => {
     const uni = uniqueUniverse();
     const first = await foundUniverse(SELF, uni, 'scope-admin@example.com');
-    expect(first.parsed.access.scopeAdmin).toBe(true);         // the claiming admin is admin
+    expect(first.parsed.access.scopeAdmin).toBe(true);         // the founder is admin
     expect(first.parsed.access.authScope).toBe(`${uni}`);
 
     // Log in AGAIN via the login magic-link (find-and-flip) — must resolve to the SAME sub, never re-mint.
@@ -76,166 +76,6 @@ describe('Identity authority — mint only at authority points', () => {
     const after = (await membershipsOf(getRegistry(), 'nobody@example.com')).length;
     expect(before).toBe(0);
     expect(after).toBe(0); // reds if email-magic-link minted an identity
-  });
-
-  // Deferred (m6): self-signup mints the *scope itself*, so UNIQUE(email, scope) can't backstop a
-  // double-submit (a fresh universeGalaxyStarId per attempt) — two clicked claim links for the same
-  // email could spawn two Universes. The fix is a pending-signup single-flight keyed on email alone
-  // (§Founder). Low-immediacy for pre-alpha (no real third-party signup yet); tracked, not built.
-  describe('m6 — one address, one Universe (the pending-signup single-flight)', () => {
-    /**
-     * ⚠️ **`getScopesForProfile` cannot serve as the probe here, and neither can anything else that
-     * filters on acceptance.** A superseded claim is unaccepted BY DEFINITION, so such a probe
-     * answers identically whether convergence ran or not — the "skip the retire" mutation would be
-     * dead against it and a no-op could ship green. These read the rows themselves.
-     */
-    const scopeRows = async (): Promise<string[]> => (runInDurableObject as any)(
-      getRegistry(), (_i: any, c: any) => [...c.storage.sql.exec('SELECT universeGalaxyStarId AS s FROM Scopes')]
-        .map((r: any) => r.s as string),
-    );
-    const membershipScopes = async (email: string): Promise<string[]> => (runInDurableObject as any)(
-      getRegistry(), (_i: any, c: any) => [...c.storage.sql.exec(
-        `SELECT m.universeGalaxyStarId AS s FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
-         WHERE e.email = ?`, email)].map((r: any) => r.s as string),
-    );
-
-    it('the ACCEPTED claim wins; the superseded slug frees and its session dies', async () => {
-      const email = `m6-${crypto.randomUUID().slice(0, 8)}@example.com`;
-      const first = uniqueUniverse();
-      const second = uniqueUniverse();
-
-      // Two pending claims, different slugs — the changed-my-mind shape `UNIQUE (emailId, scope)`
-      // cannot backstop, because each claim mints its own scope.
-      const firstLink = await claimUniverse(SELF, first, email);
-      await claimUniverse(SELF, second, email);
-      expect(await scopeRows()).toEqual(expect.arrayContaining([first, second]));
-
-      // Loading the link converges NOTHING — it is not consent. Reds against firing the retire on
-      // the page's lookup, where a mail scanner's prefetch would decide which claim survived.
-      expect((await lookupLink(SELF, firstLink)).status).toBe(200);
-      expect(await scopeRows()).toEqual(expect.arrayContaining([first, second]));
-      expect(await membershipScopes(email)).toEqual(expect.arrayContaining([first, second]));
-
-      // The page's Accept is what converges.
-      await clickLink(SELF, firstLink);
-      const scopes = await scopeRows();
-      expect(scopes).toContain(first);      // the accepted claim wins...
-      expect(scopes).not.toContain(second); // ...and the superseded one is gone
-      expect(await membershipScopes(email)).toEqual([first]);
-      // The freed slug is genuinely re-claimable by anyone.
-      expect(await getRegistry().checkSlugAvailable(second)).toBe(true);
-    });
-
-    // MUTATION: bind each superseded scope on its own → the Accept fails on "too many SQL variables".
-    it('more claims than one statement binds values are all superseded', async () => {
-      const email = `m6-${crypto.randomUUID().slice(0, 8)}@example.com`;
-      const kept = uniqueUniverse();
-      const keepLink = await claimUniverse(SELF, kept, email);
-      const others = Array.from({ length: 110 }, () => uniqueUniverse());
-      await (runInDurableObject as any)(getRegistry(), (_i: any, c: any) => {
-        const one = (sql: string, ...args: string[]) => c.storage.sql.exec(sql, ...args).one();
-        const { emailId } = one('SELECT emailId FROM Emails WHERE email = ?', email);
-        const { expiresAt } = one('SELECT MAX(expiresAt) AS expiresAt FROM MagicLinks WHERE universeGalaxyStarId = ?', kept);
-        others.forEach((scope, i) => {
-          c.storage.sql.exec('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', scope);
-          c.storage.sql.exec('INSERT INTO Memberships (sub, emailId, universeGalaxyStarId, scopeAdmin, createdAt) VALUES (?,?,?,1,?)',
-            `${scope}-${i}`, emailId, scope, '2026-01-01T00:00:00.000Z');
-          c.storage.sql.exec("INSERT INTO MagicLinks (tokenHash, email, universeGalaxyStarId, purpose, expiresAt) VALUES (?,?,?,'claim',?)", `${scope}-${i}`, email, scope, expiresAt);
-        });
-      });
-      expect((await membershipScopes(email)).length, 'the control: they are all there').toBe(111);
-      await clickLink(SELF, keepLink);
-      expect(await membershipScopes(email)).toEqual([kept]);
-    });
-
-    it('a session minted from the superseded claim no longer refreshes', async () => {
-      const email = `m6-${crypto.randomUUID().slice(0, 8)}@example.com`;
-      const keep = uniqueUniverse();
-      const drop = uniqueUniverse();
-      const dropLink = await claimUniverse(SELF, drop, email);
-      const keepLink = await claimUniverse(SELF, keep, email);
-
-      // Establish a real session at the claim that is about to be superseded: a plain login places
-      // a cookie for each pending claim and accepts neither.
-      expect(dropLink).toBeTruthy();
-      const droppedToken = (await plainLogin(SELF, email)).tokenFor(drop);
-
-      await clickLink(SELF, keepLink); // the keep claim's Accept retires the other
-
-      // Probed from the dropped scope's own page, the only shape that can fail. Reds if the retire
-      // deletes rows without revoking sessions: the slug would be free for a stranger to claim while
-      // its previous holder still held a live admin token for it.
-      const resp = await refresh(SELF, drop, refreshCookie(drop, droppedToken));
-      expect(resp.status).toBe(401);
-    });
-
-    it('CONTROL (trigger side): accepting a claimStar membership retires no pending Universe', async () => {
-      const email = `m6-${crypto.randomUUID().slice(0, 8)}@example.com`;
-      const pending = uniqueUniverse();
-      await claimUniverse(SELF, pending, email);
-
-      // A star, claimed by the SAME address — unstamped and scopeAdmin like a universe claim, so
-      // only the TIER conjunct separates them. Reds if the trigger is untiered.
-      const host = await foundUniverse(SELF, uniqueUniverse(), `host-${crypto.randomUUID().slice(0, 6)}@example.com`);
-      const galaxy = `${host.parsed.access.authScope}.app`;
-      await createGalaxy(galaxy, host.access_token);
-      const star = `${galaxy}.tenant`;
-      const starResp = await claimStar(SELF, star, email);
-      const { magicLinkUrl } = await starResp.json() as { magicLinkUrl: string };
-      await clickLink(SELF, magicLinkUrl); // the star claim's Accept
-
-      expect(await scopeRows()).toContain(pending); // the pending Universe is untouched
-    });
-
-    it('CONTROL (trigger side): the bootstrap platform login retires no pending Universe', async () => {
-      const pending = uniqueUniverse();
-      await claimUniverse(SELF, pending, BOOTSTRAP_EMAIL);
-
-      // The platform membership is unstamped and scopeAdmin=1 — only the platform-scope conjunct
-      // stops it. Reds if that exclusion is dropped: a superuser's first login would destroy their
-      // own (and, at scale, anyone's) pending claims.
-      await platformLogin(SELF, BOOTSTRAP_EMAIL);
-      expect(await scopeRows()).toContain(pending);
-    });
-
-    it('CONTROL (target side): a standing unaccepted INVITED membership survives', async () => {
-      const email = `m6-${crypto.randomUUID().slice(0, 8)}@example.com`;
-      const inviter = await foundUniverse(SELF, uniqueUniverse(), `inv-${crypto.randomUUID().slice(0, 6)}@example.com`);
-      const invitedScope = inviter.parsed.access.authScope;
-      // ⚠️ **An ADMIN invite, deliberately — the dangerous shape.** A plain member's membership
-      // carries `scopeAdmin = 0`, so the target set's admin conjunct would save it and the origin
-      // stamp would go untested (verified: with a member fixture, deleting the stamp check reds
-      // nothing). An invited ADMIN matches every other conjunct a self-claim does, so the stamp is
-      // the only thing standing between this tenant's live universe and deletion.
-      await issueInvitesAs(inviter.access_token, invitedScope, [{ email, scopeAdmin: true }]);
-
-      // ⚠️ THE case the origin discriminator exists for: an unaccepted invitation is a STANDING
-      // state, so a bare `acceptedAt IS NULL` target set would delete another tenant's live scope
-      // the moment this address accepted a Universe of their own.
-      const own = uniqueUniverse();
-      await clickLink(SELF, await claimUniverse(SELF, own, email)); // the claim page's Accept
-
-      expect(await scopeRows()).toContain(invitedScope);
-      expect(await membershipScopes(email)).toEqual(expect.arrayContaining([own, invitedScope]));
-    });
-
-    it('CONTROL (target side): a pending claim whose link has EXPIRED survives', async () => {
-      const email = `m6-${crypto.randomUUID().slice(0, 8)}@example.com`;
-      const aged = uniqueUniverse();
-      await claimUniverse(SELF, aged, email);
-      // Age its link past MAGIC_LINK_TTL — the clock moves for the Worker AND the DO under
-      // vitest-plugin, so the row's own expiry check is what decides.
-      await (runInDurableObject as any)(getRegistry(), (_i: any, c: any) => {
-        c.storage.sql.exec("UPDATE MagicLinks SET expiresAt = '2020-01-01T00:00:00.000Z' WHERE universeGalaxyStarId = ?", aged);
-      });
-
-      const fresh = uniqueUniverse();
-      await clickLink(SELF, await claimUniverse(SELF, fresh, email)); // the claim page's Accept
-
-      // An un-consumable claim is nobody's live intention — retiring it would be destruction with
-      // no user act behind it at all. Reds if the TTL conjunct is dropped.
-      expect(await scopeRows()).toContain(aged);
-    });
   });
 });
 
@@ -520,7 +360,7 @@ describe('scope deletion — sub-first, fail-closed (M2)', () => {
 
     // … and the delete SUCCEEDS. Reds against the removed `409 scope_in_use`.
     const executed = await getRegistry().executeScopeDeletion(uni, claims) as any;
-    // The universe and the first app its claim wrote beneath it.
+    // The universe and its first app, founded with it.
     expect(executed.affected.map((a: any) => a.instanceName).sort())
       .toEqual([uni, `${uni}.first`, `${uni}.first.dev`]);
   });
@@ -553,8 +393,8 @@ describe('getScopesForProfile — only ACCEPTED memberships confer scope authori
   /**
    * The Profile DO's scoped-admin branch passes when the caller administers any scope
    * `getScopesForProfile` returns, and a profile is a GLOBAL object — so without an acceptance
-   * predicate, authority over one is manufacturable: claim a Universe (unauthenticated, Turnstile
-   * only) → invite any address you can guess → you now "administer a scope that profile touches".
+   * predicate, authority over one is manufacturable: found a Universe (anyone may) → invite
+   * any address you can guess → you now "administer a scope that profile touches".
    *
    * ⚠️ **Every step is now a real path — there is no simulated convergence left.** An earlier revision
    * had to converge the invited row's `profileId` onto the victim's by hand, because the mint gave each
@@ -743,7 +583,7 @@ describe('verification is per-ADDRESS, acceptance is per-MEMBERSHIP', () => {
   /**
    * One person's two memberships resolve to ONE `profileId`, observed where a user observes it — the
    * claim on the JWT after each identity completes a real login through a genuinely different path
-   * (an open Universe claim, then an admin's invite).
+   * (founding an account, then an admin's invite).
    *
    * ⚠️ **This is the in-lane equivalent of the first-mover criterion, written after its `/live`
    * justification expired.** That justification was "pool-workers can only assert this by hand-seeding
@@ -757,8 +597,8 @@ describe('verification is per-ADDRESS, acceptance is per-MEMBERSHIP', () => {
     const own = uniqueUniverse();
     const other = uniqueUniverse();
 
-    // Path 1: an open Universe claim, then a real login.
-    const viaClaim = await foundUniverse(SELF, own, email);
+    // Path 1: the signup form.
+    const viaSignup = await foundUniverse(SELF, own, email);
 
     // Path 2: an admin of a DIFFERENT universe invites the same address; the invitee logs in for real.
     const admin = await foundUniverse(SELF, other, `adm-${crypto.randomUUID().slice(0, 8)}@example.com`);
@@ -766,8 +606,8 @@ describe('verification is per-ADDRESS, acceptance is per-MEMBERSHIP', () => {
 
     // Reds against a mint that writes a fresh `Emails.profileId` on the second path instead of reusing
     // the existing address row.
-    expect(viaInvite.parsed.profileId).toBe(viaClaim.parsed.profileId);
-    expect(viaInvite.parsed.sub).not.toBe(viaClaim.parsed.sub); // distinct memberships, one person
+    expect(viaInvite.parsed.profileId).toBe(viaSignup.parsed.profileId);
+    expect(viaInvite.parsed.sub).not.toBe(viaSignup.parsed.sub); // distinct memberships, one person
   });
 
   /**

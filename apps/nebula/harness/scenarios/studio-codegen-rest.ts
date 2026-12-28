@@ -50,7 +50,7 @@ export const bootVars = { DEBUG: 'lmz.mesh.lmzApi.dispatchEnvelope,nebula.Galaxy
 export const needsGalaxy = true;
 
 /** A galaxy of this scenario's own, never shared, since codegen writes source: a leased kept app
- *  deployed, reset to a fresh claim, or a fresh `test-` app locally. */
+ *  deployed, reset to a fresh signup, or a fresh `test-` app locally. */
 let SCOPE: string;
 
 /** A cold model turn lives inside this budget. */

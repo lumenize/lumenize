@@ -22,10 +22,10 @@
  *  5. **The app's deletion clears both, and builds none of its Stars again.** Sally's page was
  *     subscribed, and its row names the `.dev` Star, which a push would construct empty. *Reds if the
  *     Profile is left as it was, or if clearing it tells its subscribers.*
- *  6. **The app is claimed again, and its agent is "Agent" with no picture.** *Reds if a deletion
+ *  6. **The app is created again, and its agent is "Agent" with no picture.** *Reds if a deletion
  *     leaves the picture and a creation writes only the name.*
  *
- * It claims an app of its own, since a leased app's reset leaves the agent's Profile alone.
+ * It founds an app of its own, since a leased app's reset leaves the agent's Profile alone.
  * `needsContainer = false`.
  */
 import assert from 'node:assert/strict';
@@ -145,7 +145,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(rebuilt.length, 0, `${dev} must not start again once it was wiped`);
     });
 
-    await limb('limb 6 — the app claimed again has an agent called "Agent", with no picture', async () => {
+    await limb('limb 6 — the app created again has an agent called "Agent", with no picture', async () => {
       await onAccount.client.scopes.createGalaxy(account, 'groceries');
       assert.deepEqual(await read(onAccount, agentOf(app)), { name: 'Agent' }, 'the agent of the app\'s second life');
     });

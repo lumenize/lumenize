@@ -45,7 +45,7 @@ describe.runIf(HAS_DOCKER)('Studio UI smoke (wrangler dev + Docker)', () => {
   let testToken: string;
   /** Authenticated context, shared by the narrative steps. */
   let authed: { ctx: BrowserContext; page: Page } | null = null;
-  /** The owner's session from the claim, so the codegen step can preview a held-back build. */
+  /** The owner's session from the signup, so the codegen step can preview a held-back build. */
   let ownerSession: { refreshToken: string; authScope: string } | null = null;
 
   beforeAll(async () => {

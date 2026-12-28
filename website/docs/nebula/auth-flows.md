@@ -73,7 +73,7 @@ sequenceDiagram
     rect rgba(255, 235, 200, 0.3)
         Note over P,N: 3. Submit the form — found the account, and sign its founder in
         P->>W: POST /auth/signup { email, nickname, account and app names and addresses }
-        W->>R: claimUniverseWithTicket(ticketHash, form)
+        W->>R: foundAccount(ticketHash, form)
         Note over R: refuse a ticket for another email than the form shows<br/>write the universe, its first app and that app's .dev Star<br/>write the founder's admin membership, taken up<br/>prove the mailbox, and cancel the email's other signup links
         R-->>W: the founder's sub
         W->>R: recordSessions
@@ -138,7 +138,7 @@ sequenceDiagram
     end
 ```
 
-Home, at `https://platform.lumenize.dev/home`, lists every membership of each person the browser's cookies name, whichever browser accepted it. It reads them by cookie through `POST /auth/home-summary`, never by token, and each row links to its scope's host. A row no cookie in this browser covers is marked "Sign in again", and goes through login on its way to that host. An account claimed and not yet accepted is accepted here too, and its Accept goes to the account's page, as its emailed link's does. A login with no page to return to lands on `https://platform.lumenize.dev/`, which shows Home too, except that it takes someone with only one place to go straight there.
+Home, at `https://platform.lumenize.dev/home`, lists every membership of each person the browser's cookies name, whichever browser accepted it. It reads them by cookie through `POST /auth/home-summary`, never by token, and each row links to its scope's host. A row no cookie in this browser covers is marked "Sign in again", and goes through login on its way to that host. A membership not yet taken up is accepted here too, and its Accept goes to its scope's page, as its emailed link's does. A login with no page to return to lands on `https://platform.lumenize.dev/`, which shows Home too, except that it takes someone with only one place to go straight there.
 
 :::tip[Bookmarked URLs]
 

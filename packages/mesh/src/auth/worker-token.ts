@@ -39,7 +39,7 @@ import type {
   LinkRefusal, AuthClaims, CurrentSession, RefreshPut, RefreshTokenKV, ScopeLifecycleHooks, SessionCookie, SignupTicketView, TicketRefusal,
 } from './types';
 import { PLATFORM_PAGES } from './platform-pages';
-import type { AuthRegistry, StandingAcceptance, TicketClaimResult } from './auth-registry';
+import type { AuthRegistry, StandingAcceptance, FoundingResult } from './auth-registry';
 import { checkedReturnTo, deploymentOrigin, hostOrigin, parseHost, personaAddress, personaMailDomain, personaSlugOfAddress, platformOrigin } from './hosts';
 import type { HostTarget } from './hosts';
 import { waitUntil } from 'cloudflare:workers';
@@ -209,8 +209,8 @@ function expiredRefreshCookie(scope: string): string {
 }
 
 /**
- * The signup ticket's cookie, short-lived by {@link SIGNUP_TICKET_TTL}. `HttpOnly` and `Strict`: the
- * signup page's own script cannot read it, and the browser presents it only to the claim on this host.
+ * The signup ticket's cookie, short-lived by {@link SIGNUP_TICKET_TTL}. `HttpOnly` and `Strict`: no
+ * script can read it, and a browser sends it only for a request that starts on our own site.
  */
 function signupTicketCookie(rawTicket: string): string {
   return `${SIGNUP_TICKET_COOKIE}=${rawTicket}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SIGNUP_TICKET_TTL}`;
@@ -493,14 +493,12 @@ function proofRefused({ refused }: LinkRefusal | TicketRefusal): Response {
  * link: proves the mailbox, sets one refresh cookie per membership, accepts the pending membership at
  * the link's scope through the one acceptance helper, and answers where to go, `return_to` or Home.
  *
- * The link is spent once the sessions are recorded, whatever the acceptance then answers, so a
- * failure before that leaves it live for a retry, and a refused Accept leaves nothing to replay. A
- * spent link is refused here as well as on the page, since a token from browser history or a
- * forwarded mail can be posted without the page. An Accept the cap refuses still sets the cookies a
- * consume sets and answers 403 with the cap's message, leaving the membership pending.
+ * The link is spent once the sessions are recorded, so a failure before that leaves it live for a
+ * retry. A spent link is refused here as well as on the page, since a token from browser history or a
+ * forwarded mail can be posted without the page.
  *
  * Placement: for a person this request is their own, from the page their browser rendered, so the first
- * touch of anything it reaches — the Profile behind a display-name write, the scopes a claim's first
+ * touch of anything it reaches — the Profile behind a display-name write, the Star a claim's first
  * acceptance wipes — comes from them rather than from a scanner that fetched the link.
  */
 export async function handleMagicLinkConsume(
@@ -537,14 +535,7 @@ export async function handleMagicLinkConsume(
   // The link's own pending membership is the one its page offered to accept.
   const pending = plan.linkScope === undefined ? undefined
     : plan.memberships.find((m) => m.universeGalaxyStarId === plan.linkScope && !m.accepted);
-  if (pending) {
-    const outcome = await settleAcceptance(env, hooks, pending.sub, 'link', body);
-    if (outcome.outcome === 'refused') {
-      return new Response(JSON.stringify({ error: outcome.reason, error_description: outcome.message }), {
-        status: 403, headers,
-      });
-    }
-  }
+  if (pending) await settleAcceptance(env, hooks, pending.sub, 'link', body);
   return new Response(JSON.stringify({ redirect: plan.returnTo ?? PLATFORM_PAGES.arrival }), { status: 200, headers });
 }
 
@@ -759,7 +750,6 @@ export async function handleAcceptMembership(
   if (session instanceof Response) return session;
   const result = await settleAcceptance(env, hooks, session.record.sub, 'refresh-cookie', body);
   if (result.outcome === 'not-found') return errorResponse(404, 'not_found', 'No such membership');
-  if (result.outcome === 'refused') return errorResponse(403, result.reason, result.message);
   return Response.json({ accepted: result.outcome === 'accepted', scope: session.record.universeGalaxyStarId });
 }
 
@@ -838,7 +828,7 @@ const SIGNUP_NAMES = {
 /** What a browser hears when its ticket has expired, was ended, or founded an account since deleted. */
 const SIGNUP_TICKET_GONE = 'Your account may already exist. Sign in to check, or ask for a new link.';
 
-type SignupRefusal = Exclude<TicketClaimResult, { ok: true }>;
+type SignupRefusal = Exclude<FoundingResult, { ok: true }>;
 
 /** What an address no host can spell says beside its field. */
 const UNUSABLE_ADDRESS =
@@ -972,17 +962,17 @@ async function foundAccount(
 ): Promise<Response> {
   const operationId = crypto.randomUUID();
   const { slug, appSlug, email } = form;
-  const claimed = await registry(env).claimUniverseWithTicket(ticketHash, { slug, appSlug, email, operationId }) as TicketClaimResult;
-  if (!claimed.ok) {
-    const { ok, reason, ...details } = claimed;
-    const host = 'account' in claimed ? new URL(hostOrigin({ kind: 'scope', scope: claimed.account }, deploymentOrigin(env))).host : '';
+  const founded = await registry(env).foundAccount(ticketHash, { slug, appSlug, email, operationId }) as FoundingResult;
+  if (!founded.ok) {
+    const { ok, reason, ...details } = founded;
+    const host = 'account' in founded ? new URL(hostOrigin({ kind: 'scope', scope: founded.account }, deploymentOrigin(env))).host : '';
     const { status, field, words } = SIGNUP_REFUSALS[reason];
     return errorResponse(status, reason, words({ shown: email, host }), { ...details, ...(field ? { field } : {}) });
   }
 
   // Everything below names the account and app the Registry answered with, never the form's: a form
   // sent again may carry an address edited since.
-  const { sub, galaxy, acceptance } = claimed;
+  const { sub, galaxy, acceptance } = founded;
   const account = acceptance.scope;
   const [refreshToken] = await openSessions(env, [sub], operationId);
   await carryOutAcceptance(env, hooks, sub, acceptance, { nickname: form.nickname }, operationId);

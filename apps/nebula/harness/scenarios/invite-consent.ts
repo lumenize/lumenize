@@ -31,9 +31,9 @@
  *  6. **Reading the card reads the invitee's names from a Profile nobody has written, without
  *     failing.** No card read logs `display-name read failed` before its own `card answered`.
  *     *Reds against `readDisplayNames` reading a table a never-written Profile does not have.*
- *  7. **The harness accepts with a nickname, as the consent screen does, and only once.** A claim
- *     through `provisionAndLogin` leaves a Profile whose nickname is the one its consent sent, and a
- *     later login naming another nickname leaves it as it was. *Reds when the claim's consume sends
+ *  7. **The harness signs up with a nickname, as the form does, and only once.** An account founded
+ *     through `provisionAndLogin` leaves a Profile whose nickname is the one its form sent, and a
+ *     later login naming another nickname leaves it as it was. *Reds when the form writes
  *     no names: the Profile has no nickname; and when a login accepts a membership already taken up:
  *     the second nickname replaces the first.*
  *
@@ -199,14 +199,14 @@ export async function run(stack: DevStack): Promise<void> {
     const reader = await connectDriver(stack, { scope: universe, session: { accessToken: login.accessToken, sub: login.sub } });
     try {
       const nicknameNow = async () => (await reader.client.lmz.callAsync('PROFILE', profileId, reader.client.ctn<Profile>().read()) as { value: { nickname?: string } }).value.nickname;
-      assert.equal(await nicknameNow(), nicknameFor(email), 'a claim through provisionAndLogin must leave the nickname its consent sent');
+      assert.equal(await nicknameNow(), nicknameFor(email), 'an account founded through provisionAndLogin must leave the nickname its form sent');
       // A person's re-login meets no consent, so it changes none of their names.
       await loginViaEmail({ baseUrl: origin, authScope: universe, email, testToken, nickname: 'Someone Else' });
       assert.equal(await nicknameNow(), nicknameFor(email), 'a later login must leave the nickname as it was');
     } finally {
       reader.dispose();
     }
-    console.error('  ✓ limb 7 — the claim left the nickname its consent sent, and a later login left it as it was');
+    console.error('  ✓ limb 7 — the signup form left the nickname it sent, and a later login left it as it was');
   }
 
   console.error('  ── an invitation is an offer: a page that changes nothing, then consent');

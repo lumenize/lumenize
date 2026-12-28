@@ -19,16 +19,12 @@
  * enough that speed is never a reason to drop to a lower rung.
  */
 import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
-import { MeshClient, SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
+import { MeshClient, SIGNUP_TICKET_COOKIE, hostOrigin } from '@lumenize/mesh/client';
 import { NebulaClient, ABOUT_ID } from '@lumenize/resources/client';
-import { hostOrigin } from '@lumenize/mesh/client';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 
 /** Cookie-aware fetch. `@lumenize/testing`'s `Browser` satisfies this, as does global `fetch`. */
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
-
-/** The instance tag a SCOPE-LESS magic link's mail carries — mirrors `SCOPELESS_INSTANCE_TAG`. */
-const SCOPELESS_TAG = '_scopeless';
 
 export interface EmailLoginOptions {
   /**
@@ -102,7 +98,7 @@ const MAILBOX_LOCK_STALE_MS = 180_000;
 const MAILBOX_LOCK_WAIT_MS = 300_000;
 
 /**
- * Run one email round trip (arm the waiter, ask for the mail, consume its link) with no other round
+ * Run one email round trip (arm the waiter, ask for the mail, read its link) with no other round
  * trip to the same address in flight on this machine. Two waiters on one address both resolve with
  * the first mail, so two concurrent sign-ins as a shared address, such as a deployed sweep's shared
  * app owner at `--concurrency=2`, click one link twice and the second gets `link_used` (2026-10-07).
@@ -138,6 +134,37 @@ async function withMailbox<T>(email: string, fn: () => Promise<T>): Promise<T> {
   } finally {
     rmSync(lock, { recursive: true, force: true });
   }
+}
+
+/** Where a round trip's link comes from ({@link EmailLoginOptions}), and what reading it needs. */
+type LinkSource = Pick<EmailLoginOptions, 'channel' | 'timeout'> & { testToken?: string };
+
+/**
+ * The link mailed to `email` once `ask` has asked for it: out of the letter that arrives, or out of
+ * the answer in test mode. `null` when `ask` answers `null`, since then nothing was mailed.
+ *
+ * ⚠️ **The waiter filters on the recipient alone.** A letter's `instance` tag depends on which route
+ * sent it, and an `ask` that falls back to another route is mailed under another tag.
+ */
+async function mailedLink(
+  email: string, { channel = 'email', testToken, timeout = 60_000 }: LinkSource, ask: () => Promise<string | null | undefined>,
+): Promise<string | null> {
+  if (channel === 'test-mode') {
+    const link = await ask();
+    if (link === undefined) {
+      throw new Error("channel 'test-mode' but no magicLinkUrl came back: AUTH_TEST_MODE must be \"true\" on the Worker");
+    }
+    return link;
+  }
+  if (!testToken) throw new Error("channel 'email' reads the letter from the email-test Worker, which needs testToken");
+  return withMailbox(email, async () => {
+    const waiter = waitForEmail({ testToken, to: email, timeout });
+    try {
+      return await ask() === null ? null : extractMagicLink(await waiter.emailPromise);
+    } finally {
+      waiter.cleanup();
+    }
+  });
 }
 
 /** Every refresh cookie's name: the prefix, then the membership's scope. */
@@ -202,7 +229,7 @@ export async function lookupLink(link: string, fetchImpl: FetchLike = fetch): Pr
 /**
  * Press a link's page's button — the page's same-origin `POST /auth/magic-link`, on the host the
  * link names, as sent. The page's own `GET` changes nothing, so this is the one request that
- * consumes. For a link that opens a pending membership — a claim's or an invite's — it is the
+ * consumes. For a link that opens a pending membership — a Star claim's or an invite's — it is the
  * consent screen's Accept, and `body` carries the names the screen collects.
  */
 export async function consumeLink(
@@ -213,22 +240,30 @@ export async function consumeLink(
 }
 
 /**
- * Submit the signup form as its page does, holding the ticket `proved` handed over: the answer to
- * the pressed button of a link whose address has no account ({@link consumeLink}). A name left out
- * is its slug made into words. The harness deletes the account it founds.
+ * Submit the signup form as its page does, holding the ticket `proved` handed over: a signup link's
+ * trade ({@link tradeSignupLink}), or the pressed button of a sign-in link whose address has no account
+ * ({@link consumeLink}). A name left out is its slug made into words. The harness deletes the account
+ * it founds.
  */
 export async function submitSignup(
   baseUrl: string, proved: Response,
   form: { email: string; slug: string; appSlug: string; nickname?: string; accountName?: string; appName?: string },
+  fetchImpl: FetchLike = fetch,
 ): Promise<Response> {
   const ticket = setCookieHeaders(proved).map((c) => c.split(';')[0]!).find((c) => c.startsWith(`${SIGNUP_TICKET_COOKIE}=`));
-  if (!ticket) throw new Error(`the link's button set no signup ticket (${proved.status})`);
-  const res = await fetch(`${baseUrl.replace(/\/$/, '')}/auth/signup`, {
+  if (!ticket) throw new Error(`the link set no signup ticket (${proved.status}): ${(await proved.clone().text()).slice(0, 200)}`);
+  const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/auth/signup`, {
     method: 'POST', headers: { ...FROM_THE_PAGE, Cookie: ticket },
     body: JSON.stringify({ nickname: HARNESS_NICKNAME, accountName: nameOfSlug(form.slug), appName: nameOfSlug(form.appSlug), ...form }),
   });
-  if (res.ok) claimedUniverses.push({ universe: form.slug, email: form.email });
+  if (res.ok) recordFoundedAccount(form.slug, form.email);
   return res;
+}
+
+/** What the signup page does with the link it was opened from: trade its token for a signup ticket. */
+export function tradeSignupLink(link: string, fetchImpl: FetchLike = fetch): Promise<Response> {
+  const { origin, token } = linkParts(link);
+  return fetchImpl(`${origin}/auth/signup-ticket/from-link`, { method: 'POST', headers: FROM_THE_PAGE, body: JSON.stringify({ token }) });
 }
 
 /** The nickname a caller of {@link acceptMembership} or {@link submitSignup} sends when it names none. */
@@ -239,7 +274,7 @@ const HARNESS_NICKNAME = 'Harness';
  * with the nickname Home's consent card collects, which the accept writes to the Profile.
  *
  * A plain login link places a pending membership's cookie without accepting it, which is what this
- * is for; a claim's or an invite's own link accepts as it is consumed. An already-accepted
+ * is for; a Star claim's or an invite's own link accepts as it is consumed. An already-accepted
  * membership changes nothing but the names it carries. `null` sends the scope alone, which no
  * consent screen does.
  */
@@ -320,14 +355,7 @@ export async function acceptInviteAndLogin(options: {
 }): Promise<{ refreshToken: string; clicked: Response }> {
   const { inviteLink, scope, fetchImpl = fetch } = options;
   const clicked = await consumeLink(inviteLink, fetchImpl, options.names ?? {});
-  const refreshToken = refreshTokenForScope(setCookieHeaders(clicked), scope);
-  if (!refreshToken) {
-    throw new Error(
-      `the invite's Accept (${clicked.status}) set no refresh cookie for "${scope}": ` +
-      `${(await clicked.clone().text().catch(() => '')).slice(0, 200)}`,
-    );
-  }
-  return { refreshToken, clicked };
+  return { refreshToken: await cookieFor(clicked, scope), clicked };
 }
 
 /** Read Set-Cookie across runtimes — `getSetCookie()` in Node/workerd, single header elsewhere. */
@@ -359,40 +387,107 @@ export function setCookieHeaders(res: Response): string[] {
 
 
 /**
- * Every universe {@link requestUniverseClaim} or {@link submitSignup} wrote in this process, with the
- * address that claimed it. The `/live` harness deletes the accepted ones when a scenario ends, which hands
- * back the certificate pack each claim's first app ordered (`harness/lib/shared-app.ts`); nothing
- * else reads it.
+ * Every account this process founded, with its founder's address. The `/live` harness deletes them
+ * when a scenario ends, which hands back the certificate pack each one's first app ordered
+ * (`harness/lib/shared-app.ts`); nothing else reads it.
  */
-export const claimedUniverses: Array<{ universe: string; email: string }> = [];
+export const foundedAccounts: Array<{ universe: string; email: string }> = [];
+
+/** Note an account the signup form founded, once however often the form is sent. */
+export function recordFoundedAccount(universe: string, email: string): void {
+  if (!foundedAccounts.some((a) => a.universe === universe)) foundedAccounts.push({ universe, email });
+}
+
+/** Keep `universe` past the scenario that founded it: an account the run or the target shares. */
+export function keepFoundedAccount(universe: string): void {
+  const at = foundedAccounts.findIndex((a) => a.universe === universe);
+  if (at >= 0) foundedAccounts.splice(at, 1);
+}
+
+/** Who asks for a letter, and how it gets past Turnstile. */
+interface LetterRequest { baseUrl: string; fetchImpl?: FetchLike; bypassToken?: string }
+
+/** `POST` a request that mails a letter, past Turnstile where `bypassToken` says how. */
+function postForLetter(
+  route: 'email-signup-link' | 'email-magic-link' | 'claim-star', body: Record<string, unknown>,
+  { baseUrl, fetchImpl = fetch, bypassToken }: LetterRequest,
+): Promise<Response> {
+  return fetchImpl(`${baseUrl.replace(/\/$/, '')}/auth/${route}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(bypassToken ? { [BYPASS_HEADER]: bypassToken } : {}) },
+    body: JSON.stringify(body),
+  });
+}
+
+/** The link in such a request's answer, which only a Worker in test mode puts there. */
+async function linkInAnswer(res: Response, what: string): Promise<string | undefined> {
+  // 403 here usually means Turnstile blocked us: a missing or stale bypassToken.
+  if (!res.ok) throw new Error(`${what} ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  return ((await res.json()) as { magicLinkUrl?: string }).magicLinkUrl;
+}
+
+/** `POST email-signup-link`, as the signup page asks for its letter. Returns the link in test mode, and
+ *  `undefined` otherwise, when it arrives by email. A waiter tags it `_scopeless`. */
+export async function requestSignupLink(options: LetterRequest & { email: string }): Promise<string | undefined> {
+  return linkInAnswer(await postForLetter('email-signup-link', { email: options.email }, options), 'email-signup-link');
+}
+
+/** An account to found, by the names and addresses its founder types. A name left out is its slug made
+ *  into words, and a nickname left out is the address's local part. */
+type FoundingOptions = Omit<EmailLoginOptions, 'authScope' | 'testToken' | 'email' | 'nickname'> & {
+  email: string; universe: string; appSlug: string; testToken?: string;
+  nickname?: string; accountName?: string; appName?: string;
+};
+
+/** Send the form with the ticket `proved` handed over ({@link submitSignup}). `null` when the address is taken. */
+async function foundWith(proved: Response, options: FoundingOptions): Promise<EmailSession | null> {
+  const { baseUrl, universe, appSlug, email, fetchImpl = fetch, nickname, accountName, appName } = options;
+  const res = await submitSignup(baseUrl, proved, {
+    email, slug: universe, appSlug, nickname: nickname ?? nicknameFor(email)!,
+    ...(accountName ? { accountName } : {}), ...(appName ? { appName } : {}),
+  }, fetchImpl);
+  if (res.ok) return sessionFrom(res, universe, email);
+  const refusal = await res.text();
+  if (/"error":"(slug_taken|already_yours)"/.test(refusal)) return null;
+  throw new Error(`signup ${res.status} for ${universe}: ${refusal.slice(0, 200)}`);
+}
 
 /**
- * POST `claim-universe` — the one open, admin-minting entry point, which writes the account and its
- * first app, `{universe}.{appSlug}` with its `.dev` Star. Returns the magic-link URL in test mode,
- * `undefined` in email mode (the link arrives by email instead), or `null` when the slug is
- * **already claimed** (409).
- *
- * ⚠️ 409 is legitimate and common, not an error: one admin backing several clients claims
- * once, then re-logs-in. Callers fall through to an ordinary login. It is NOT silently
- * swallowed — if the universe was claimed by a *different* email, no identity exists for
- * this one and the login fails visibly at consume.
+ * Found an account and its first app, `{universe}.{appSlug}` with its `.dev` Star, as a person does
+ * from the signup page: the letter it mails, its link traded for a ticket, and the form. Submitting the
+ * form is the acceptance, so its answer already holds the session. `null` when the address is taken, by
+ * `email` or by anyone.
  */
-export async function requestUniverseClaim(options: {
-  baseUrl: string; universe: string; appSlug: string; email: string;
-  fetchImpl?: FetchLike; bypassToken?: string;
-}): Promise<string | null | undefined> {
-  const { baseUrl, universe, appSlug, email, fetchImpl = fetch, bypassToken } = options;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (bypassToken) headers[BYPASS_HEADER] = bypassToken;
-  const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/auth/claim-universe`, {
-    method: 'POST', headers, body: JSON.stringify({ slug: universe, appSlug, email }),
-  });
-  if (res.status === 409) return null;
-  if (!res.ok) {
-    throw new Error(`claim-universe ${res.status}: ${(await res.text()).slice(0, 200)}`);
+export async function foundAccount(options: FoundingOptions): Promise<EmailSession | null> {
+  const { baseUrl, email, fetchImpl, bypassToken } = options;
+  const link = await mailedLink(email, options, () => requestSignupLink({ baseUrl, email, fetchImpl, bypassToken }));
+  return foundWith(await tradeSignupLink(link!, fetchImpl), options);
+}
+
+/**
+ * Sign in to the account `universe`, or found it where it does not stand yet, from the one letter the
+ * login page mails. The answer to its link's button says which. A cookie for the account signs in. A
+ * person with no membership anywhere gets a signup ticket, and one who is a member elsewhere trades a
+ * session for theirs, as Home's "Create a new account" does. Throws when somebody else holds the address.
+ */
+export async function signInOrFound(options: FoundingOptions): Promise<{ session: EmailSession; founded: boolean }> {
+  const { baseUrl, universe, email, fetchImpl = fetch, bypassToken } = options;
+  const link = await mailedLink(email, options, () => requestMagicLink({ baseUrl, email, fetchImpl, bypassToken }));
+  const pressed = await consumeLink(link!, fetchImpl);
+  const cookies = setCookieHeaders(pressed);
+  if (refreshTokenForScope(cookies, universe)) {
+    const session = await sessionFrom(pressed, universe, email);
+    await acceptIfPending(baseUrl, session.refreshToken, universe, fetchImpl, nicknameFor(email, options.nickname));
+    return { session, founded: false };
   }
-  claimedUniverses.push({ universe, email });
-  return ((await res.json()) as { magicLinkUrl?: string }).magicLinkUrl;
+  const elsewhere = cookies.find((c) => c.startsWith(REFRESH_COOKIE_PREFIX))?.split(';')[0];
+  const proved = !elsewhere ? pressed : await fetchImpl(`${baseUrl.replace(/\/$/, '')}/auth/signup-ticket/from-session`, {
+    method: 'POST', headers: { ...FROM_THE_PAGE, Cookie: elsewhere },
+    body: JSON.stringify({ scope: elsewhere.slice(REFRESH_COOKIE_PREFIX.length, elsewhere.indexOf('=')) }),
+  });
+  const session = await foundWith(proved, options);
+  if (!session) throw new Error(`"${universe}" stands already, and ${email} holds no membership there`);
+  return { session, founded: true };
 }
 
 /**
@@ -410,23 +505,14 @@ export async function requestUniverseClaim(options: {
  * names no scope cannot tag its mail with one, and a mis-tagged waiter hangs for its full timeout
  * and reads as a slow boot.
  */
-export async function requestMagicLink(options: {
-  baseUrl: string; email: string;
-  fetchImpl?: FetchLike; bypassToken?: string;
+export async function requestMagicLink(options: LetterRequest & {
+  email: string;
   /** A page on this deployment to come back to — checked by the server, which stores it with the link. */
   returnTo?: string;
 }): Promise<string | undefined> {
-  const { baseUrl, email, fetchImpl = fetch, bypassToken, returnTo } = options;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (bypassToken) headers[BYPASS_HEADER] = bypassToken;
-  const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/auth/email-magic-link`, {
-    method: 'POST', headers, body: JSON.stringify({ email, ...(returnTo ? { return_to: returnTo } : {}) }),
-  });
-  if (!res.ok) {
-    // 403 here usually means Turnstile blocked us — a missing/stale bypassToken.
-    throw new Error(`email-magic-link ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  }
-  return ((await res.json()) as { magicLinkUrl?: string }).magicLinkUrl;
+  const { email, returnTo } = options;
+  const res = await postForLetter('email-magic-link', { email, ...(returnTo ? { return_to: returnTo } : {}) }, options);
+  return linkInAnswer(res, 'email-magic-link');
 }
 
 /**
@@ -438,28 +524,19 @@ export async function requestMagicLink(options: {
  * ⚠️ Requires the parent galaxy to exist, and refuses reserved environment slugs (`dev`). Nobody
  * founds a `{u}.{g}.dev` workspace — it is born with its galaxy — so drive it from a covering admin.
  */
-export async function requestStarClaim(options: {
-  baseUrl: string; universeGalaxyStarId: string; email: string;
-  fetchImpl?: FetchLike; bypassToken?: string;
-}): Promise<string | null | undefined> {
-  const { baseUrl, universeGalaxyStarId, email, fetchImpl = fetch, bypassToken } = options;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (bypassToken) headers[BYPASS_HEADER] = bypassToken;
-  const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/auth/claim-star`, {
-    method: 'POST', headers, body: JSON.stringify({ universeGalaxyStarId, email }),
-  });
-  if (res.status === 409) return null;
-  if (!res.ok) {
-    throw new Error(`claim-star ${res.status} for ${universeGalaxyStarId}: ${(await res.text()).slice(0, 200)}`);
-  }
-  return ((await res.json()) as { magicLinkUrl?: string }).magicLinkUrl;
+export async function requestStarClaim(
+  options: LetterRequest & { universeGalaxyStarId: string; email: string },
+): Promise<string | null | undefined> {
+  const { universeGalaxyStarId, email } = options;
+  const res = await postForLetter('claim-star', { universeGalaxyStarId, email }, options);
+  return res.status === 409 ? null : linkInAnswer(res, `claim-star of ${universeGalaxyStarId}:`);
 }
 
 /**
  * Provision a tenant Star and log in AS ITS FOUNDER — a real, star-scoped session whose refresh
  * cookie is `__Host-refresh-token.{u}.{g}.{s}` and whose token carries an **exact-star** `authScope`.
  *
- * This is what {@link provisionAndLogin} cannot give you. That helper climbs: it claims the
+ * This is what {@link provisionAndLogin} cannot give you. That helper climbs: it founds the
  * *universe* and returns a universe-admin token whose scope `{u}` merely *covers* the star. The
  * difference is not cosmetic — a universe admin is admin everywhere above the star too, so any test
  * asserting confinement passes vacuously under it (ADR-015). Use this wherever the fixture means "an
@@ -474,15 +551,13 @@ export async function requestStarClaim(options: {
 export async function provisionStarAdmin(
   options: Omit<EmailLoginOptions, 'authScope'> & {
     scope: string;
-    /** Who owns the account above, when it exists already, such as a `/live` run's shared app;
-     *  otherwise a stranger, `owner-{email}`, claims it. */
-    ownerEmail?: string;
-    /** The names the owner writes on the account and app above, passed to {@link provisionAndLogin}. */
-    names?: false | { account?: string; app?: string };
+    /** Whether the app above stands already, such as a `/live` run's shared one. Otherwise a stranger,
+     *  `owner-{email}`, founds it. A claim is open, so nobody signs in to an app that stands. */
+    appStands?: boolean;
   },
 ): Promise<{ accessToken: string; sub: string; session: EmailSession }> {
   // `nickname` is the Star's admin's, never the owner's above it, so it stays out of `rest`.
-  const { scope, baseUrl, testToken, fetchImpl = fetch, bypassToken, timeout, ownerEmail, nickname: _starAdminNickname, ...rest } = options;
+  const { scope, baseUrl, testToken, fetchImpl = fetch, bypassToken, timeout, appStands, nickname: _starAdminNickname, ...rest } = options;
   const email = options.email ?? uniqueTestEmail();
   const origin = baseUrl.replace(/\/$/, '');
   const parts = scope.split('.');
@@ -490,69 +565,30 @@ export async function provisionStarAdmin(
     throw new Error(`provisionStarAdmin needs a 3-segment star scope, got "${scope}"`);
   }
   const [universe, galaxy] = parts;
-  const useEmail = (options.channel ?? 'email') === 'email';
 
   // 1–2. The universe + galaxy above the star, provisioned by the universe admin (a DIFFERENT
   //      identity from the star-scoped admin — which is the point: the star-scoped admin is a stranger).
   //      ⚠️ On a fetch of its own, never the caller's: a different person is a different browser, and
   //      a browser holding the owner's cookie gets the owner's token on every page beneath, since
   //      the refresh picks the broadest admin membership the cookies reach.
-  await provisionAndLogin({
-    ...rest, baseUrl, testToken, bypassToken, timeout, fetchImpl: fetch,
-    scope: `${universe}.${galaxy}`, email: ownerEmail ?? `owner-${email}`,
-  });
-
-  // 3. Claim the star as the tenant. Open — no admin in the loop, no token needed.
-  // ⚠️ **No `instance` filter, because the branch below decides the tag and it has not run yet.**
-  // A claim issues its own link tagged with the star; the 409 fallback sends a SCOPE-LESS one
-  // tagged `_scopeless`. Arming on either tag makes the other branch wait out the full timeout —
-  // which is what it did, silently, for every already-claimed star. The unique recipient is the
-  // discriminator here; `instance` was only ever a concurrency filter, and it cannot be applied
-  // before the thing it filters on is known.
-  const session = await withMailbox(email, async (): Promise<EmailSession> => {
-  const waiter = useEmail
-    ? waitForEmail({ testToken, to: email, timeout: timeout ?? 60_000 })
-    : undefined;
-  try {
-    const claimed = await requestStarClaim({
-      baseUrl: origin, universeGalaxyStarId: scope, email, fetchImpl, bypassToken,
+  if (!appStands) {
+    await provisionAndLogin({
+      ...rest, baseUrl, testToken, bypassToken, timeout, fetchImpl: fetch,
+      scope: `${universe}.${galaxy}`, email: `owner-${email}`,
     });
-    // 409 — already claimed (a second Browser for the same admin). An ordinary login works,
-    // because a claimed Star HAS an identity.
-    const rawLink = claimed === null
-      ? await requestMagicLink({ baseUrl: origin, email, fetchImpl, bypassToken })
-      : claimed;
-
-    let link: string;
-    if (useEmail) {
-      link = extractMagicLink(await waiter!.emailPromise);
-    } else {
-      if (!rawLink) {
-        throw new Error(
-          "channel 'test-mode' but no magicLinkUrl came back — " +
-          'AUTH_TEST_MODE must be "true" on the worker for this channel',
-        );
-      }
-      link = rawLink;
-    }
-    // The claim's page is its consent screen, so its Accept consumes and accepts, with the nickname
-    // the screen collects; the plain-login fallback places the cookie, and Home offers its Accept
-    // only while the membership is pending.
-    const nickname = nicknameFor(email, options.nickname);
-    const linkRes = await consumeLink(link, fetchImpl, nickname === null ? {} : { nickname });
-    const refreshToken = refreshTokenForScope(setCookieHeaders(linkRes), scope);
-    if (!refreshToken) {
-      throw new Error(
-        `claim-star link's consume (${linkRes.status}) set no refresh cookie for "${scope}": ` +
-        `${(await linkRes.clone().text().catch(() => '')).slice(0, 200)}`,
-      );
-    }
-    await acceptIfPending(origin, refreshToken, scope, fetchImpl, nickname);
-    return { refreshToken, authScope: scope, email, savedAt: new Date().toISOString() };
-  } finally {
-    waiter?.cleanup();
   }
-  });
+
+  // 3. Claim the star as the tenant. Open — no admin in the loop, no token needed. `null` says it is
+  //    claimed already (a second Browser for the same admin), and an ordinary login then works,
+  //    because a claimed Star HAS an identity.
+  const link = await mailedLink(email, options, () =>
+    requestStarClaim({ baseUrl: origin, universeGalaxyStarId: scope, email, fetchImpl, bypassToken }));
+  // The claim's page is its consent screen, so its Accept consumes and accepts, with the nickname
+  // the screen collects.
+  const nickname = nicknameFor(email, options.nickname);
+  const session = link === null
+    ? await loginViaEmail({ ...options, email, authScope: scope })
+    : await sessionFrom(await consumeLink(link, fetchImpl, nickname === null ? {} : { nickname }), scope, email);
 
   const { accessToken, sub } = await refreshAccessToken(origin, session, scope, fetchImpl);
   return { accessToken, sub, session };
@@ -567,47 +603,31 @@ export async function provisionStarAdmin(
  * the divergence is where the bugs were hiding.
  */
 export async function loginViaEmail(options: EmailLoginOptions): Promise<EmailSession> {
-  const {
-    baseUrl, authScope, testToken,
-    email = uniqueTestEmail(),
-    fetchImpl = fetch,
-    bypassToken,
-    timeout = 60_000,
-  } = options;
-  const origin = baseUrl.replace(/\/$/, '');
+  const { baseUrl, authScope, email = uniqueTestEmail(), fetchImpl = fetch, bypassToken } = options;
+  const link = (await mailedLink(email, options, () => requestMagicLink({ baseUrl, email, fetchImpl, bypassToken })))!;
+  const session = await sessionFrom(await consumeLink(link, fetchImpl), authScope, email);
+  // A plain link accepts nothing, so a pending membership is taken up on Home, as its holder
+  // would; an accepted one is left as it is.
+  await acceptIfPending(baseUrl, session.refreshToken, authScope, fetchImpl, nicknameFor(email, options.nickname));
+  return session;
+}
 
-  // Attach the listener BEFORE sending — a waiter hears only what arrives once it
-  // has begun.
-  // ⚠️ `_scopeless`: the request names no scope, so its mail cannot be tagged with one. A waiter
-  // filtered on `authScope` here hangs for its full timeout and reads as a slow boot.
-  return withMailbox(email, async () => {
-  const waiter = waitForEmail({ testToken, instance: SCOPELESS_TAG, to: email, timeout });
-  try {
-    await requestMagicLink({ baseUrl: origin, email, fetchImpl, bypassToken });
+/** The refresh cookie `answer` set for `scope`: a pressed link's, or the signup form's. Its failure says
+ *  WHY: the body carries the auth layer's own error code when the call was refused, and the other
+ *  cookies' names separate "the server never set it" from "our client dropped it". */
+async function cookieFor(answer: Response, scope: string): Promise<string> {
+  const cookies = setCookieHeaders(answer);
+  const refreshToken = refreshTokenForScope(cookies, scope);
+  if (refreshToken) return refreshToken;
+  throw new Error(
+    `the answer (${answer.status}) set no refresh cookie for "${scope}": ` +
+    `body=${(await answer.clone().text().catch(() => '')).slice(0, 200)}; Set-Cookie names=${cookies.map((c) => c.split('=')[0]).join(', ') || '(none)'}`,
+  );
+}
 
-    const link = extractMagicLink(await waiter.emailPromise);
-    const linkRes = await consumeLink(link, fetchImpl);
-    const refreshToken = refreshTokenForScope(setCookieHeaders(linkRes), authScope);
-    if (!refreshToken) {
-      // Say WHY, not just "no cookie": the body carries the auth layer's own error code when the
-      // link was refused, and the other cookie names separate "server never set it" from "our
-      // client dropped it". Report both; don't guess between them.
-      const others = setCookieHeaders(linkRes).map((c) => c.split('=')[0]).join(', ') || '(none)';
-      throw new Error(
-        `the link's consume (${linkRes.status}) set no refresh cookie for "${authScope}" — ` +
-        `body=${(await linkRes.clone().text().catch(() => '')).slice(0, 200)}; Set-Cookie names=${others}`,
-      );
-    }
-
-    // A plain link accepts nothing, so a pending membership is taken up on Home, as its holder
-    // would; an accepted one is left as it is.
-    await acceptIfPending(origin, refreshToken, authScope, fetchImpl, nicknameFor(email, options.nickname));
-
-    return { refreshToken, authScope, email, savedAt: new Date().toISOString() };
-  } finally {
-    waiter.cleanup();
-  }
-  });
+/** The session `answer` set for `scope` ({@link cookieFor}). */
+async function sessionFrom(answer: Response, scope: string, email: string): Promise<EmailSession> {
+  return { refreshToken: await cookieFor(answer, scope), authScope: scope, email, savedAt: new Date().toISOString() };
 }
 
 /**
@@ -639,20 +659,18 @@ export async function refreshAccessToken(
  * Provision a scope and log in as its real admin — the rung-1 path for a scope
  * that does not exist yet.
  *
- * Why this and not just `loginViaEmail`: **login never mints an identity.** Identity
- * mint is authority-point-only (`auth-registry.ts` says outright *"NEVER call
- * from a login path"*), so an address holding no membership gets a link whose Continue sends it
- * to sign up, holding no refresh cookie. The one open, admin-minting entry point today is
- * `claim-universe`, which mints the universe admin with `scopeAdmin: true` before sending the link.
+ * Why this and not just `loginViaEmail`: **login never mints an identity.** An address holding no
+ * membership gets a link whose Continue sends it to sign up, holding no refresh cookie. An account is
+ * founded by the signup form alone ({@link submitSignup}), which mints the universe's admin.
  *
- * So: claim the **universe** with the requested galaxy as its first app, log in there for real,
- * then create what is left beneath it with that admin's token. The returned token's universe-admin reach covers every
- * scope below, which is what lets a caller drive a star it never logged into directly —
- * the same shape prod uses (`prodLogin`'s root cookie, refreshed on the target's page).
+ * So: found the **universe** with the requested galaxy as its first app, or sign in where it stands
+ * already ({@link signInOrFound}), then create what is left beneath it with that admin's token. A universe admin holds
+ * dominion over every scope below, which is what lets a caller drive a star it never logged into
+ * directly — the same shape prod uses (`prodLogin`'s root cookie, refreshed on the target's page).
  *
- * A galaxy the claim did not write — the universe was claimed already — is created the one way a
+ * A galaxy the form did not write, since the universe stood already, is created the one way a
  * session creates one, `NebulaAuthFacade.createGalaxy`, on a short-lived mesh client
- * ({@link createGalaxyViaFacade}). A scope with no galaxy segment claims the first app `first`. A
+ * ({@link createGalaxyViaFacade}). A scope with no galaxy segment founds the first app `first`. A
  * tenant Star is founded the one way any comes to exist, by its own claimer, who then accepts it
  * ({@link foundTenantStar}); the universe admin's dominion is what drives it. To log in AS a star's
  * own admin, use {@link provisionStarAdmin}.
@@ -661,96 +679,50 @@ export async function refreshAccessToken(
  *              universe is created in order.
  */
 export async function provisionAndLogin(
-  options: Omit<EmailLoginOptions, 'authScope'> & {
+  options: Omit<EmailLoginOptions, 'authScope' | 'nickname'> & {
     scope: string;
+    /** The founder's nickname, which the form requires. */
+    nickname?: string;
     /**
-     * The names the founder writes on the account and its app, as their pages would ask them to:
-     * each defaults to its slug made into words ({@link nameOfSlug}). `false` writes none, for a
-     * scenario about a scope with no name. Either way a name already there is kept.
+     * The names the founder gives the account and its app: each defaults to its slug made into words
+     * ({@link nameOfSlug}). They are then saved, as the page the founder waits on saves them. `false`
+     * saves none, for a scenario about a scope with no name, and a new account's stay held for its
+     * founder's page. Either way a name already there is kept.
      */
     names?: false | { account?: string; app?: string };
   },
-): Promise<{ accessToken: string; sub: string; session: EmailSession; link: string }> {
+): Promise<{ accessToken: string; sub: string; session: EmailSession }> {
   const { scope, baseUrl, testToken, fetchImpl = fetch, bypassToken, timeout } = options;
   const email = options.email ?? uniqueTestEmail();
   const origin = baseUrl.replace(/\/$/, '');
   const [universe, galaxy, star] = scope.split('.');
-  // 1. Claim the universe. Open + Turnstile-only, and the ONLY thing here that mints an
-  //    identity — it also issues the magic link, so no separate email-magic-link call.
-  const useEmail = (options.channel ?? 'email') === 'email';
-  // ⚠️ **No `instance` filter — see `provisionStarAdmin`'s waiter.** The claim tags its link with
-  // the universe; the already-claimed fallback below sends a `_scopeless` one. The recipient is
-  // unique, so it is the filter that actually discriminates.
-  // `usedLink` is returned to the caller, so a scenario can show the link is now spent: a link signs in once.
-  const { session, usedLink, claimedFresh } = await withMailbox(email, async () => {
-  const waiter = useEmail
-    ? waitForEmail({ testToken, to: email, timeout: timeout ?? 60_000 })
-    : undefined;
-  try {
-    const claimed = await requestUniverseClaim({
-      baseUrl: origin, universe, appSlug: galaxy ?? 'first', email, fetchImpl, bypassToken,
-    });
-    const claimedFresh = claimed !== null;
-    let rawLink: string | undefined;
-    if (claimed === null) {
-      // Already claimed — fall through to an ordinary login for the existing identity.
-      rawLink = await requestMagicLink({ baseUrl: origin, email, fetchImpl, bypassToken });
-    } else {
-      rawLink = claimed;
-    }
-    let link: string;
-    if (useEmail) {
-      link = extractMagicLink(await waiter!.emailPromise);
-    } else {
-      if (!rawLink) {
-        throw new Error(
-          "channel 'test-mode' but no magicLinkUrl came back — " +
-          'AUTH_TEST_MODE must be "true" on the worker for this channel',
-        );
-      }
-      link = rawLink;
-    }
-    // The claim's page is its consent screen, so its Accept consumes and accepts, with the nickname
-    // the screen collects; the plain-login fallback places the cookie, and Home offers its Accept
-    // only while the membership is pending.
-    const nickname = nicknameFor(email, options.nickname);
-    const linkRes = await consumeLink(link, fetchImpl, nickname === null ? {} : { nickname });
-    const refreshToken = refreshTokenForScope(setCookieHeaders(linkRes), universe);
-    if (!refreshToken) {
-      throw new Error(
-        `claim-universe link's consume (${linkRes.status}) set no refresh cookie for "${universe}": ` +
-        `${(await linkRes.clone().text().catch(() => '')).slice(0, 200)}`,
-      );
-    }
-    await acceptIfPending(origin, refreshToken, universe, fetchImpl, nickname);
-    const session: EmailSession = { refreshToken, authScope: universe, email, savedAt: new Date().toISOString() };
-    return { session, usedLink: link, claimedFresh };
-  } finally {
-    waiter?.cleanup();
-  }
+  const names = options.names || {};
+  // 1. Found the universe, or sign in to the one that stands: the address may be this person's already.
+  const { session, founded } = await signInOrFound({
+    ...options, email, universe, appSlug: galaxy ?? 'first', accountName: names.account, appName: names.app,
   });
 
   // 2. Token at the universe, used to authorize the scope creations below it.
   let { accessToken, sub } = await refreshAccessToken(origin, session, universe, fetchImpl);
 
-  // 3. Create each level below the universe the claim did not write. The galaxy (born with its
+  // 3. Create each level below the universe the form did not write. The galaxy (born with its
   //    `.dev` Star) through the facade, where this universe admin's dominion licenses it; a tenant
   //    Star by its own claim.
-  if (galaxy && !claimedFresh) {
+  if (galaxy && !founded) {
     await createGalaxyViaFacade({ baseUrl: scopeOriginFrom(origin, universe), accessToken, sub, universeGalaxyId: `${universe}.${galaxy}` });
   }
   if (star && star !== 'dev') {
     await foundTenantStar({ baseUrl: origin, star: scope, testToken, bypassToken, channel: options.channel, timeout });
   }
 
-  // 4. Name the account and its app as their founder, the way their pages ask for it, so a page an
-  //    admin opens later finds a name and asks for none.
-  const app = galaxy ?? (claimedFresh ? 'first' : undefined);
+  // 4. Save the names of the account and its app, as their founder's page does, so a page an admin
+  //    opens later finds a name and asks for none.
+  const app = galaxy ?? (founded ? 'first' : undefined);
   if (options.names !== false) {
     await nameAccountAndApp({
       baseUrl: origin, accessToken, sub, universe,
-      account: options.names?.account ?? nameOfSlug(universe),
-      ...(app ? { app: { slug: app, name: options.names?.app ?? nameOfSlug(app) } } : {}),
+      account: names.account ?? nameOfSlug(universe),
+      ...(app ? { app: { slug: app, name: names.app ?? nameOfSlug(app) } } : {}),
     });
   }
 
@@ -758,7 +730,7 @@ export async function provisionAndLogin(
   if (scope !== universe) {
     ({ accessToken, sub } = await refreshAccessToken(origin, session, scope, fetchImpl));
   }
-  return { accessToken, sub, session, link: usedLink };
+  return { accessToken, sub, session };
 }
 
 /**
@@ -772,24 +744,14 @@ export async function foundTenantStar(options: {
   baseUrl: string; star: string; testToken: string; bypassToken?: string;
   channel?: EmailLoginOptions['channel']; timeout?: number;
 }): Promise<string | null> {
-  const { star, testToken, bypassToken, timeout } = options;
-  const origin = options.baseUrl.replace(/\/$/, '');
+  const { star, bypassToken } = options;
   const founder = uniqueTestEmail();
-  const useEmail = (options.channel ?? 'email') === 'email';
-  const waiter = useEmail ? waitForEmail({ testToken, to: founder, timeout: timeout ?? 60_000 }) : undefined;
-  try {
-    const claimed = await requestStarClaim({ baseUrl: origin, universeGalaxyStarId: star, email: founder, bypassToken });
-    if (claimed === null) return null;
-    const link = useEmail ? extractMagicLink(await waiter!.emailPromise) : claimed;
-    if (!link) throw new Error(`claim-star for ${star} returned no link in test mode`);
-    const clicked = await consumeLink(link); // the claim page's Accept
-    if (!refreshTokenForScope(setCookieHeaders(clicked), star)) {
-      throw new Error(`the founder's Accept (${clicked.status}) set no refresh cookie for "${star}"`);
-    }
-    return founder;
-  } finally {
-    waiter?.cleanup();
-  }
+  const link = await mailedLink(founder, options, () => requestStarClaim({
+    baseUrl: options.baseUrl, universeGalaxyStarId: star, email: founder, bypassToken,
+  }));
+  if (link === null) return null;
+  await sessionFrom(await consumeLink(link), star, founder); // the claim page's Accept
+  return founder;
 }
 
 /** A slug made into words, the name a founder types when a scenario does not say: `inventory-counts` is "Inventory Counts". */
@@ -818,10 +780,11 @@ export async function nameAccountAndApp(options: {
     ...(options.WebSocket ? { WebSocket: options.WebSocket } : {}),
   } as ConstructorParameters<typeof NebulaClient>[0]);
   try {
-    await nameIfMissing(client.resources, options.account);
-    if (options.app) {
-      await nameIfMissing(client.at({ bindingName: 'GALAXY', instanceName: `${options.universe}.${options.app.slug}` }).resources, options.app.name);
-    }
+    const { app } = options;
+    await Promise.all([
+      nameIfMissing(client.resources, options.account),
+      ...(app ? [nameIfMissing(client.at({ bindingName: 'GALAXY', instanceName: `${options.universe}.${app.slug}` }).resources, app.name)] : []),
+    ]);
   } finally {
     client[Symbol.dispose]();
   }
@@ -875,23 +838,3 @@ export async function createGalaxyViaFacade(options: {
   }
 }
 
-/**
- * The one-call path: real login, then an access token for `activeScope`
- * (defaults to the login scope). Use this wherever a test or harness previously
- * reached for `createTestToken`.
- *
- * Requires an identity to already exist at `authScope` — for a scope that does not
- * exist yet, use {@link provisionAndLogin}.
- */
-export async function accessTokenViaEmail(
-  options: EmailLoginOptions & { activeScope?: string },
-): Promise<{ accessToken: string; sub: string; session: EmailSession }> {
-  const session = await loginViaEmail(options);
-  const { accessToken, sub } = await refreshAccessToken(
-    options.baseUrl,
-    session,
-    options.activeScope ?? options.authScope,
-    options.fetchImpl,
-  );
-  return { accessToken, sub, session };
-}

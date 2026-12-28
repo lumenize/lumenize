@@ -1,7 +1,7 @@
 /**
  * **The `.dev` Star runs the last build that landed, and nothing else reaches a Star (ADR-024).**
  *
- * One app, claimed through the rendered sign-up as a person claims one, so the scenario's builds,
+ * One app, founded through the rendered sign-up as a person founds one, so the scenario's builds,
  * rewrites and wipes touch no other scenario's `.dev` Star. The scenario writes `src/ontology/types.d.ts`
  * through the Galaxy's source entry and calls `buildNow`, so no model turn makes it flaky, and every
  * page reads its version from the `nebula-scope` meta the `.dev` page is served with.
@@ -287,7 +287,7 @@ export async function run(stack: DevStack): Promise<void> {
   const vite = await bootStudioVite(stack.baseUrl);
   const disposers: Array<() => void> = [];
   try {
-    // ── The app: claimed through the rendered sign-up, so the owner's session is a browser's ──
+    // ── The app: founded through the rendered sign-up, so the owner's session is a browser's ──
     const owner = await instrumentedPage(browser);
     await openAppInBrowser(owner, vite.viteBaseUrl, app, { nickname: 'Olive', testToken });
     const cookie = (await owner.page.context().cookies()).find((c) => c.name === `__Host-refresh-token.${universe}`);

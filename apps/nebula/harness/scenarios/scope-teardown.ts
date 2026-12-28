@@ -129,7 +129,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── 3. The universe page's list answers for its own scope ───────────────────────────────────
     // The holder administers both universes; a call naming the other still lists this page's apps:
-    // the claim's first app and the one limb 2 created.
+    // the account's first app and the one limb 2 created.
     // Mutation: honour the argument as the parent → the other universe's app appears → reds.
     await atOther.client.scopes.createGalaxy(otherUniverse, 'app2');
     const listed = await atUniverse.client.lmz.callAsync('AUTH_FACADE', undefined,

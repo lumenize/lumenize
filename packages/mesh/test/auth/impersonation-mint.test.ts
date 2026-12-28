@@ -119,7 +119,7 @@ describe('the impersonation mint', () => {
 
   // ── ACCEPTANCE, enforced at the mint ────────────────────────────────────────────────────────────
   // An invite mints the membership immediately and un-taken-up, so without this a bad actor mints a
-  // token carrying a stranger's `profileId`: claim a Universe, invite an address you guessed,
+  // token carrying a stranger's `profileId`: found an account, invite an address you guessed,
   // impersonate them. ADR-012 § *Decision* carries that story, and § *Alternatives considered* why
   // the refusal belongs here rather than at the Profile's owner branch; `security.md` rule (2)
   // states the rule.

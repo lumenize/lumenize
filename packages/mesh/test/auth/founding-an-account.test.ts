@@ -19,7 +19,7 @@ import { GALAXY_CAP_MESSAGE, MAX_GALAXIES_PER_OWNER } from '../../src/auth/types
 import type { ScopeLifecycleHooks } from '../../src/auth/types';
 import { recordingHooks, recordedNames, recordedOrders, recordedTeardowns } from './test-worker-and-dos';
 import {
-  clickLink, foundUniverse, inviteAndLogin, issueInvitesAs, membershipsOf, proveNewAddress, refresh, refreshCookie, refreshCookiesSet, registrySql, registryStub,
+  claimStar, clickLink, createGalaxy, foundUniverse, inviteAndLogin, issueInvitesAs, membershipsOf, platformLogin, proveNewAddress, refresh, refreshCookie, refreshCookiesSet, registrySql, registryStub,
   requestMagicLink, lookupLink, signupLinkFor, signupRequest, submitSignup, ticketFor, tradeLink, verifiedClaims,
 } from './test-helpers';
 
@@ -299,5 +299,24 @@ describe('a refused form founds nothing', () => {
 
     await registryStub().executeScopeDeletion(`${u}.g1`, claims);
     expect((await submitSignup(SELF, proved, { slug: second })).status).toBe(200);
+  });
+});
+
+describe('an account stays one, whoever administers it', () => {
+  // In-lane, since no page demotes anyone. Mutation: have `createGalaxy`, `claimStar` or `issueInvites`
+  // ask for an accepted admin membership at the account → the platform admin is refused.
+  it('with its only admin demoted, still takes an app, a tenant and an invitation', async () => {
+    const u = uni();
+    const founder = await foundUniverse(SELF, u, addr());
+    const superuser = (await platformLogin(SELF, undefined, u)).access_token;
+    await registryStub().setIdentityAdmin(founder.parsed.sub, false, await verifiedClaims(superuser));
+    expect(await registrySql(
+      'SELECT sub FROM Memberships WHERE universeGalaxyStarId = ? AND scopeAdmin = 1', u)).toEqual([]);
+
+    await createGalaxy(`${u}.second`, superuser);
+    expect((await claimStar(SELF, `${u}.second.tenant`, addr())).status).toBe(200);
+    const { results, errors } = await issueInvitesAs(superuser, u, [{ email: addr(), scopeAdmin: true }]);
+    expect(errors).toEqual([]);
+    expect(results).toHaveLength(1);
   });
 });

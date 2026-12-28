@@ -145,7 +145,7 @@ export async function run(stack: DevStack): Promise<void> {
 
   // The SUBJECT: a real star-scoped admin, in a browser of their own.
   const subject = await provisionStarAdmin({
-    baseUrl: stack.baseUrl, scope: star, email: subjectEmail, ownerEmail: app.ownerEmail, testToken, fetchImpl: new Browser().fetch,
+    baseUrl: stack.baseUrl, scope: star, email: subjectEmail, appStands: true, testToken, fetchImpl: new Browser().fetch,
   });
   const adminSession = await loginViaEmail({
     baseUrl: stack.baseUrl, authScope: universe, email: app.ownerEmail,

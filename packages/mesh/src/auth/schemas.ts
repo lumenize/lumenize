@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS MagicLinks (
  *
  *  - **`universeGalaxyStarId` is NULLABLE.** A bare login link names no scope — the address proves
  *    its mailbox and the Home screen offers whatever memberships that address holds. A scope is
- *    present only when the link's own purpose named one (a claim, or the reserved platform scope).
+ *    present only when the link's own purpose named one, such as a claim.
  *  - **`purpose` records HOW the link was issued, and it is explicit rather than inferred from the
  *    scope's presence** — inference would tie the answer to a column that now holds NULL for the
  *    common case. ⚠️ **It decides nothing**, which corrects what this bullet used to say: both values
@@ -188,8 +188,8 @@ CREATE TABLE IF NOT EXISTS MagicLinks (
  *  - **`purpose` admits `'invite'`**, so the activity log still tells an invite from a sign-in. It
  *    still decides nothing.
  *  - **`returnTo` is where the consume sends the person**: a scope host's URL the login page passed
- *    and the server checked through `parseHost`, or one the server chose — a claim's account host,
- *    an invite's own scope host. `NULL` lands on Home.
+ *    and the server checked through `parseHost`, or one the server chose — a claim's or an invite's
+ *    own scope host. `NULL` lands on Home.
  *  - **`spentAt` is set when the link's page `POST`s.** The page every link opens changes nothing on
  *    load, so a scanner, an `<img>` or a redirector loading it consumes nothing; the `POST` spends it
  *    once it has recorded the sessions, and the lookup reports a spent link so its page says so.

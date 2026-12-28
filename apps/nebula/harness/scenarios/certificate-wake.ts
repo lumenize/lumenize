@@ -2,18 +2,17 @@
  * **A galaxy's certificate order is woken by name, only from our own code, and only for a galaxy
  * that stands.**
  *
- * Creating a galaxy orders its certificate pack, and the order starts when the auth
- * layer's `orderCertificate` hook reaches the Galaxy's `@rawRpc()` entry, after a create or a claim's
+ * Creating a galaxy orders its certificate pack, and the order starts when the auth layer's
+ * `orderCertificate` hook calls the Galaxy's `@rawRpc()` entry, after a create or a founding's
  * acceptance. The local stack's origin is `http`, so the Galaxy records the wake and orders
  * nothing; what this scenario watches is the wake's marker, `nebula.Galaxy.orderCertificate`, which
  * carries the Galaxy's own `this.lmz.instanceName` and the operation that woke it.
  *
- * Limbs, each matched by the operation id the waking request logged:
+ * Limbs, each matched by the operation id the waking request logged. There is no limb 2:
  *
- *  1. **An acceptance on the link's page wakes the claim's galaxy, by name.** *Reds if the
- *     `@rawRpc()` entry stamps no identity: the marker names no instance.*
- *  2. **The signup form wakes the app it founds, with no Accept after it.** *Reds if only the link
- *     page's `POST` fires the hook.*
+ *  1. **The signup form wakes the app it founds, by name, with no Accept after it.** *Reds if the form
+ *     fires no hook, or if the `@rawRpc()` entry stamps no identity: the marker then names no
+ *     instance.*
  *  3. **A create through the facade wakes the new galaxy.**
  *  4. **A universe admin's mesh call to a galaxy nobody created wakes nothing**, and every marker
  *     in the run belongs to a waking request. *Reds if `onStart` orders.* Positive control: the
@@ -21,7 +20,7 @@
  *  5. **Accepting again from Home wakes a standing galaxy, and wakes nothing once it is deleted.**
  *     Already accepted orders too, since a Worker that died before its wake leaves nothing else to
  *     retry it, so the first re-accept is the positive control. *Reds if the Registry names the
- *     claim's galaxy from anything but its standing row, such as the spent link's `returnTo`.*
+ *     account's app from anything but its standing row.*
  *  6. **The `http` origin orders nothing**: no Galaxy logs a certificate call. *Reds if a local
  *     Galaxy orders, since it then finds no token to order with.*
  *
@@ -35,12 +34,9 @@ import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { Galaxy } from '../../src/galaxy';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
-import { letterLink } from '../lib/browser';
 import { testSlug } from '../lib/test-scopes';
 import { debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
-import {
-  provisionAndLogin, refreshAccessToken, requestMagicLink, consumeLink, submitSignup, refreshCookie,
-} from '../../test/lib/email-login';
+import { provisionAndLogin, refreshAccessToken, acceptMembership } from '../../test/lib/email-login';
 
 export const needsContainer = false;
 
@@ -90,29 +86,16 @@ export async function run(stack: DevStack): Promise<void> {
   const drivers: Driver[] = [];
 
   try {
-    // ── 1. The link page's acceptance wakes the claim's galaxy, by name ─────────────────────────
+    // ── 1. The signup form wakes the app it founds, by name ─────────────────────────────────────
     const universe = testSlug('cw');
     const owner = uniqueTestEmail();
     const provisioned = await provisionAndLogin({ baseUrl: origin, scope: `${universe}.crm`, email: owner, testToken });
     {
       const { op } = await acceptance(stack, universe, 'accepted');
       assert.deepEqual(await wakesOf(stack, op, [`${universe}.crm`]), [`${universe}.crm`],
-        "the link page's acceptance must wake the claim's galaxy, named by its own instanceName");
+        'the signup form must wake the app it founds, named by its own instanceName');
     }
-    console.error(`  ✓ limb 1 — the link page's acceptance woke ${universe}.crm by name`);
-
-    // ── 2. The signup form wakes the app it founds ──────────────────────────────────────────────
-    const ticketUniverse = testSlug('cwt');
-    const newcomer = uniqueTestEmail();
-    const link = await letterLink(testToken, newcomer, () => requestMagicLink({ baseUrl: origin, email: newcomer }));
-    const signedUp = await submitSignup(origin, await consumeLink(link), { email: newcomer, slug: ticketUniverse, appSlug: 'notes' });
-    assert.equal(signedUp.status, 200, `the signup form was refused (${signedUp.status}): ${await signedUp.text()}`);
-    {
-      const { op } = await acceptance(stack, ticketUniverse, 'accepted');
-      assert.deepEqual(await wakesOf(stack, op, [`${ticketUniverse}.notes`]), [`${ticketUniverse}.notes`],
-        'the signup form must wake the app it founded');
-    }
-    console.error(`  ✓ limb 2 — the signup form woke ${ticketUniverse}.notes`);
+    console.error(`  ✓ limb 1 — the signup form woke ${universe}.crm by name`);
 
     // ── 3. A facade create wakes the new galaxy ─────────────────────────────────────────────────
     const atUniverse = await refreshAccessToken(origin, provisioned.session, universe);
@@ -141,7 +124,7 @@ export async function run(stack: DevStack): Promise<void> {
         && l.data.instanceName === never), `the never-created Galaxy's entry marker`);
       // This run's galaxies only: a deployed Worker is shared, and another run's wake can arrive
       // ahead of its own completion line.
-      const ours = (name: string) => [universe, ticketUniverse].some((u) => name.startsWith(`${u}.`));
+      const ours = (name: string) => name.startsWith(`${universe}.`);
       const wakers = new Set(all.filter(isWaker).map((l) => l.data.operationId));
       const stray = all.filter((l) => l.namespace === WAKE && ours(l.data.instanceName) && !wakers.has(l.data.operationId));
       assert.deepEqual(stray.map((l) => l.data), [], 'every wake must belong to a create or an acceptance');
@@ -151,18 +134,9 @@ export async function run(stack: DevStack): Promise<void> {
     // ── 5. A re-accept wakes a standing galaxy, and nothing once it is deleted ──────────────────
     const lone = testSlug('cwl');
     const loner = await provisionAndLogin({ baseUrl: origin, scope: `${lone}.crm`, email: uniqueTestEmail(), testToken });
-    // `provisionAndLogin` accepts on the link's page alone, so the re-accepts here are read after
-    // that acceptance's line.
+    // The re-accepts here are read after the line of the acceptance that founded the account.
     let previous = (await acceptance(stack, lone, 'accepted')).line;
-    const reaccept = async () => {
-      const res = await fetch(`${origin}/auth/accept-membership`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin', Cookie: refreshCookie(lone, loner.session.refreshToken) },
-        body: JSON.stringify({ scope: lone }),
-      });
-      assert.equal(res.status, 200, `Home's re-accept failed (${res.status})`);
-      await res.text();
-    };
+    const reaccept = () => acceptMembership(origin, loner.session.refreshToken, lone);
     await reaccept();
     {
       const first = await acceptance(stack, lone, 'already-accepted', previous);

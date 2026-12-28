@@ -1,7 +1,7 @@
 /**
  * The scope lifecycle hooks Mesh's auth layer calls when a scope is deleted or created — `NebulaAuthFacade`
- * on a deletion or `createGalaxy`, and the auth router when an account is founded or a claim is
- * accepted — the one module that holds every `rawRpcStub` call `apps/nebula` makes (ADR-023's
+ * on a deletion or `createGalaxy`, and the auth router when an account is founded or a Star's
+ * claim is accepted — the one module that holds every `rawRpcStub` call `apps/nebula` makes (ADR-023's
  * `@rawRpc()` bridge): a wipe through `teardownScope()`, a galaxy's certificate wake through
  * `orderCertificate()`, a name typed at signup through `holdName()`, and a fresh start for a galaxy's
  * agent's Profile through `reset()`.

@@ -1,7 +1,7 @@
 /**
  * One person, two scopes, ONE `profileId` — proved with no fixture at all.
  *
- * Two genuinely different mint paths see the same address: an open Universe claim, and an admin's
+ * Two genuinely different mint paths see the same address: founding a Universe, and an admin's
  * invite into a different Universe. Both complete a **real email round trip** (ADR-009 rung 1 —
  * `waitForEmail` against the deployed email-test Worker, the link pulled from the message that
  * actually arrived, then its page's button pressed), and we compare the `profileId` claim on the two
@@ -13,7 +13,7 @@
  * thing that keeps going wrong: every assertion in-lane rests on a fixture somebody built, and this
  * build lost time twice to fixtures that were the *safe* shape (a mutation-restore that corrupted a
  * neighbouring statement, and an acceptance fixture where the guard protected the row either way).
- * A scenario that claims a Universe, sends a real invite, and clicks two real emails has **no
+ * A scenario that founds a Universe, sends a real invite, and clicks two real emails has **no
  * fixture to get wrong** — the convergence is either what the running system does or it is not.
  *
  * ⚠️ **Its predecessor justification was WRONG and is recorded here so it is not revived:** the task
@@ -45,12 +45,12 @@ export async function run(stack: DevStack): Promise<void> {
   const ownUniverse = testSlug('conv-own');
   const otherUniverse = testSlug('conv-other');
 
-  // ── Path 1: the open Universe claim, logged in for real ──────────────────────────────────────
-  const viaClaim = await provisionAndLogin({
+  // ── Path 1: a Universe founded by the signup form ───────────────────────────────────────────
+  const viaSignup = await provisionAndLogin({
     baseUrl: origin, scope: ownUniverse, email: person, testToken,
   });
-  const claimProfileId = (parseJwtUnsafe(viaClaim.accessToken)!.payload as any).profileId as string;
-  assert.ok(claimProfileId, 'the claim login carried no profileId claim');
+  const signupProfileId = (parseJwtUnsafe(viaSignup.accessToken)!.payload as any).profileId as string;
+  assert.ok(signupProfileId, 'the signup carried no profileId claim');
 
   // ── Path 2: a DIFFERENT admin invites the same address, and they accept for real ─────────────
   const otherAdmin = await provisionAndLogin({
@@ -97,15 +97,15 @@ export async function run(stack: DevStack): Promise<void> {
   // Reds against a mint that writes a fresh `Emails.profileId` on the second path instead of reusing
   // the existing address row — i.e. against the first-mover race the split exists to dissolve.
   assert.equal(
-    invitePayload.profileId, claimProfileId,
+    invitePayload.profileId, signupProfileId,
     'two paths that saw ONE address produced two profileIds — the convergence is not structural',
   );
   // ...while the memberships stay distinct, which is what makes the shared id meaningful rather than
   // a symptom of the two logins collapsing into one identity.
   assert.notEqual(
-    invitePayload.sub, (parseJwtUnsafe(viaClaim.accessToken)!.payload as any).sub,
+    invitePayload.sub, (parseJwtUnsafe(viaSignup.accessToken)!.payload as any).sub,
     'the two memberships share a sub — they should be distinct identities on one address',
   );
 
-  console.error(`[identity-convergence] one profileId across two real logins: ${claimProfileId}`);
+  console.error(`[identity-convergence] one profileId across two real logins: ${signupProfileId}`);
 }

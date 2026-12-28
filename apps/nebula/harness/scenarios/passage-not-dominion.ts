@@ -120,7 +120,7 @@ export async function run(stack: DevStack): Promise<void> {
   });
 
   // The owner identity that `provisionStarAdmin` just created above, logged in for real. It exists
-  // at the UNIVERSE (that is where `claim-universe` minted it), so this is a universe admin — which
+  // at the UNIVERSE (that is where the signup form minted it), so this is a universe admin — which
   // is what limb 2 needs: dominion over the galaxy, held from above.
   const ownerSession = await provisionAndLogin({
     baseUrl: origin, scope: universe, email: `owner-${memberEmail}`, testToken,

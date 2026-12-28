@@ -53,7 +53,7 @@ export async function run(stack: DevStack): Promise<void> {
   // A real Star founder: `claim-star` self-signup mints them admin AT the Star, so the server puts
   // exactly that Star in their `authScope`; the shared app's owner holds the universe + galaxy above.
   const starAdmin = await provisionStarAdmin({
-    baseUrl: origin, scope: star, email: uniqueTestEmail(), ownerEmail: app.ownerEmail, testToken,
+    baseUrl: origin, scope: star, email: uniqueTestEmail(), appStands: true, testToken,
   });
   let driver: Driver | undefined;
   try {

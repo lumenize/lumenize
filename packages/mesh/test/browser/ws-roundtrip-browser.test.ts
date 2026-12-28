@@ -6,7 +6,7 @@
  * and a `WorkspaceDO` host node), the client is the documented `EditorClient`,
  * and auth goes through a real magic-link email (Resend → Email Routing →
  * deployed `email-test` worker). The only deviation from production is that
- * no Turnstile secret is set, so the claim is not gated.
+ * no Turnstile secret is set, so no request for a letter is gated.
  *
  * Why this exists: the `@lumenize/debug` regression slipped past
  * vitest-plugin because both vitest-plugin and `tsx` resolve dynamic

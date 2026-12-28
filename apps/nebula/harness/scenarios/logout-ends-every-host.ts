@@ -30,17 +30,16 @@
  * `needsContainer = false` — auth, the Registry and Studio's shell only.
  */
 import assert from 'node:assert/strict';
-import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { MINT_ALL_COOKIE_CAP } from '@lumenize/mesh/client';
 import type { Page } from 'playwright';
 import type { DevStack } from '../lib/harness';
 import { inviteViaMesh, readDevVar, waitForHost, NEW_HOST_TIMEOUT_MS, superuserEmail } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite } from '../lib/browser';
+import { acceptConsent, launchChromium, bootStudioVite, instrumentedPage, letterLink, signUpInBrowser, superuserInBrowser } from '../lib/browser';
 import { debugLines, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import {
-  provisionAndLogin, refreshAccessToken, requestUniverseClaim, refreshFromPage, refreshCookie,
-  setCookieHeaders,
+  provisionAndLogin, refreshAccessToken, refreshFromPage, refreshCookie, setCookieHeaders,
 } from '../../test/lib/email-login';
 
 const SUPERUSER = superuserEmail('logout-superuser@lumenize-test.dev');
@@ -61,24 +60,12 @@ export async function run(stack: DevStack): Promise<void> {
   const vite = await bootStudioVite(stack.baseUrl);
   const origin = vite.viteBaseUrl;
   try {
-    /** The one letter a send produces, armed before the send and filtered by its unique recipient. */
-    const letterTo = async (to: string, send: () => Promise<unknown>): Promise<string> => {
-      const waiter = waitForEmail({ testToken, to, timeout: 120_000 });
-      try {
-        await send();
-        const mail = await waiter.emailPromise;
-        const href = /href="([^"]*\/auth\/magic-link\?token=[^"]*)"/.exec(mail.html ?? '')?.[1];
-        return href ? href.replace(/&amp;/g, '&') : extractMagicLink(mail);
-      } finally {
-        waiter.cleanup();
-      }
-    };
+    /** The link in the letter `to` receives once `send` has sent it. */
+    const linkTo = (to: string, send: () => Promise<unknown>) => letterLink(testToken, to, send);
     /** Accept on a link's page and wait to land on `host`. */
     const acceptLink = async (page: Page, link: string, host: string) => {
       await page.goto(link, { waitUntil: 'domcontentloaded' });
-      await page.getByTestId('consent-checkbox').check();
-      await page.getByTestId('consent-nickname').fill('Lou');
-      await page.getByTestId('consent-accept').click();
+      await acceptConsent(page, 'Lou');
       await page.waitForURL((u) => u.origin === host, { timeout: NEW_HOST_TIMEOUT_MS });
     };
     /** Log out on the platform host's page, as the account menu sends a person there. */
@@ -91,18 +78,17 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 1: every host is signed out ───────────────────────────────────────────────────────
     const l = uniqueTestEmail();
-    const context = await browser.newContext();
-    const first = await context.newPage();
-    // A claim's Accept lands on the account's page.
-    await acceptLink(first, await letterTo(l, () => requestUniverseClaim({ baseUrl: origin, universe: one, appSlug: 'crm', email: l })),
-      vite.scopeUrl(one));
+    const signedUp = await instrumentedPage(browser);
+    const first = signedUp.page;
+    const context = first.context();
+    await signUpInBrowser(signedUp, origin, { universe: one, appSlug: 'crm', email: l, nickname: 'Lou', testToken });
     const owner = await provisionAndLogin({ baseUrl: origin, scope: `${two}.web`, testToken });
     const atTwo = await refreshAccessToken(origin, owner.session, `${two}.web`);
     // Before the waiter is armed: on a deployed target this app's host answers only once its certificate
     // is issued, which can outlast the waiter, and the invite dials it.
     await waitForHost(vite.scopeUrl(`${two}.web`));
     const second = await context.newPage();
-    await acceptLink(second, await letterTo(l, () => inviteViaMesh(stack, atTwo, `${two}.web`, [{ email: l }], undefined, { scopeUrl: vite.scopeUrl, platformOrigin: origin })),
+    await acceptLink(second, await linkTo(l, () => inviteViaMesh(stack, atTwo, `${two}.web`, [{ email: l }], undefined, { scopeUrl: vite.scopeUrl, platformOrigin: origin })),
       vite.scopeUrl(`${two}.web`));
     // Each page's own refresh names the membership its host rests on.
     const subOn = (page: Page) => page.evaluate(async (refresh) => {
@@ -141,25 +127,11 @@ export async function run(stack: DevStack): Promise<void> {
     await context.close();
 
     // ── LIMB 3: the platform membership is ended too ───────────────────────────────────────────
-    const sContext = await browser.newContext();
-    const sPage = await sContext.newPage();
+    const sInst = await instrumentedPage(browser);
+    const sPage = sInst.page;
+    const sContext = sPage.context();
     const own = testSlug('lo3');
-    await acceptLink(sPage, await letterTo(SUPERUSER, () => requestUniverseClaim({ baseUrl: origin, universe: own, appSlug: 'crm', email: SUPERUSER })),
-      vite.scopeUrl(own));
-    // The claim's consume placed the platform membership's cookie too, pending; Home lists it under
-    // S's address with a Confirm badge, and its Accept takes it up.
-    // Pending on every local boot; a deployed target keeps its superuser, so after the first run the
-    // membership is accepted already and its row has nothing to open.
-    await sPage.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
-    const platformRow = sPage.getByRole('button', { name: /_platform/ });
-    await platformRow.waitFor({ state: 'visible', timeout: 30_000 });
-    if (await platformRow.isEnabled()) {
-      await platformRow.click();
-      await sPage.getByTestId('consent-checkbox').check();
-      await sPage.getByTestId('consent-nickname').fill('Sue');
-      await sPage.getByTestId('consent-accept').click();
-      await sPage.getByTestId('consent-checkbox').waitFor({ state: 'detached', timeout: 30_000 });
-    }
+    await superuserInBrowser(sInst, origin, { universe: own, appSlug: 'crm', email: SUPERUSER, nickname: 'Sue', testToken });
     // Read through the context's own request client, which carries its cookies and no page's origin.
     const listed = await (await sContext.request.post(`${origin}/auth/home-summary`, { data: {} })).text();
     assert.match(listed, /"scope":"_platform"/, "Home's summary must list S's platform row before the logout");

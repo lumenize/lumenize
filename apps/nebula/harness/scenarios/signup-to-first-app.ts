@@ -147,7 +147,7 @@ async function assertFieldsStayInCard(page: Page): Promise<void> {
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
   // Fresh slug + fresh address per run: a deployed target's state is durable, so a fixed pair
-  // replays an already-claimed universe (409) down a branch this scenario is not covering.
+  // replays an already-founded universe (409) down a branch this scenario is not covering.
   const universe = testSlug('signup');
   const appSlug = 'wish-list'; // made by the form from the app's name
   const galaxy = `${universe}.${appSlug}`;

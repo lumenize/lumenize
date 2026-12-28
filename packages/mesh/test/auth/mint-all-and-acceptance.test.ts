@@ -25,7 +25,7 @@ import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { hashString } from '@lumenize/crypto';
 import {
   foundUniverse, issueInvitesAs, refreshAndParse, acceptMembership, createGalaxy, requestMagicLink,
-  claimUniverse, consumeLink, plainLogin, authUrl, refresh, refreshCookie, refreshCookiesSet,
+  pendingStar, consumeLink, plainLogin, authUrl, refresh, refreshCookie, refreshCookiesSet,
   SUPERUSER_PAGE_SCOPE,
 } from './test-helpers';
 import { PLATFORM_SCOPE, MINT_ALL_COOKIE_CAP } from '../../src/auth/types';
@@ -65,7 +65,7 @@ describe('one click, a session per membership', () => {
   it('an address with THREE memberships gets exactly that set of cookies, from one consume', async () => {
     const person = addr();
     const a = uni(); const b = uni(); const c = uni();
-    // Three universes, each claimed by the same address — three memberships, three scopes.
+    // Three universes, each founded by the same address — three memberships, three scopes.
     for (const u of [a, b, c]) await foundUniverse(SELF, u, person);
 
     const resp = await consumeLink(SELF, await scopelessLink(person));
@@ -186,13 +186,12 @@ describe('the consent modal can be rendered before any session exists', () => {
 
   it('answers the consent card for an UNACCEPTED membership, with no access token anywhere', async () => {
     const claimer = addr();
-    const u = uni();
-    await claimUniverse(SELF, u, claimer);
+    const { star } = await pendingStar(SELF, claimer);
     const { tokenFor } = await plainLogin(SELF, claimer);
 
-    const resp = await card(u, refreshCookie(u, tokenFor(u)));
+    const resp = await card(star, refreshCookie(star, tokenFor(star)));
     expect(resp.status).toBe(200);
-    expect(await resp.json()).toMatchObject({ universeGalaxyStarId: u, accepted: false });
+    expect(await resp.json()).toMatchObject({ universeGalaxyStarId: star, accepted: false });
   });
 
   it('marks an INVITED membership `invited`, even when the sender supplied NO name', async () => {
@@ -213,10 +212,9 @@ describe('the consent modal can be rendered before any session exists', () => {
     // A self-claim carries no stamp at all — the other half, without which the assertion above
     // would pass on a build that marked EVERY membership invited.
     const selfClaimer = addr();
-    const su = uni();
-    await claimUniverse(SELF, su, selfClaimer);
+    const { star } = await pendingStar(SELF, selfClaimer);
     const self = await plainLogin(SELF, selfClaimer);
-    const own = await (await card(su, refreshCookie(su, self.tokenFor(su)))).json() as any;
+    const own = await (await card(star, refreshCookie(star, self.tokenFor(star)))).json() as any;
     expect(own.invited).toBeUndefined();
   });
 
@@ -224,9 +222,9 @@ describe('the consent modal can be rendered before any session exists', () => {
     // ⚠️ The security property. A holder of one cookie must not read the card of a membership they
     // merely name, whether by naming it in the body or by putting their value under its name.
     const person = addr();
-    const a = uni(); const b = uni();
+    const a = uni();
     await foundUniverse(SELF, a, person);
-    await claimUniverse(SELF, b, person);
+    const { star: b } = await pendingStar(SELF, person);
     const { tokenFor } = await plainLogin(SELF, person);
 
     expect((await card(b, refreshCookie(a, tokenFor(a)))).status).toBe(401); // no cookie for b

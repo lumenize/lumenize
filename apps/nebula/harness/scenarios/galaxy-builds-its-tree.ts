@@ -91,7 +91,7 @@ export async function run(stack: DevStack): Promise<void> {
   const dev = `${galaxy}.dev`;
   const tenant = `${galaxy}.tenant`;
 
-  // One real signup claims the universe, its app and the tenant Star. The owner's token for each
+  // One real signup founds the universe, its app and the tenant Star. The owner's token for each
   // page comes from that page's own refresh.
   const login = await provisionAndLogin({ baseUrl: origin, scope: tenant, testToken });
   const drivers: Driver[] = [];

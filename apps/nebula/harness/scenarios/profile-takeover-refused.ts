@@ -3,7 +3,7 @@
  * identity split turns on.
  *
  * Universe self-signup is open by design and an invite mints the membership immediately, so anyone can
- * claim a Universe, invite an address they merely GUESSED, and thereby become "an admin of a scope
+ * found a Universe, invite an address they merely GUESSED, and thereby become "an admin of a scope
  * that stranger's profile touches". A profile is a *global* object, so if that were enough, the
  * Profile DO's scoped-admin branch would hand out write on anyone's public fields. What stops it is that
  * only an **accepted** membership counts (ADR-012).
@@ -69,7 +69,7 @@ export async function run(stack: DevStack): Promise<void> {
   const victimProfileId = victim.client.claims!.profileId;
   assert.ok(victimProfileId, 'the victim login carried no profileId claim');
 
-  // ── The attacker: claims a Universe of their own. Open self-signup, no approval, real login ──
+  // ── The attacker: founds a Universe of their own. Open self-signup, no approval, real login ──
   const attacker = await connectDriver(stack, { scope: evilUniverse, email: uniqueTestEmail() });
   const writeVictim = () => attacker.client.lmz.callAsync(
     'PROFILE', victimProfileId, attacker.client.ctn<Profile>().patchProfile({ name: 'pwned' }),

@@ -59,7 +59,7 @@ export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
   const origin = stack.baseUrl.replace(/\/$/, '');
 
-  // Somebody else's tenancy, created by a REAL claim — the superuser holds no membership in it, and
+  // Somebody else's tenancy, created by a REAL signup — the superuser holds no membership in it, and
   // limb 4 is about whether they can nonetheless see it.
   const stranger = testSlug('stranger');
   await provisionAndLogin({

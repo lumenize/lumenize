@@ -39,7 +39,6 @@ type Credential = 'none' | 'cookie' | 'one-time' | 'none-exempt';
 
 const CLASSIFICATION: Record<string, Credential> = {
   // ── Presents nothing: gated ────────────────────────────────────────────────────────────────────
-  'POST /auth/claim-universe': 'none',
   'POST /auth/claim-star': 'none',
   'POST /auth/email-magic-link': 'none',
   'POST /auth/email-signup-link': 'none',
@@ -86,8 +85,8 @@ describe('Turnstile placement is derived from the credential, not from neighbour
     // ⚠️ The whole file reads `steps[].name`, which a bundler could rename — in which case every
     // assertion below would pass by finding nothing, everywhere. This anchors it: a route we know is
     // gated must be seen as gated, so a silent no-op fails here first.
-    const anchor = table.find((r) => key(r) === 'POST /auth/claim-universe')!;
-    expect(anchor, 'claim-universe must exist for this file to mean anything').toBeDefined();
+    const anchor = table.find((r) => key(r) === 'POST /auth/claim-star')!;
+    expect(anchor, 'claim-star must exist for this file to mean anything').toBeDefined();
     expect(carriesTurnstile(anchor)).toBe(true);
   });
 
@@ -142,7 +141,6 @@ describe('Turnstile placement is derived from the credential, not from neighbour
    */
   it('no un-credentialed route is a READ — each one mints, sends, serves, or logs', () => {
     const EFFECT: Record<string, 'mints' | 'sends' | 'serves' | 'logs'> = {
-      'POST /auth/claim-universe': 'mints',
       'POST /auth/claim-star': 'mints',
       'POST /auth/email-magic-link': 'sends',
       'POST /auth/email-signup-link': 'sends',

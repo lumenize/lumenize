@@ -8,8 +8,9 @@
  *  - **What writes `acceptedAt` and what does not.** The link page's `POST` and Home's
  *    `accept-membership` both do, through the Registry's one method; a plain login's consume, the
  *    page's lookup and the refresh do not. The signup form also does, and
- *    `founding-an-account.test.ts` holds that; `persona-mail.test.ts` holds the mail handler's. Each arm is asserted separately, because one "acceptance works" test passes
- *    while another arm quietly also writes.
+ *    `founding-an-account.test.ts` holds that; `persona-mail.test.ts` holds the mail handler's. Each
+ *    arm is asserted separately, because one "acceptance works" test passes while another arm quietly
+ *    also writes.
  *
  * In-lane because each arm's observable is a Registry row; the `/live` scenarios drive the same
  * routes from rendered pages.
@@ -17,7 +18,7 @@
 import { describe, it, expect } from 'vitest';
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import {
-  foundUniverse, claimUniverse, issueInvitesAs, clickLink, acceptMembership, refreshAndParse, authUrl,
+  foundUniverse, pendingStar, issueInvitesAs, clickLink, acceptMembership, refreshAndParse, authUrl,
   plainLogin, lookupLink, platformLogin, refresh, refreshCookie, SUPERUSER_PAGE_SCOPE, BOOTSTRAP_EMAIL,
 } from './test-helpers';
 import { PLATFORM_SCOPE } from '../../src/auth/types';
@@ -125,46 +126,44 @@ describe('an Accept on the link page or on Home accepts, and nothing else here d
     expect(await acceptedAt(invitee, u)).not.toBeNull();
   });
 
-  it('a claim page\'s Accept: YES', async () => {
+  it('a Star claim page\'s Accept: YES', async () => {
     const claimer = addr();
-    const u = uni();
-    await clickLink(SELF, await claimUniverse(SELF, u, claimer));
-    expect(await acceptedAt(claimer, u)).not.toBeNull();
+    const { star, link } = await pendingStar(SELF, claimer);
+    await clickLink(SELF, link);
+    expect(await acceptedAt(claimer, star)).not.toBeNull();
   });
 
   it('loading a link\'s page: NO', async () => {
     const claimer = addr();
-    const u = uni();
-    expect((await lookupLink(SELF, await claimUniverse(SELF, u, claimer))).status).toBe(200);
-    expect(await acceptedAt(claimer, u)).toBeNull();
+    const { star, link } = await pendingStar(SELF, claimer);
+    expect((await lookupLink(SELF, link)).status).toBe(200);
+    expect(await acceptedAt(claimer, star)).toBeNull();
   });
 
   it('a GET of the link itself, as a mail scanner or an <img> sends it: NO — and the link still works', async () => {
     // The Worker's own GET row, which a local stack's vite answers for it, so no `/live` limb
     // reaches it: the page this GET serves is static, and only its script's POST consumes.
     const claimer = addr();
-    const u = uni();
-    const link = await claimUniverse(SELF, u, claimer);
+    const { star, link } = await pendingStar(SELF, claimer);
     const fetched = await SELF.fetch(new Request(link));
     await fetched.text();
-    expect(await acceptedAt(claimer, u)).toBeNull();
+    expect(await acceptedAt(claimer, star)).toBeNull();
     expect((await (await lookupLink(SELF, link)).json() as { spent: boolean }).spent).toBe(false);
     await clickLink(SELF, link);
-    expect(await acceptedAt(claimer, u)).not.toBeNull();
+    expect(await acceptedAt(claimer, star)).not.toBeNull();
   });
 
   it('a plain login\'s Continue: NO — it names no membership to accept', async () => {
     const claimer = addr();
-    const u = uni();
-    await claimUniverse(SELF, u, claimer);
+    const { star } = await pendingStar(SELF, claimer);
     await plainLogin(SELF, claimer);
-    expect(await acceptedAt(claimer, u)).toBeNull();
+    expect(await acceptedAt(claimer, star)).toBeNull();
   });
 
   it('refresh: NO — it READS acceptance and never writes it', async () => {
     const person = addr();
     const u = uni();
-    const founded = await foundUniverse(SELF, u, person); // accepted by the claim page
+    const founded = await foundUniverse(SELF, u, person); // accepted by the signup form
     const before = await acceptedAt(person, u);
     await refreshAndParse(SELF, u, founded.refreshToken);
     await refreshAndParse(SELF, u, founded.refreshToken);
@@ -175,19 +174,18 @@ describe('an Accept on the link page or on Home accepts, and nothing else here d
 
   it('Home\'s Accept: YES', async () => {
     const claimer = addr();
-    const u = uni();
-    await claimUniverse(SELF, u, claimer);
+    const { star } = await pendingStar(SELF, claimer);
     const { tokenFor } = await plainLogin(SELF, claimer);
-    expect(await acceptedAt(claimer, u)).toBeNull();
-    await acceptMembership(SELF, u, tokenFor(u));
-    expect(await acceptedAt(claimer, u)).not.toBeNull();
+    expect(await acceptedAt(claimer, star)).toBeNull();
+    await acceptMembership(SELF, star, tokenFor(star));
+    expect(await acceptedAt(claimer, star)).not.toBeNull();
   });
 
   it('Home\'s Accept refuses a cookie whose record is not the scope its name and the body give', async () => {
     const person = addr();
-    const a = uni(); const b = uni();
+    const a = uni();
     await foundUniverse(SELF, a, person);
-    await claimUniverse(SELF, b, person); // pending, unaccepted
+    const { star: b } = await pendingStar(SELF, person);
     const { tokenFor } = await plainLogin(SELF, person);
 
     // Scope A's value under scope B's name — what a client that is not a browser can send. The

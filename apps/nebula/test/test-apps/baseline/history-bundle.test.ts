@@ -31,6 +31,8 @@ const writeThenComplete = (content: string) => [
 ];
 const FOUR_HUNDRED_LINES = Array.from({ length: 400 }, (_, i) => `<!-- line ${i} of a long App.vue -->`).join('\n');
 
+/** How a line names {@link devClient}'s founder: the nickname their signup form gave. */
+const FOUNDER = '"admin"';
 async function devClient(scope: string, email = 'admin@example.com') {
   return universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, email, CHAT_MESSAGE_ONTOLOGY_VERSION,
@@ -88,7 +90,7 @@ describe('the chat history in the prompt', () => {
     const t1 = await lastTurnPrompt(client, scope);
     // (h) turn one: no history bundle at all — omitted, not rendered empty.
     expect(historyOf(t1.system)).toBeUndefined();
-    expect(t1.request).toMatch(new RegExp(`^- ${AT} ${NAMELESS} \\(post ${m1}\\): Build me a wishlist app\\.$`, 'm'));
+    expect(t1.request).toMatch(new RegExp(`^- ${AT} ${FOUNDER} \\(post ${m1}\\): Build me a wishlist app\\.$`, 'm'));
 
     await seed(client, scope, [say('Sure — what else?')]);
     const m2 = await postAndWait(client, scope, 'Now add a remove button.');
@@ -99,7 +101,7 @@ describe('the chat history in the prompt', () => {
     // content, the post it answers and its appliedPaths. The agent is labelled as itself.
     // Mutations: drop the post id from a person's entry → the first line reds; label every
     // speaker by its Profile → the agent reads as a person and the second line reds.
-    expect(history).toContain(` ${NAMELESS} (post ${m1}): Build me a wishlist app.\n`);
+    expect(history).toContain(` ${FOUNDER} (post ${m1}): Build me a wishlist app.\n`);
     expect(history).toContain(` agent (answers ${m1}): Wrote the wishlist. [stop=complete rounds=2 applied=src/App.vue sourceCommit=`);
     expect(history).toMatch(/sourceCommit=[0-9a-f]{40}\]$/);
     // The history is the system layer's LAST bundle: nothing lists which posts can be acted on,
@@ -111,7 +113,7 @@ describe('the chat history in the prompt', () => {
     expect(t2.system).not.toContain('thinking hard');
     // (g) the post to answer is not in the history. The request has it once among the posts, and its id last.
     expect(history).not.toContain('Now add a remove button.');
-    expect(t2.request.split(` ${NAMELESS} (post ${m2}): Now add a remove button.`)).toHaveLength(2);
+    expect(t2.request.split(` ${FOUNDER} (post ${m2}): Now add a remove button.`)).toHaveLength(2);
     expect(t2.request.endsWith(`\nAnswer these posts: ${m2}`)).toBe(true);
 
     client[Symbol.dispose]();

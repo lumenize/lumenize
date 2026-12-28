@@ -5,7 +5,7 @@
  * scope host gets its token by a credentialed `fetch` that carries the platform host's cookies and
  * names the page in `Origin`.
  *
- * Grounding: rung 2 (test-mode issuance) through the real claim → link page → refresh → invite paths.
+ * Grounding: rung 2 (test-mode issuance) through the real signup form → refresh → invite → link page paths.
  */
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
@@ -13,20 +13,12 @@ import { Browser } from '@lumenize/testing';
 import { parseJwtUnsafe } from '@lumenize/crypto';
 import type { AuthClaims } from '../../src/auth/types';
 import {
-  issueInvitesAs, membershipsOf, registryStub, verifiedClaims, authUrl, scopeOrigin,
+  consumeLink, issueInvitesAs, membershipsOf, registryStub, signupLinkFor, submitSignup, tradeLink, verifiedClaims,
+  authUrl, scopeOrigin,
 } from './test-helpers';
 
 const getRegistry = (): any => env.AUTH_REGISTRY.getByName('registry');
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
-
-/** Press a link page's button in `browser`, as the page's own same-origin `POST` does. */
-async function consumeIn(browser: Browser, linkUrl: string): Promise<Response> {
-  const token = new URL(linkUrl).searchParams.get('token');
-  return browser.fetch(authUrl('magic-link'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' },
-    body: JSON.stringify({ token }),
-  });
-}
 
 /** The refresh as a page on `scope`'s host sends it: credentialed, no body, `Origin` set by the context. */
 function refreshFromPage(browser: Browser, scope: string): Promise<Response> {
@@ -35,15 +27,15 @@ function refreshFromPage(browser: Browser, scope: string): Promise<Response> {
   });
 }
 
-/** Found a Universe through the browser: claim (mints the admin) → the claim page's Accept → refresh. */
+/** The signup page in `browser`, from its letter to the form's answer. The jar carries the ticket. */
+async function signUpIn(browser: Browser, slug: string, email: string): Promise<Response> {
+  expect((await tradeLink(browser, await signupLinkFor(browser, email))).status).toBe(200);
+  return submitSignup(browser, { email }, { slug });
+}
+
+/** Found a Universe through the browser, then refresh from its page. */
 async function browserFoundUniverse(browser: Browser, slug: string, email: string): Promise<AuthClaims> {
-  const claim = await browser.fetch(authUrl('claim-universe'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ slug, appSlug: 'first', email }),
-  });
-  expect(claim.status).toBe(200);
-  const { magicLinkUrl } = await claim.json() as { magicLinkUrl: string };
-  expect((await consumeIn(browser, magicLinkUrl)).status).toBe(200); // the jar captures the cookies
+  expect((await signUpIn(browser, slug, email)).status).toBe(200); // the jar captures the cookie
   const refresh = await refreshFromPage(browser, slug);
   expect(refresh.status).toBe(200);
   const { access_token } = await refresh.json() as { access_token: string };
@@ -102,7 +94,7 @@ describe('@lumenize/mesh/auth — Integration', () => {
 
       // The member accepts on the invite's page and refreshes from the star's — non-admin, exact star.
       const memberBrowser = new Browser();
-      const memberAccept = await consumeIn(memberBrowser, link!);
+      const memberAccept = await consumeLink(memberBrowser, link!);
       expect(memberAccept.status).toBe(200);
       expect((await memberAccept.json() as { redirect: string }).redirect).toBe(`${scopeOrigin(star)}/`);
       const memberRefresh = await refreshFromPage(memberBrowser, star);
@@ -115,7 +107,7 @@ describe('@lumenize/mesh/auth — Integration', () => {
   });
 
   describe('Self-signup', () => {
-    it('universe self-signup e2e: claim → magic link → founding admin; no email/adminApproved claims; the membership records it', async () => {
+    it('universe self-signup e2e: letter → form → founding admin; no email/adminApproved claims; the membership records it', async () => {
       const browser = new Browser();
       const slug = uni();
       const email = 'self-signup@example.com';
@@ -131,12 +123,8 @@ describe('@lumenize/mesh/auth — Integration', () => {
       expect(entries).toEqual([{ universeGalaxyStarId: slug, scopeAdmin: true }]);
       expect(entries[0]).not.toHaveProperty('sub');
 
-      // Duplicate claim rejected.
-      const dup = await browser.fetch(authUrl('claim-universe'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug, appSlug: 'first', email: 'other@example.com' }),
-      });
-      expect(dup.status).toBe(409);
+      // Someone else asking for the same address is refused.
+      expect((await signUpIn(new Browser(), slug, 'other@example.com')).status).toBe(409);
     });
 
     it('two universes for one email → delete one scope → the other membership remains', async () => {

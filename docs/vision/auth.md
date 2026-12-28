@@ -74,16 +74,16 @@ What a gate hands back is its author's choice, and nothing past the gate checks 
 **Registry routes.** HTTP routes answered by the edge Worker in front of the Registry DO. A route is a URL pattern and an ordered list of steps, ending in the handler. Here is an example for two routes:
 
 ```
-/auth/refresh-token   [connectionRateLimitGuard, handleRefreshToken]
-/auth/claim-universe  [connectionRateLimitGuard, turnstileGuard, forwardRaw]
+/auth/refresh-token  [connectionRateLimitGuard, handleRefreshToken]
+/auth/claim-star     [connectionRateLimitGuard, turnstileGuard, forwardRaw]
 ```
 
-The first caller presents refresh cookies and the second presents nothing, because claiming is how a person comes to hold a session at all. Every layer runs in order, though not every route uses all of them:
+The first caller presents refresh cookies and the second presents nothing, because claiming a Star is one way a person comes to hold a session at all. Every layer runs in order, though not every route uses all of them:
 
 - **R1 — The route table.** The table above is the registration: a path with no entry reaches no handler and 404s, and a known path with no entry for the verb answers **405**, listing the verbs it does accept.
 - **R2 — The same-site check.** Every `POST` to `/auth/` requires `Sec-Fetch-Site: same-origin`, so a page on another host cannot post a login or a logout ([ADR-022](../adr/022-every-session-lives-on-the-platform-host.md) § *The cookie rules*). The access token refresh from a cookie is the exception. It serves every page on the site, so it also accepts `same-site`, and requires an `Origin` that names a scope.
 - **R3 — Rate limiting.** ONE connection-keyed limiter per route (`connectionRateLimitGuard`), ahead of the first expensive thing: the cookie resolution's Workers KV read, or `turnstileGuard`'s `siteverify` round trip. No route here holds a verified `sub` to key on.
-- **R4 — The route's own credential.** Turnstile for a claim or for a request that mails a link, the emailed link for the page it opens and that page's consume and Accept, refresh cookies for the refresh, an Accept on Home, Home's summary and logging out, and the signup ticket for a signup. The two routes that give a ticket each take one proof of an email, a signup link or one refresh cookie. § *The Registry* says why each route takes the one it does.
+- **R4 — The route's own credential.** A Star's claim, or a request that mails a link, takes Turnstile. The page an emailed link opens takes that link, for its consume and its Accept. The refresh, an Accept on Home, Home's summary and logging out take refresh cookies. A signup takes the signup ticket. The two routes that give a ticket each take one proof of an email, a signup link or one refresh cookie. § *The Registry* says why each route takes the one it does.
 - **R5 — Checks in the handler.** Same role as M6: decisions resolving into something other than yes or no. For example: a claim on a taken slug resolves three ways in the handler — a fresh slug proceeds, the same unverified claimer gets their link re-sent, and anyone else gets a conflict (§ *Founding a Star*).
 
 Every step refuses the same way: return a `Response` with an appropriate HTTP code. Explicit throwing is discouraged because that surfaces to the caller as an ambiguous 500. The mesh does the opposite: a refusal there travels back over `lmz.call()`, which preserves a thrown Error whole — custom properties included — so throwing carries what a status code cannot.
@@ -356,7 +356,7 @@ Two consequences we accept.
 
 A live session outlives the mailbox by up to the refresh token's lifetime. Losing the mailbox stops new logins immediately, but a session already issued keeps working until its refresh token expires. That is bounded where GitHub's is indefinite, and in practice a company wiping a laptop takes the cookie with it — but that is their capability, not our guarantee.
 
-The same mechanism can lock out an owner. A user-developer who claims a Universe with an employer address and later loses it is locked out of work they own, and none of the rules above bend to help. The answer is a warning at signup: use an address you will keep, and invite the work address afterwards. If it happens anyway and they can establish the work is theirs, a support ticket will allow them to retake possession.
+The same mechanism can lock out an owner. A user-developer who founds a Universe with an employer address and later loses it is locked out of work they own, and none of the rules above bend to help. The answer is a warning at signup: use an address you will keep, and invite the work address afterwards. If it happens anyway and they can establish the work is theirs, a support ticket will allow them to retake possession.
 
 Changing an email address is possible and takes proof of both. Proof of the new one, and fresh proof of the old one at the time of the change — a live session is not proof, because sessions outlive mailbox control. That one rule separates every case with no special handling:
 
@@ -392,7 +392,7 @@ None of its HTTP routes reads an access token, so none computes passage or domin
 
 **Cookie or token, never both.** Each route authenticates one way: a credential under `/auth/` is an emailed link, a refresh cookie or a signup ticket, and an access token authenticates a mesh call. The trade is stated so it need not be rediscovered: a cookie costs a Workers KV read per request where a token verifies statelessly, and buys revocation that does not wait out an access token. Every route takes R1 to R3, then whatever steps it needs.
 
-**Getting a session.** Claiming a scope, requesting a magic link, consuming one. These cannot verify a token because they are how a person comes to hold one. Two things stand in: `turnstileGuard` proves a human is present, running after rate limiting because it costs a `siteverify` round trip; and the credential itself arrives out of band, because access is anchored to the mailbox (§ *Identity and membership*).
+**Getting a session.** Claiming a Star, asking for a sign-in link or a signup link, opening either one. These cannot verify a token because they are how a person comes to hold one. Two things stand in: `turnstileGuard` proves a human is present, running after rate limiting because it costs a `siteverify` round trip; and the credential itself arrives out of band, because access is anchored to the mailbox (§ *Identity and membership*).
 
 **Presenting the refresh cookie.** `refresh-token` exchanges refresh cookies for an access token, Home's summary and acceptance read them, and `logout` ends them (§ *`authScope` (sessions)*). A signup, whose account does not exist yet, presents a signup ticket instead, a `__Host-` cookie of its own that proves one email. The caller is authenticated here by cookie rather than by JWT. A cookie's name only says which membership it holds: what the cookie is worth, and the scope that decides anything, are read from the stored refresh record.
 
@@ -400,7 +400,7 @@ The seam stays clean, and it is worth being precise about what kind of clean. **
 
 The one exception is a Profile's owner-or-admin check, where the scoped-admin branch reads the Registry to confirm an accepted membership; the owner branch reads nothing (§ *Profiles*). The read happens inside a Profile method, which is where an unscoped node decides.
 
-Scope existence is independent of membership. Creating a Galaxy writes its scope row and its `.dev` Star's, and nothing else, so a real, working scope can have zero members — the creator's own dominion already covers it. Of the operations that *create a scope*, only the claim paths also mint an identity — because until one exists nobody holds a token for the new scope. A universe's claim also writes its first galaxy and that galaxy's `.dev` Star. Invites mint identities too, but into a scope that already exists (§ *Grants*).
+Scope existence is independent of membership. Creating a Galaxy writes its scope row and its `.dev` Star's, and nothing else, so a real, working scope can have zero members — the creator's own dominion already covers it. Of the operations that *create a scope*, only a signup and a Star's claim also mint an identity — because until one exists nobody holds a token for the new scope. A signup writes the universe, its first galaxy and that galaxy's `.dev` Star. Invites mint identities too, but into a scope that already exists (§ *Grants*).
 
 Everything else the Registry owns has its own section: sessions and their cookies, memberships and the addresses they hang off, and the scope and admin bit that the coarse-grained gate reads out of every token.
 
@@ -422,7 +422,7 @@ Public data can be written only by the owner of the profile, or by an admin whos
 
 > **Today's code differs.** Studio's agent keeps no notes yet, and no page of ours shows any.
 
-Accepted is load-bearing, not bookkeeping. An invitation creates a membership before the invitee has done anything, so counting unaccepted ones would let anyone claim a Universe, invite an address they guessed, and become an admin over a scope that stranger's profile touches. A person's membership is taken up only by an act of their own that shows them which membership it opens: an Accept they click behind a consent screen, on the emailed link's page or on Home, or submitting the form that founds their account. A persona's is taken up by the Worker's mail handler, and only for an invite into the Star its own address spells, so no other person's profile is ever in reach of it (§ *A Galaxy's `.dev` Star*). All of them go through one Registry acceptance method. The link's page is authenticated by the link. Home is authenticated by the refresh cookie, and the signup form by the signup ticket, that a click on mail to that address put in the browser. So each way the mailbox is proved. Proving it is not enough on its own — that is a different act from agreeing to hold the membership.
+Accepted is load-bearing, not bookkeeping. An invitation creates a membership before the invitee has done anything, so counting unaccepted ones would let anyone found a Universe, invite an address they guessed, and become an admin over a scope that stranger's profile touches. A person's membership is taken up only by an act of their own that shows them which membership it opens: an Accept they click behind a consent screen, on the emailed link's page or on Home, or submitting the form that founds their account. A persona's is taken up by the Worker's mail handler, and only for an invite into the Star its own address spells, so no other person's profile is ever in reach of it (§ *A Galaxy's `.dev` Star*). All of them go through one Registry acceptance method. The link's page is authenticated by the link. Home is authenticated by the refresh cookie, and the signup form by the signup ticket, that a click on mail to that address put in the browser. So each way the mailbox is proved. Proving it is not enough on its own — that is a different act from agreeing to hold the membership.
 
 The owner is whoever's `profileId` is on the token. An admin impersonating someone is that person here, exactly as they are everywhere else — the token names the subject, and nothing about the actor changes what it may do. What keeps that safe is that the token cannot exist over a membership nobody accepted: the mint refuses to issue one, so an admin arrives only at the profiles their own dominion already covers.
 
@@ -502,11 +502,11 @@ APIs and UIs allow the querying and inspection of both. A snapshot's record ride
 
 ## Grants
 
-**Grants are made with as little friction as possible and growth is why**. Our success is a function of how many people are on our platform, so friction in the path to getting someone *onto* it is not caution — it is failure. It is why a stranger may claim a Universe or an unclaimed Star and become its `scopeAdmin` with nobody's approval, and it is the same reason a member may bring in a peer.
+**Grants are made with as little friction as possible and growth is why**. Our success is a function of how many people are on our platform, so friction in the path to getting someone *onto* it is not caution — it is failure. It is why a stranger may found a Universe or claim an unclaimed Star and become its `scopeAdmin` with nobody's approval, and it is the same reason a member may bring in a peer.
 
 So, anyone may invite a non-admin at their own scope, except into a Galaxy, where only a Galaxy admin decides who builds the app. Every invite into a Galaxy also makes the invitee admin of its `.dev` Star (§ *A Galaxy's `.dev` Star*). Peer invites into a tenant Star stay open. Dominion additionally permits inviting downward, and is the only thing that permits conferring `scopeAdmin`.
 
-**Registry-only grants**. Only `scopeAdmin` grants are made in the Registry alone, by a claim or through the facade.
+**Registry-only grants**. Only `scopeAdmin` grants are made in the Registry alone, by a signup, by a Star's claim or through the facade.
 
 Ordering matters. A data-plane grant names a `sub` or `anyone`, and a `sub` exists only once a membership does, so the Registry step comes first.
 
@@ -527,7 +527,7 @@ Sometimes, a `scopeAdmin` grant is made for a Star before anything has addressed
 
 **The flow keeps everyone else off the Star until its founder accepts,** so that the founder's own request is the first to touch it and places it near them. `.claude/rules/durable-objects.md` § *A named object is placed by the first code that touches it* says why that matters and what would move it. Three steps make this happen:
 
-1. **The claim writes to the Registry, never to the Star.** A single unauthenticated call, fronted by Turnstile — anyone may claim an unclaimed Star, with no invitation and no approval step, and that openness is the product rather than an oversight. It validates and then writes atomically: the scope row, an *unaccepted* admin membership at the full three-segment id, and a magic link. The parent Galaxy must already exist, under a Universe whose claim someone has accepted, but that is an integrity check rather than an admin gate; nobody is authenticated at this point in the flow.
+1. **The claim writes to the Registry, never to the Star.** A single unauthenticated call, fronted by Turnstile — anyone may claim an unclaimed Star, with no invitation and no approval step, and that openness is the product rather than an oversight. It validates and then writes atomically: the scope row, an *unaccepted* admin membership at the full three-segment id, and a magic link. The parent Galaxy must already exist, but that is an integrity check rather than an admin gate; nobody is authenticated at this point in the flow.
 2. **The mailbox proves the person.** The emailed link opens a consent screen that changes nothing until the person clicks Accept, which proves the address, places a session cookie and accepts the membership in one act. Re-claiming from the same address re-sends the link; a different address gets a conflict, so a pending claim cannot be taken over.
 3. **The founder's Accept creates it.** The first call to reach the Star is the Accept's own teardown, which starts it empty, from the Worker serving the founder's request.
 

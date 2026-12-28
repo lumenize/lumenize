@@ -202,9 +202,8 @@ describe('a permission change and a query subscriber', () => {
 
     // A second admin (access.scopeAdmin, NO DAG grant) subscribes → sees the private child by
     // dominion; its row carries dominionOverHost = 1.
-    // ⚠️ PLATFORM bootstrap admin (`*`), not a second universe admin: one admin per universe
-    // (`claim-universe` is the sole admin-minting path, slug unique), so the old
-    // `universe-admin@example.com` identity is unmintable. `*` covers this Star.
+    // ⚠️ PLATFORM bootstrap admin (`*`), not a second universe admin: the signup form
+    // founds a universe once, for one person. `*` covers this Star.
     const { client: uni } = await createPlatformAdminClient(NebulaClientTest, new Browser(), star);
     using uniList = uni.resources.subscribeCurrent(query);
     await uniList.ready;

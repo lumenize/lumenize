@@ -1,7 +1,7 @@
 /**
  * **A link signs in once: its page's button spends it, and every replay finds it used.**
  *
- * Every emailed link that carries a token is a magic link — an invite is one that lives a week — and
+ * Every emailed link that signs someone in is a magic link — an invite is one that lives a week — and
  * the `POST` its page sends spends it once the sessions are recorded, whatever the acceptance then
  * answers. Each replay below runs in a FRESH browser, so only the server's record of the spend can
  * refuse it: no cookie of the first browser's is there to help.
@@ -18,11 +18,10 @@
  *     keeps the token in its address.*
  *  2. **A magic link's Continue signs in, and its replay is refused the same way.** *Reds if the
  *     magic link stays multi-use.*
- *  3. **The link page's Accept is an acceptance writer, and the galaxy cap refuses it there.** An
- *     owner at the cap claims another account and opens its link: Accept shows the cap's message on
- *     the page, the browser holds the cookies of the owner's accepted memberships, Home's summary
- *     lists the new claim as pending, and a replay finds the link used. *Reds if the page's `POST`
- *     accepts past the cap, or leaves a refused link unspent.*
+ *  3. **A signup link signs nobody in, and a refused form uses nothing up.** An owner at the galaxy cap
+ *     follows one and submits the form: the page shows the cap's message, the browser is signed in
+ *     nowhere, and the same link still opens the form in a fresh browser, since only a founded account
+ *     ends it. *Reds if the form founds past the cap, or if a refusal ends the link.*
  *  4. **A link for an address with no memberships is spent with its ticket.** Continue lands on the
  *     signup page holding a ticket; the replay finds the link used and is handed no ticket. *Reds
  *     if the spend happens only where sessions are recorded.*
@@ -39,9 +38,9 @@ import type { Page } from 'playwright';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, inviteViaMesh, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, letterLink } from '../lib/browser';
+import { launchChromium, bootStudioVite, fillSignupForm, letterLink, openSignupForm, shows } from '../lib/browser';
 import {
-  provisionAndLogin, refreshAccessToken, requestUniverseClaim, requestMagicLink, consumeLink, setCookieHeaders,
+  provisionAndLogin, refreshAccessToken, requestMagicLink, consumeLink, setCookieHeaders,
 } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -100,34 +99,25 @@ export async function run(stack: DevStack): Promise<void> {
     await replayIsRefused(magic, 'the magic link');
     console.error("  ✓ limb 2 — the magic link's Continue signed in, and its replay was refused");
 
-    // ── LIMB 3: the link page's Accept is refused at the cap, and the link is spent ────────────
+    // ── LIMB 3: the form is refused at the cap, and its link still works ───────────────────────
     const driver = await connectDriver(stack, { scope: universe, session: atUniverse });
     try {
       for (let i = 2; i <= MAX_GALAXIES_PER_OWNER; i++) await driver.client.scopes.createGalaxy(universe, `g${i}`);
     } finally {
       driver.dispose();
     }
-    const another = `${universe}b`;
-    const claimLink = await linkTo(ownerEmail, () =>
-      requestUniverseClaim({ baseUrl: origin, universe: another, appSlug: 'web', email: ownerEmail }));
     const capped = await freshPage();
-    await capped.goto(claimLink, { waitUntil: 'domcontentloaded' });
-    await capped.getByTestId('consent-checkbox').check();
-    await capped.getByTestId('consent-nickname').fill('Olive');
-    await capped.getByTestId('consent-accept').click();
-    const error = capped.getByTestId('link-error');
-    await error.waitFor({ state: 'visible', timeout: 30_000 });
-    assert.equal(await error.innerText(), GALAXY_CAP_MESSAGE, "the page must show the cap's refusal, by its message");
-    assert.ok((await jar(capped)).includes(`__Host-refresh-token.${universe}`),
-      "a refused Accept still sets the cookies of the owner's accepted memberships");
-    const summary = await capped.evaluate(async () => {
-      const res = await fetch('/auth/home-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      return res.json() as Promise<{ pending: Array<{ scope: string; email: string }> }>;
-    });
-    assert.deepEqual(summary.pending, [{ scope: another, email: ownerEmail }], 'the claim the cap refused must stay pending');
+    const signupLink = await openSignupForm(capped, origin, { email: ownerEmail, testToken });
+    await fillSignupForm(capped, { nickname: 'Olive', accountName: 'Another account', slug: `${universe}b`, appName: 'Web' });
+    await capped.getByTestId('signup-submit').click();
+    await shows(capped, 'signup-refusal', GALAXY_CAP_MESSAGE);
+    assert.deepEqual(await jar(capped), [SIGNUP_TICKET_COOKIE], 'a refused form must sign the browser in nowhere');
     await capped.context().close();
-    await replayIsRefused(claimLink, 'the refused claim');
-    console.error("  ✓ limb 3 — the cap refused the page's Accept by message, the claim stayed pending, and the link was spent");
+    const later = await freshPage();
+    await later.goto(signupLink, { waitUntil: 'domcontentloaded' });
+    await shows(later, 'signup-email', ownerEmail);
+    await later.context().close();
+    console.error('  ✓ limb 3 — the cap refused the form by message, nobody was signed in, and its link still opened the form');
 
     // ── LIMB 4: a link for an address with no memberships is spent with its ticket ─────────────
     const newcomer = uniqueTestEmail();

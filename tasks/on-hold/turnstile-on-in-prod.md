@@ -1,10 +1,10 @@
-# Turn Turnstile ON in prod (fold login to one gated call)
+# Turn Turnstile ON in prod
 
 **Status**: ON HOLD — deferred to **post-pre-alpha**. Re-enable trigger: **before public signup opens (alpha)**.
 **Home for**: the backlog's 🔴 "Turnstile OFF in prod" caveat (top banner + § Nebula Auth) — those are now pointers here.
 
 ## Objective / Target (present tense)
-Prod runs **Turnstile ON** on the public unauthenticated endpoints (`email-magic-link`, `claim-universe`, `claim-star`, `discover`). Trusted automation (agent/CI) passes via the `NEBULA_AUTH_TURNSTILE_BYPASS_TOKEN` header bypass — **built + canary-verified**. A human logging in faces Turnstile **exactly once**, because login is **one gated call**: a scope-less "start login" endpoint folds discovery server-side.
+Prod runs **Turnstile ON** on the public unauthenticated endpoints (`email-magic-link`, `email-signup-link`, `claim-star`). Trusted automation (agent/CI) passes via the `NEBULA_AUTH_TURNSTILE_BYPASS_TOKEN` header bypass — **built + canary-verified**. A human logging in or signing up faces Turnstile **exactly once**, when they ask for the letter. Everything after it is credentialed by the letter's link, a refresh cookie or the signup ticket.
 
 ## Why deferred (dated, fenced — 2026-07-06)
 - Turnstile mitigates **bot/abuse at *public* signup**. Pre-alpha is F&F-invite-only / obscure-URL / cost-ceiling-watched → that risk isn't live yet.
@@ -21,15 +21,8 @@ Prod runs **Turnstile ON** on the public unauthenticated endpoints (`email-magic
 ## Design decision — bypass mechanism (settled)
 Chose a **dedicated, revocable header token** over: (a) keying the bypass on automation **email / `test-` scope** — a stolen automation email would then bypass; a token is revocable and isn't an identity; (b) reusing `TURNSTILE_SECRET_KEY` — that key is server-only, so putting it in a wire-travelling header would widen its leak surface.
 
-## Design decision — login is ONE gated call (the fold)
-Today `sendMagicLink()` (`apps/nebula-studio-ui/src/App.vue`) fires **two** gated calls back-to-back in one click: `discover` then `email-magic-link` (both *before* any email — the inbox magic-link is a gate-free `GET`). Turnstile tokens are single-use → two tokens → the suspicious-minority would be challenged **twice** (a glitch; the invisible-majority wouldn't notice, but a rapid double-execute can itself provoke a challenge).
-
-**Fix:** a scope-less **"start login"** endpoint takes `{ email, cf-turnstile-response }`, checks Turnstile **once**, discovers the email's scopes server-side, and responds:
-- **1 match** → send the magic link for it;
-- **0 matches** → "needs claim" (client shows the claim-universe form);
-- **>1** → "pick one" (picker is a later feature; today it errors).
-
-Bonus: this removes the standalone **unauthenticated `discover` enumeration-oracle** from the login hot path (aligns with the backlog #428 concern). It does NOT fully close #428 — email-ownership-first is a bigger flow, out of scope here.
+## Login and signup are each ONE gated call (built)
+Turnstile tokens are single-use, so a flow that posts to two gated routes would challenge a suspicious person twice. Neither does now. `email-magic-link` takes an email and no scope, and Home offers whatever the email holds, so nothing looks an email up before its letter. `email-signup-link` takes an email alone, and the signup form that follows is credentialed by its ticket. This was the B1 blocker, and `discover` and `claim-universe` are both gone.
 
 ## Phases
 
@@ -40,18 +33,16 @@ Bonus: this removes the standalone **unauthenticated `discover` enumeration-orac
 - [ ] Managed mode selected (invisible for most; interactive only for the suspicious minority).
 - [ ] Secret key in the root `.dev.vars` (`TURNSTILE_SECRET_KEY`); site key available to the SPA.
 
-### Phase 1 — Fold login to one gated call (the B1 blocker)
-**Goal**: cold login faces Turnstile once; `discover` leaves the login hot path.
+### Phase 1 — Render the widget on the two forms that ask for a letter
+**Goal**: with a secret configured, a person can still ask for a letter.
 **Success Criteria**:
-- [ ] `nebula-auth` gains a scope-less "start login" endpoint: `{ email, cf-turnstile-response }` → Turnstile-checked once → server-side discover → 1/0/>1 disposition (per the design above). Turnstile-gated; the bypass header still passes.
-- [ ] `App.vue` renders/executes ONE Turnstile widget (site key), posts `{ email, token }` to the new endpoint, handles the 3 dispositions; the separate `discover()` call is removed from `sendMagicLink()`.
-- [ ] `claimUniverse()` threads `cf-turnstile-response` into its POST (its own single user action → one token).
-- [ ] Verified: `drive.ts turnstile-canary` still green; a `/live` browser drive of the folded login shows one-challenge login + working claim flow; capable-of-failing tests for the new endpoint's 1/0/>1 branches.
+- [ ] `LoginScreen.vue` and `SignupScreen.vue`, in `apps/nebula-studio-ui/src/auth`, each run ONE Turnstile widget (site key) and send its token as `cf-turnstile-response`.
+- [ ] Verified: `drive.ts turnstile-canary` still green; a `/live` browser drive of a login and of a signup, each with one challenge.
 
 ### Phase 2 — claim-star + latents
 **Goal**: no gated surface breaks silently.
 **Success Criteria**:
-- [ ] When `claim-star` gets a UI, it threads the token (today it's gated but unwired in the SPA).
+- [ ] When `claim-star` gets a UI, it threads the token (today it's gated, and no page posts it).
 - [ ] Any test lane pointed at prod (`ui-smoke` `BENCH_BASE_URL` → prod) sends the bypass header (or uses test-mode) so it doesn't 403 on login.
 
 ### Phase 3 — Flip it ON in prod
@@ -68,11 +59,10 @@ Bonus: this removes the standalone **unauthenticated `discover` enumeration-orac
 - Full findings + blocker catalog: `apps/nebula/harness/FINDINGS.md` § Turnstile canary.
 
 ## Non-goals
-- Fully closing the `discover` enumeration-oracle (#428 — email-ownership-first flow). The fold only removes it from the *login hot path*.
 - WebAuthn / MFA (pre-beta).
 - The Cloudflare **fraud-detection headers** approach (backlog § Nebula Auth) — complementary, separate item.
 
 ## Links
-- Bypass: `packages/mesh/src/auth/router.ts` (`isTurnstileBypassed`, `checkTurnstile`, `TURNSTILE_ENDPOINTS`); tests `packages/mesh/test/auth/turnstile-bypass.test.ts`.
-- SPA login: `apps/nebula-studio-ui/src/App.vue` — `discover()`, the `email-magic-link` POST in `sendMagicLink()`, and `claimUniverse()`.
+- Bypass: `packages/mesh/src/auth/router.ts` (`isTurnstileBypassed`, `checkTurnstile`, and `turnstileGuard` on each gated row of the route table); tests `packages/mesh/test/auth/turnstile-bypass.test.ts`.
+- The forms: `apps/nebula-studio-ui/src/auth/LoginScreen.vue` and `SignupScreen.vue`, which post `email-magic-link` and `email-signup-link`.
 - Memory: [[live-prod-drive]], [[autonomous-prod-explore]].

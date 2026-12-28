@@ -57,19 +57,18 @@
  * compute `isAtOrAbove` without spelling it. The licensed sites all live in `auth-registry.ts` and
  * share one reason, stated at each: **the query IS the bound.** Routing per row would mean fetching
  * every scope first, which is the work those arms exist to avoid — `#scopesAtOrBeneath`, which a
- * deletion's cascade, an acceptance's teardown and claim convergence share, and `getScopeSummary`'s
- * descent (`#levelClause`, and `expandScope`'s own coverage check). That is a property, not a tally: an arm that bounds a read by prefix inherits the
- * licence, and one that decides a principal's authority does not, whatever it is named.
+ * deletion's cascade and an acceptance's teardown share, and `getScopeSummary`'s descent
+ * (`#levelClause`, and `expandScope`'s own coverage check). That is a property, not a tally: an arm
+ * that bounds a read by prefix inherits the licence, and one that decides a principal's authority
+ * does not, whatever it is named.
  *
  * ⚠️ **Sweep with `grep -rnE "startsWith\(|LIKE |descendantRange\(" packages/mesh/src/auth/*.ts`,
  * and do NOT narrow it back to a quoted `'.'`.** The earlier form here was `startsWith\(.*'\.'`, which
  * returned **zero** against `parent.startsWith(\`${s}.\`)` — the template-literal spelling is the one
  * the newest arm actually uses, so the instrument was blind to precisely what it existed to find. The
  * wider grep is noisier by design: it also returns this comment, `isAtOrAbove` and `descendantRange`
- * themselves (definitions, not bypasses), three prefix tests on a cookie name or a path, and
- * `NOT LIKE '%.%'` in `#convergePendingClaims` (a tier test — "has no dot, so it is a universe" — not
- * containment). Eyeball those; a grep that returns nothing here is far likelier to be broken than to
- * be clean.
+ * themselves (definitions, not bypasses), and prefix tests on a cookie name or a path. Eyeball those;
+ * a grep that returns nothing here is far likelier to be broken than to be clean.
  */
 
 import type { AccessEntry, AuthClaims, ParsedId, Tier } from './types';

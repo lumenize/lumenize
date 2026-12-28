@@ -29,7 +29,7 @@ async function kvRecord(refreshToken: string): Promise<any> {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 describe('profileId mint (one INSERT; a UUID distinct from sub; idempotent)', () => {
-  it('claim-universe mints a profileId on the address row AND emits it as a JWT claim (rung-2 login)', async () => {
+  it('founding an account mints a profileId on the address row AND emits it as a JWT claim (rung-2 login)', async () => {
     const uni = uniqueUniverse();
     const admin = await foundUniverse(SELF, uni, 'scope-admin@example.com');
 

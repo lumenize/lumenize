@@ -1,12 +1,12 @@
 /**
  * Vitest globalSetup for the mesh browser e2e project — auto-spawns `wrangler dev` against the
- * getting-started worker, claims a fresh universe there through real mail, and exposes what the
+ * getting-started worker, founds a fresh universe there through real mail, and exposes what the
  * browser tests need via `project.provide()`.
  *
  * Same-origin via Vite proxy. The test page is served on vite-browser's port and the worker runs on
  * a different localhost port. Vite proxies `/worker/*` to the universe's own host on wrangler-dev
  * (proxy config in `vitest.config.js`), so a Client's upgrade carries the host its token's `aud`
- * names. This setup spawns wrangler dev, claims the universe, then writes that host to
+ * names. This setup spawns wrangler dev, founds the universe, then writes that host to
  * `process.env.WRANGLER_PROXY_TARGET` so the proxy can resolve it dynamically. Tests use `/worker`
  * as their relative baseUrl prefix.
  */
@@ -15,7 +15,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import type { TestProject } from 'vitest/node';
 import { spawnWranglerDev } from '@lumenize/testing/wrangler';
-import { claimAndGetAccessToken } from './auth-bootstrap';
+import { foundAndGetAccessToken } from './auth-bootstrap';
 import { installLocalhostLookup } from './localhost-lookup';
 
 const WRANGLER_CONFIG = './test/browser/worker/wrangler.jsonc';
@@ -55,7 +55,7 @@ export default async function setup(project: TestProject) {
   // against the hosts the Worker spells: nothing here runs in the browser.
   const port = new URL(wranglerUrl).port;
   const scope = `mesh-browser-${crypto.randomUUID().slice(0, 8)}`;
-  project.provide('adminAccessToken', await claimAndGetAccessToken({ port, scope, testToken }));
+  project.provide('adminAccessToken', await foundAndGetAccessToken({ port, scope, testToken }));
   project.provide('pageScope', scope);
 
   // The vite proxy plugin (vitest.config.js → dynamicEnvProxyPlugin) re-reads this env var on every

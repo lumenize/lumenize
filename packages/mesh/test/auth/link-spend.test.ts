@@ -12,11 +12,11 @@
 import { describe, it, expect } from 'vitest';
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { routeAuthRequest } from '../../src/auth/router';
-import { GALAXY_CAP_MESSAGE, MAX_GALAXIES_PER_OWNER, REGISTRY_INSTANCE_NAME, SIGNUP_TICKET_COOKIE } from '../../src/auth/types';
+import { REGISTRY_INSTANCE_NAME, SIGNUP_TICKET_COOKIE } from '../../src/auth/types';
 import { recordingHooks } from './test-worker-and-dos';
 import {
-  claimUniverse, consumeLink, consumeRequest, cookieValue, foundUniverse, lookupLink, refreshCookiesSet,
-  requestMagicLink, verifiedClaims,
+  consumeLink, consumeRequest, cookieValue, foundUniverse, lookupLink, refreshCookiesSet,
+  requestMagicLink,
 } from './test-helpers';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
@@ -50,25 +50,6 @@ describe('a link signs in once', () => {
     const replay = await consumeLink(SELF, link);
     expect(replay.status).toBe(409);
     expect(cookieValue(replay, SIGNUP_TICKET_COOKIE)).toBeUndefined();
-  });
-
-  it('an Accept the cap refused still spends the link, so its replay signs nobody in', async () => {
-    const email = addr();
-    const u = uni();
-    const founder = await foundUniverse(SELF, u, email, 'crm');
-    const claims = await verifiedClaims(founder.access_token);
-    for (let i = 1; i < MAX_GALAXIES_PER_OWNER; i++) await registry().createGalaxy(`${u}.g${i}`, claims);
-
-    const over = await claimUniverse(SELF, uni(), email, 'one-more');
-    const refused = await consumeLink(SELF, over);
-    expect(refused.status).toBe(403);
-    expect((await refused.json() as { error_description: string }).error_description).toBe(GALAXY_CAP_MESSAGE);
-    // It proved the mailbox and set the cookies a consume sets, the accepted membership's included.
-    expect(refreshCookiesSet(refused).has(u)).toBe(true);
-
-    const replay = await consumeLink(SELF, over);
-    expect(replay.status).toBe(409);
-    expect(replay.headers.getSetCookie()).toEqual([]);
   });
 
   it('a consume that fails before its sessions are recorded leaves the link live for a retry', async () => {

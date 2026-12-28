@@ -1,6 +1,6 @@
 /**
- * Registry unit tests — AuthRegistry: discovery, existence (`Scopes`), admin-minting claim
- * flows, admin-gated in-session creation, scope-tree, and cascade deletion (sub-first).
+ * Registry unit tests — AuthRegistry: membership rows, existence (`Scopes`), admin-gated in-session
+ * creation, scope-tree, and cascade deletion (sub-first).
  *
  * Uses Workers RPC to call registry methods directly (the Registry is raw-DO infrastructure). Each test
  * gets a FRESH registry (unique name) for isolation; identities/scopes for the deletion tests are
@@ -9,6 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
+import { hashString } from '@lumenize/crypto';
 import { membershipsOf } from './test-helpers';
 import type { AccessEntry, AuthClaims } from '@lumenize/mesh/auth';
 
@@ -63,18 +64,17 @@ const CLAIMS = (access: AccessEntry, sub: string = crypto.randomUUID()) =>
 const ACTING = (sub: string, u: string) => CLAIMS(ADMIN_OVER(u), sub);
 
 /**
- * Claim universe `u` with its first app and accept the founder's membership, as the consent screen
- * does — nothing may be created beneath a universe nobody accepted. Returns the founder's `sub`, the
- * caller `createGalaxy` counts the cap against.
+ * Found universe `u` with its first app, as the signup page's requests do through the Worker: a signup
+ * link, its ticket, then the form. Returns the founder's `sub`, the caller `createGalaxy` counts the
+ * cap against.
  */
 async function founded(r: any, u: string, email: string): Promise<string> {
-  await r.claimUniverse(u, 'first', email, 'http://localhost');
-  const rows = await (runInDurableObject as any)(r, (_i: any, c: any) => [...c.storage.sql.exec(
-    `SELECT m.sub AS sub FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
-     WHERE e.email = ? AND m.universeGalaxyStarId = ?`, email, u)]);
-  const outcome = await r.acceptMembership(rows[0].sub, { credential: 'link', operationId: 'test' });
-  expect(outcome.outcome).toBe('accepted');
-  return rows[0].sub as string;
+  const { magicLinkUrl } = await r.requestSignupLink(email, 'http://localhost');
+  const ticketHash = crypto.randomUUID(); // the Registry only ever sees a hash, and compares it whole
+  await r.tradeLinkForTicket(await hashString(new URL(magicLinkUrl).searchParams.get('token')!), ticketHash);
+  const answer = await r.foundAccount(ticketHash, { slug: u, appSlug: 'first', email, operationId: 'test' });
+  expect(answer).toMatchObject({ ok: true });
+  return answer.sub;
 }
 
 describe('AuthRegistry', () => {
@@ -87,9 +87,9 @@ describe('AuthRegistry', () => {
       expect(await membershipsOf(freshRegistry(), 'nobody@example.com')).toEqual([]);
     });
 
-    it('returns { universeGalaxyStarId, scopeAdmin } for a claimed universe admin (sub-FREE)', async () => {
+    it('returns { universeGalaxyStarId, scopeAdmin } for an account\'s founder (sub-FREE)', async () => {
       const r = freshRegistry();
-      await r.claimUniverse('acme', 'first', 'scope-admin@example.com', 'http://localhost');
+      await founded(r, 'acme', 'scope-admin@example.com');
       const entries = await membershipsOf(r, 'scope-admin@example.com');
       expect(entries).toEqual([{ universeGalaxyStarId: 'acme', scopeAdmin: true }]);
       expect(entries[0]).not.toHaveProperty('sub'); // never leak the surrogate identity key
@@ -97,14 +97,14 @@ describe('AuthRegistry', () => {
 
     it('case-insensitive email lookup', async () => {
       const r = freshRegistry();
-      await r.claimUniverse('caseu', 'first', 'FRANK@Example.COM', 'http://localhost');
+      await founded(r, 'caseu', 'FRANK@Example.COM');
       expect(await membershipsOf(r, 'frank@example.com')).toHaveLength(1);
     });
 
     it('returns all scopes for an email across universes', async () => {
       const r = freshRegistry();
-      await r.claimUniverse('one', 'first', 'carol@example.com', 'http://localhost');
-      await r.claimUniverse('two', 'first', 'carol@example.com', 'http://localhost');
+      await founded(r, 'one', 'carol@example.com');
+      await founded(r, 'two', 'carol@example.com');
       const names = (await membershipsOf(r, 'carol@example.com')).map((e) => e.universeGalaxyStarId).sort();
       expect(names).toEqual(['one', 'two']);
     });
@@ -120,29 +120,8 @@ describe('AuthRegistry', () => {
     it('true for unused, false after a Scopes row exists', async () => {
       const r = freshRegistry();
       expect(await r.checkSlugAvailable('brand-new')).toBe(true);
-      await r.claimUniverse('taken', 'first', 'x@example.com', 'http://localhost');
+      await founded(r, 'taken', 'x@example.com');
       expect(await r.checkSlugAvailable('taken')).toBe(false);
-    });
-  });
-
-  // ── claimUniverse (admin-minting self-signup) ─────────────────────────────────────────────────
-  describe('claimUniverse', () => {
-    it('claims a universe, mints the claiming admin identity, and returns the magic link', async () => {
-      const r = freshRegistry();
-      const result = await r.claimUniverse('my-universe', 'first', 'scope-admin@example.com', 'http://localhost');
-      // Every link opens the platform host's link page; the scope rides the record, not the URL.
-      expect(result.magicLinkUrl).toMatch(/^http:\/\/platform\.lumenize\.localhost\/auth\/magic-link\?token=/);
-      expect(await r.checkSlugAvailable('my-universe')).toBe(false);
-      expect(await membershipsOf(r, 'scope-admin@example.com')).toEqual([{ universeGalaxyStarId: 'my-universe', scopeAdmin: true }]);
-    });
-
-    it('rejects duplicate / reserved / invalid slug / invalid email', async () => {
-      const r = freshRegistry();
-      await r.claimUniverse('taken-univ', 'first', 'first@example.com', 'http://localhost');
-      await expect(Promise.resolve(r.claimUniverse('taken-univ', 'first', 'second@example.com', 'http://localhost'))).rejects.toThrow(/already claimed/);
-      await expect(Promise.resolve(r.claimUniverse('platform', 'first', 'h@example.com', 'http://localhost'))).rejects.toThrow(/reserved/);
-      await expect(Promise.resolve(r.claimUniverse('INVALID SLUG!', 'first', 'x@example.com', 'http://localhost'))).rejects.toThrow(/Invalid/);
-      await expect(Promise.resolve(r.claimUniverse('email-val', 'first', 'not-an-email', 'http://localhost'))).rejects.toThrow(/invalid.*email/i);
     });
   });
 
@@ -220,14 +199,11 @@ describe('AuthRegistry', () => {
       expect(root.children[0].tier).toBe('galaxy');
 
       // An admin membership that has NOT been taken up renders bare — reds if the descent stops
-      // checking acceptance, which would answer with authority nobody has agreed to hold. The
-      // claim's own first app is the subtree it must not render.
-      const r2 = freshRegistry();
-      await r2.claimUniverse('cs-bare', 'first', 'owner@example.com', 'http://localhost');
-      const rows = await (runInDurableObject as any)(r2, (_i: any, c: any) => [...c.storage.sql.exec(
-        `SELECT m.sub AS sub, e.profileId AS profileId FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
-         WHERE m.universeGalaxyStarId = 'cs-bare'`)]);
-      const bare = (await r2.getScopeSummary(rows[0].profileId)).emails[0].memberships[0];
+      // checking acceptance, which would answer with authority nobody has agreed to hold.
+      const { results: [invited] } = await r.issueInvites(
+        'cs-tree', [{ email: 'invited@example.com', scopeAdmin: true }], 'http://localhost', CLAIMS(ADMIN_OVER('cs-tree')));
+      const bare = (await r.getScopeSummary(invited.profileId)).emails[0].memberships[0];
+      expect(bare).toMatchObject({ scope: 'cs-tree', scopeAdmin: true, accepted: false });
       expect(bare.children).toBeUndefined();
     });
 

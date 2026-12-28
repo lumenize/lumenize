@@ -20,7 +20,7 @@ import { adminClientAt, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 /** Each universe's founder has its own address: one address may own at most MAX_GALAXIES_PER_OWNER
- *  galaxies, and every founding's claim writes one, so a shared address hits the cap mid-file. */
+ *  galaxies, and every founding writes one, so a shared address hits the cap mid-file. */
 const adminOf = (scope: string) => `admin-${scope.split('.')[0]}@example.com`;
 
 const VERSION = 'v1';

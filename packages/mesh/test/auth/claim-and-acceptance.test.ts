@@ -1,16 +1,15 @@
 /**
- * A claim writes an account and its first app; acceptance says what it did; and the refresh record
- * the Worker writes is reaped when the Registry no longer stands behind it.
+ * What the signup form refuses in an app's address; what an acceptance did; and the refresh record
+ * the Worker writes, reaped when the Registry no longer stands behind it.
  *
  * Grounding: rung 2 (test-mode issuance) through the real Worker → Registry → KV paths.
  *
  * Why these run here rather than in `/live`, case by case (`live.md` § *`/live` is the DEFAULT tier*):
- * - **The three rows and the slug refusals** read `Scopes` directly, which no running system shows
- *   before anyone accepts; `/live` covers the same claims through their records.
+ * - **The slug refusals** read `Scopes` directly, to show that a refused form wrote nothing.
  * - **Acceptance's outcomes** are a value passed from the Registry to the Worker, which nothing
  *   observes until the certificate marker exists.
- * - **The stranger and superuser counts** each need twenty or more claims whose only job is to fill
- *   the count; in `/live` every one would be a real letter no assertion reads.
+ * - **The invited admin's and the superuser's counts** each need a cap's worth of scopes that serve
+ *   only to fill the count.
  * - **The reap** needs a revoke timed between the Registry's answer and the Worker's put, which no
  *   running system can arrange. Each limb wraps the Worker's KV binding so the revoke's effect, the
  *   index row gone or the bit flipped, lands just before the put; and the race inside a revoke's own
@@ -26,9 +25,9 @@ import type { AcceptanceOutcome } from '../../src/auth/types';
 import { recordingHooks, recordedTeardowns, recordedOrders, orderHook, registryKvHook } from './test-worker-and-dos';
 import { wakeCertificates } from '../../src/auth/worker-token';
 import {
-  claimUniverse, clickLink, foundUniverse, refreshAndParse, authUrl, submitSignup, proveNewAddress,
+  clickLink, foundUniverse, issueInvitesAs, pendingStar, refreshAndParse, authUrl, submitSignup, proveNewAddress,
   verifiedClaims, platformLogin, acceptMembership, plainLogin, consumeLink, consumeRequest,
-  refreshCookie, refreshCookiesSet, scopeOrigin, requestMagicLink, BOOTSTRAP_EMAIL,
+  refreshCookie, refreshCookiesSet, registrySql, scopeOrigin, requestMagicLink, BOOTSTRAP_EMAIL,
 } from './test-helpers';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
@@ -52,49 +51,16 @@ async function membershipAt(email: string, scope: string): Promise<{ sub: string
     : { sub: rows[0].sub, accepted: rows[0].acceptedAt != null, scopeAdmin: Boolean(rows[0].scopeAdmin) };
 }
 
-/** POST `claim-universe` with whatever body a case names. */
-function postClaim(body: Record<string, unknown>): Promise<Response> {
-  return SELF.fetch(new Request(authUrl('claim-universe'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  }));
-}
-
 /** Accept through the Registry by direct RPC, as the Worker does, returning the outcome value. */
 function accept(sub: string): Promise<AcceptanceOutcome> {
   return registry().acceptMembership(sub, { credential: 'refresh-cookie', operationId: crypto.randomUUID() });
 }
 
-describe('a claim writes the account and its first app', () => {
-  it('a claim for acme and crm writes three scopes and one unaccepted admin membership at acme', async () => {
-    const u = uni();
-    const email = addr();
-    await claimUniverse(SELF, u, email, 'crm');
-    expect(await scopeRows([u, `${u}.crm`, `${u}.crm.dev`])).toEqual([u, `${u}.crm`, `${u}.crm.dev`]);
-    expect(await membershipAt(email, u)).toMatchObject({ accepted: false, scopeAdmin: true });
-    // The first app needs no membership of its own: the universe membership's dominion covers it.
-    expect(await membershipAt(email, `${u}.crm`)).toBeNull();
-    expect(await membershipAt(email, `${u}.crm.dev`)).toBeNull();
-  });
-
-  // A 31-character slug, a `--` and an uppercase letter, at both claim paths. Each is refused by
-  // its message and leaves no row; `crm` is the positive control.
-  const BAD_APP_SLUGS = ['a'.repeat(31), 'two--dashes', 'Bad_Slug'];
-
-  it('the direct claim refuses a bad first app slug by message, and writes nothing', async () => {
-    for (const appSlug of BAD_APP_SLUGS) {
-      const u = uni();
-      const resp = await postClaim({ slug: u, appSlug, email: addr() });
-      expect(resp.status, appSlug).toBe(400);
-      expect(await resp.json(), appSlug).toEqual({ error: 'invalid_app_slug', error_description: 'Invalid app slug format' });
-      expect(await scopeRows([u, `${u}.${appSlug}`]), appSlug).toEqual([]);
-    }
-    const u = uni();
-    expect((await postClaim({ slug: u, appSlug: 'crm', email: addr() })).status).toBe(200);
-    expect(await scopeRows([`${u}.crm`])).toEqual([`${u}.crm`]);
-  });
-
-  it('the signup form refuses a bad first app slug, and writes nothing', async () => {
-    for (const appSlug of BAD_APP_SLUGS) {
+describe("a first app's slug", () => {
+  // A 31-character slug, a `--` and an uppercase letter. Each is refused and leaves no row; `crm` is
+  // the positive control.
+  it('the signup form refuses a bad one, and writes nothing', async () => {
+    for (const appSlug of ['a'.repeat(31), 'two--dashes', 'Bad_Slug']) {
       const proved = await proveNewAddress(SELF, addr());
       const u = uni();
       const resp = await submitSignup(SELF, proved, { slug: u, appSlug });
@@ -110,30 +76,33 @@ describe('a claim writes the account and its first app', () => {
 });
 
 describe('acceptance tells its outcomes apart', () => {
-  it('a first Accept answers accepted, naming what to tear down and the galaxy; a second, already accepted', async () => {
-    const u = uni();
+  it('a founder\'s first Accept answers accepted, naming what to tear down; a second, already accepted', async () => {
     const email = addr();
-    await claimUniverse(SELF, u, email, 'crm');
+    const { star } = await pendingStar(SELF, email);
     await plainLogin(SELF, email); // a session to re-put, placed without accepting
-    const { sub } = (await membershipAt(email, u))!;
+    const { sub } = (await membershipAt(email, star))!;
 
     const first = await accept(sub);
-    expect(first.outcome).toBe('accepted');
+    expect(first).toMatchObject({
+      outcome: 'accepted', scope: star, accepted: [sub], galaxies: [], teardown: [{ instanceName: star, tier: 'star' }],
+    });
     if (first.outcome !== 'accepted') return;
-    expect(first.scope).toBe(u);
-    expect(first.accepted).toEqual([sub]);
-    expect(first.galaxies).toEqual([`${u}.crm`]);
-    expect([...first.teardown].sort((a, b) => a.instanceName.localeCompare(b.instanceName))).toEqual([
-      { instanceName: u, tier: 'universe' },
-      { instanceName: `${u}.crm`, tier: 'galaxy' },
-      { instanceName: `${u}.crm.dev`, tier: 'star' },
-    ]);
     expect(first.sessions).toHaveLength(1);
-    expect(first.sessions[0].record).toMatchObject({ sub, universeGalaxyStarId: u, accepted: true });
+    expect(first.sessions[0].record).toMatchObject({ sub, universeGalaxyStarId: star, accepted: true });
 
     const { profileId } = await registry().getIdentityScope(sub);
     expect(first.profileId).toBe(profileId);
-    expect(await accept(sub)).toEqual({ outcome: 'already-accepted', scope: u, profileId, galaxies: [`${u}.crm`] });
+    expect(await accept(sub)).toEqual({ outcome: 'already-accepted', scope: star, profileId, galaxies: [] });
+  });
+
+  // Mutation: name a teardown for any admin's first Accept → an invited admin's Accept wipes the account.
+  it('an invited admin\'s Accept names the galaxies beneath the account, and nothing to tear down', async () => {
+    const u = uni();
+    const founder = await foundUniverse(SELF, u, addr(), 'crm');
+    const invited = addr();
+    await issueInvitesAs(founder.access_token, u, [{ email: invited, scopeAdmin: true }]);
+    expect(await accept((await membershipAt(invited, u))!.sub))
+      .toMatchObject({ outcome: 'accepted', scope: u, galaxies: [`${u}.crm`], teardown: [] });
   });
 
   it('a later Accept names the live galaxies, never one a deletion removed', async () => {
@@ -145,20 +114,6 @@ describe('acceptance tells its outcomes apart', () => {
     await registry().executeScopeDeletion(`${u}.crm`, claims);
     const { sub } = (await membershipAt(email, u))!;
     expect(await accept(sub)).toMatchObject({ outcome: 'already-accepted', scope: u, galaxies: [`${u}.web`] });
-  });
-
-  it('an Accept past the cap is refused as a value, and the membership stays unaccepted', async () => {
-    const email = addr();
-    const u = uni();
-    const founder = await foundUniverse(SELF, u, email, 'crm'); // one galaxy
-    const claims = await verifiedClaims(founder.access_token);
-    for (let i = 1; i < MAX_GALAXIES_PER_OWNER; i++) await registry().createGalaxy(`${u}.g${i}`, claims);
-
-    const second = uni();
-    await claimUniverse(SELF, second, email, 'one-more');
-    const { sub } = (await membershipAt(email, second))!;
-    expect(await accept(sub)).toEqual({ outcome: 'refused', reason: 'galaxy_cap', message: GALAXY_CAP_MESSAGE });
-    expect((await membershipAt(email, second))!.accepted).toBe(false);
   });
 
   it('an Accept for a membership a deletion removed answers no such membership', async () => {
@@ -173,69 +128,53 @@ describe('acceptance tells its outcomes apart', () => {
   // Both acceptance writers reach the one helper, so each wipes on a first Accept and neither on a
   // second: the link page's `POST`, then Home's `accept-membership` on a membership a plain login
   // placed.
-  it('the Worker wipes the claim\'s scopes on its first Accept only, through either writer', async () => {
-    const viaLink = uni();
-    const linkEmail = addr();
-    const link = await claimUniverse(SELF, viaLink, linkEmail, 'crm');
+  it('the Worker wipes a claimed Star on its first Accept only, through either writer', async () => {
+    const viaLink = await pendingStar(SELF, addr());
     recordedTeardowns.length = 0;
-    const { refreshToken } = await clickLink(SELF, link);
-    expect(recordedTeardowns).toHaveLength(1);
-    expect(recordedTeardowns[0].cause).toBe('creation');
-    expect(recordedTeardowns[0].targets.map((t) => t.instanceName).sort())
-      .toEqual([viaLink, `${viaLink}.crm`, `${viaLink}.crm.dev`]);
-    await acceptMembership(SELF, viaLink, refreshToken);
+    const { refreshToken } = await clickLink(SELF, viaLink.link);
+    expect(recordedTeardowns.map((t) => [t.cause, t.targets.map((x) => x.instanceName)])).toEqual([['creation', [viaLink.star]]]);
+    await acceptMembership(SELF, viaLink.star, refreshToken);
     expect(recordedTeardowns).toHaveLength(1);
 
-    const viaHome = uni();
     const homeEmail = addr();
-    await claimUniverse(SELF, viaHome, homeEmail, 'crm');
+    const { star: viaHome } = await pendingStar(SELF, homeEmail);
     const { tokenFor } = await plainLogin(SELF, homeEmail);
     recordedTeardowns.length = 0;
     await acceptMembership(SELF, viaHome, tokenFor(viaHome));
-    expect(recordedTeardowns.map((t) => t.targets.map((x) => x.instanceName).sort()))
-      .toEqual([[viaHome, `${viaHome}.crm`, `${viaHome}.crm.dev`]]);
+    expect(recordedTeardowns.map((t) => t.targets.map((x) => x.instanceName))).toEqual([[viaHome]]);
     await acceptMembership(SELF, viaHome, tokenFor(viaHome));
     expect(recordedTeardowns).toHaveLength(1);
   });
 });
 
 describe('the cap counts what the address has accepted, less the root', () => {
-  it('a stranger\'s claims naming your address cannot fill your count', async () => {
-    const victim = addr();
-    for (let i = 0; i < MAX_GALAXIES_PER_OWNER; i++) await claimUniverse(SELF, uni(), victim);
+  it('a stranger\'s invitation cannot fill your count, and accepting it does', async () => {
+    const account = uni(); // filled to the cap by its founder
+    const { access_token: token } = await foundUniverse(SELF, account, addr());
+    const stranger = await verifiedClaims(token);
+    for (let i = 1; i < MAX_GALAXIES_PER_OWNER; i++) await registry().createGalaxy(`${account}.g${i}`, stranger);
+    const person = addr();
+    const invite = (await issueInvitesAs(token, account, [{ email: person, scopeAdmin: true }])).results[0]!.inviteUrl;
     const own = uni();
-    const resp = await consumeLink(SELF, await claimUniverse(SELF, own, victim, 'mine'));
-    expect(resp.status, JSON.stringify(await resp.clone().json())).toBe(200);
-    expect((await membershipAt(victim, own))!.accepted).toBe(true);
+    const founder = await foundUniverse(SELF, own, person);
+    const claims = await verifiedClaims(founder.access_token);
+    expect(await registry().createGalaxy(`${own}.second`, claims)).toEqual({ instanceName: `${own}.second` });
+
+    await clickLink(SELF, invite);
+    await expect(Promise.resolve(registry().createGalaxy(`${own}.third`, claims))).rejects.toThrow(GALAXY_CAP_MESSAGE);
   });
 
-  it('a superuser\'s root membership counts none of the zone\'s galaxies', async () => {
-    // More galaxies than the cap exist elsewhere on the zone, claimed by strangers.
-    for (let i = 0; i <= MAX_GALAXIES_PER_OWNER; i++) await claimUniverse(SELF, uni(), addr());
+  // What sits one level beneath the root is every account on the zone, so there have to be a cap's
+  // worth of them. Mutation: take the platform root for an account in `#galaxiesAtOrBeneath` → refused.
+  it('a superuser\'s root membership counts nothing on the zone', async () => {
+    for (let i = 0; i < MAX_GALAXIES_PER_OWNER; i++) {
+      await registrySql('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', uni());
+    }
     await platformLogin(SELF); // the bootstrap address, accepted at the root
     const own = uni();
     const founder = await foundUniverse(SELF, own, BOOTSTRAP_EMAIL);
     await registry().createGalaxy(`${own}.second`, await verifiedClaims(founder.access_token));
     expect(await scopeRows([`${own}.second`])).toEqual([`${own}.second`]);
-  });
-});
-
-describe('a superseded claim leaves nothing behind', () => {
-  const entries: any[] = [];
-  beforeEach(() => { entries.length = 0; setDebugSink((e) => entries.push(e)); });
-  afterEach(() => clearDebugSink());
-
-  it('the retired claim\'s whole subtree goes, the record names it, and the slug can be claimed again', async () => {
-    const email = addr();
-    const retired = uni();
-    const kept = uni();
-    await claimUniverse(SELF, retired, email, 'crm');
-    await clickLink(SELF, await claimUniverse(SELF, kept, email, 'crm')); // the claim page's Accept
-
-    expect(await scopeRows([retired, `${retired}.crm`, `${retired}.crm.dev`])).toEqual([]);
-    const record = entries.find((e) => e.namespace === 'nebula-auth.Registry.claim.converged');
-    expect(record?.data.retired).toEqual([retired, `${retired}.crm`, `${retired}.crm.dev`]);
-    expect((await postClaim({ slug: retired, appSlug: 'crm', email: addr() })).status).toBe(200);
   });
 });
 
@@ -290,35 +229,33 @@ describe('a refresh record put after its row changed is reaped', () => {
   for (const [label, before] of [['its index row deleted', dropIndexRow], ['its scopeAdmin flipped', flipScopeAdmin]] as const) {
     // A plain login's consume, so the request puts once and accepts nothing.
     it(`the consume's put, with ${label} in the gap, leaves no record`, async () => {
-      const u = uni();
       const email = addr();
-      await claimUniverse(SELF, u, email);
+      const { star } = await pendingStar(SELF, email);
       const resp = await routeWith(consumeRequest(await loginLink(email)), hooked(before));
-      expect(await kvHas(cookieOf(resp!, u))).toBe(false);
-      expect(reaped().map((e) => e.data.sub)).toEqual([(await membershipAt(email, u))!.sub]);
+      expect(await kvHas(cookieOf(resp!, star))).toBe(false);
+      expect(reaped().map((e) => e.data.sub)).toEqual([(await membershipAt(email, star))!.sub]);
     });
 
     // The two acceptance writers, each hooked at the acceptance's own re-put: Home's, on a session a
     // plain login placed, and the link page's, whose consume puts first.
     it(`Home acceptance's re-put, with ${label} in the gap, leaves no record`, async () => {
-      const u = uni();
       const email = addr();
-      await claimUniverse(SELF, u, email);
+      const { star } = await pendingStar(SELF, email);
       const { tokenFor } = await plainLogin(SELF, email);
       const resp = await routeWith(new Request(authUrl('accept-membership'), {
-        method: 'POST', headers: { Cookie: refreshCookie(u, tokenFor(u)), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scope: u }),
+        method: 'POST', headers: { Cookie: refreshCookie(star, tokenFor(star)), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scope: star }),
       }), hooked(before));
       expect(resp!.status).toBe(200);
-      expect(await kvHas(tokenFor(u))).toBe(false);
+      expect(await kvHas(tokenFor(star))).toBe(false);
       expect(reaped()).toHaveLength(1);
     });
 
     it(`the link page's acceptance re-put, with ${label} in the gap, leaves no record`, async () => {
-      const u = uni();
-      const resp = await routeWith(consumeRequest(await claimUniverse(SELF, u, addr())), hooked(before, 2));
+      const { star, link } = await pendingStar(SELF, addr());
+      const resp = await routeWith(consumeRequest(link), hooked(before, 2));
       expect(resp!.status).toBe(200);
-      expect(await kvHas(cookieOf(resp!, u))).toBe(false);
+      expect(await kvHas(cookieOf(resp!, star))).toBe(false);
       expect(reaped()).toHaveLength(1);
     });
 
@@ -354,12 +291,11 @@ describe('a refresh record put after its row changed is reaped', () => {
   });
 
   it('with the row unchanged, the record stays and the next refresh mints', async () => {
-    const u = uni();
-    const link = await claimUniverse(SELF, u, addr());
+    const { star, link } = await pendingStar(SELF, addr());
     const resp = await routeWith(consumeRequest(link), hooked(async () => {}));
-    const refreshToken = cookieOf(resp!, u);
+    const refreshToken = cookieOf(resp!, star);
     expect(await kvHas(refreshToken)).toBe(true);
-    expect((await refreshAndParse(SELF, u, refreshToken)).parsed.sub).toBeDefined();
+    expect((await refreshAndParse(SELF, star, refreshToken)).parsed.sub).toBeDefined();
     expect(reaped()).toEqual([]);
   });
 });
@@ -397,7 +333,7 @@ describe('a revoke strands no record a concurrent writer put', () => {
   it('a put checked while the revoke awaits its delete is deleted all the same', async () => {
     const u = uni();
     const email = addr();
-    await claimUniverse(SELF, u, email);
+    await foundUniverse(SELF, u, email);
     const link = ((await (await requestMagicLink(SELF, email)).json()) as { magicLinkUrl: string }).magicLinkUrl;
     const cookie = refreshCookiesSet((await consumeLink(SELF, link))!).get(u)!;
     const key = `refresh:${await hashString(cookie)}`;
@@ -432,19 +368,19 @@ describe('a certificate wake a deletion overtakes is torn down again', () => {
   const reapOf = (galaxy: string) => recordedTeardowns.find((t) => t.cause === 'deletion'
     && t.targets.some((x) => x.instanceName === galaxy));
 
-  it("a claim's acceptance re-reads the galaxy it woke, and tears it down when the row is gone", async () => {
+  it("founding re-reads the galaxy it woke, and tears it down when the row is gone", async () => {
     const u = uni();
     orderHook.onOrder = (galaxy) => deleteRow(galaxy);
     await foundUniverse(SELF, u, addr(), 'crm');
     const order = recordedOrders.find((o) => o.galaxy === `${u}.crm`);
-    expect(order, 'the acceptance must wake the claim galaxy').toBeDefined();
+    expect(order, 'founding must wake the first app').toBeDefined();
     const reap = reapOf(`${u}.crm`);
     expect(reap?.targets).toEqual([{ instanceName: `${u}.crm`, tier: 'galaxy' }, { instanceName: `${u}.crm.dev`, tier: 'star' }]);
     expect(reap?.operationId).toBe(order!.operationId);
   });
 
   it('with the row left standing, the wake tears nothing down', async () => {
-    // The positive control: the same acceptance, nothing deleted in the gap.
+    // The positive control: the same form, nothing deleted in the gap.
     const u = uni();
     await foundUniverse(SELF, u, addr(), 'crm');
     expect(recordedOrders.some((o) => o.galaxy === `${u}.crm`)).toBe(true);

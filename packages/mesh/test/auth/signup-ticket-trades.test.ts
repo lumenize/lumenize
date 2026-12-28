@@ -19,7 +19,7 @@ import { describe, it, expect } from 'vitest';
 import { SELF } from 'cloudflare:test';
 import { hashString } from '@lumenize/crypto';
 import {
-  acceptMembership, authUrl, claimStar, claimUniverse, clickLink, consumeLink, cookieValue, expectNoSession, foundUniverse,
+  authUrl, claimStar, clickLink, pendingStar, consumeLink, cookieValue, expectNoSession, foundUniverse,
   issueInvitesAs, logoutRequest, lookupLink, membershipsOf, plainLogin, platformLogin, postAs, proveNewAddress, refresh,
   refreshAndParse, refreshCookie, refreshCookiesSet, registrySql, registryStub, requestMagicLink, scopeOrigin, signupLinkFor,
   submitSignup, ticketCookie, ticketFor, tradeLink, verifiedClaims, BOOTSTRAP_EMAIL, SECOND_BOOTSTRAP_EMAIL,
@@ -72,7 +72,7 @@ describe('a signup link buys a ticket, and only a signup link does', () => {
     const [member, invited, claimant] = [addr(), addr(), addr()];
     const { magicLinkUrl: signIn } = await (await requestMagicLink(SELF, member)).json() as { magicLinkUrl: string };
     const invite = (await issueInvitesAs(owner.access_token, u, [{ email: invited }])).results[0]!.inviteUrl;
-    const claim = await claimUniverse(SELF, uni(), claimant);
+    const { link: claim } = await pendingStar(SELF, claimant);
     for (const [email, link] of [[member, signIn], [invited, invite], [claimant, claim]]) {
       await expectNoTicket(await tradeLink(SELF, link!), email!, { status: 400, error: 'not_a_signup_link' });
       expect((await consumeLink(SELF, link!)).status, email).toBe(200);
@@ -121,7 +121,7 @@ describe('a session buys a ticket for its own email', () => {
     const cookie = refreshCookie(u, refreshToken);
     const resp = await fromSession(u, cookie);
     expect(resp.status).toBe(200);
-    expect(await resp.clone().json()).toEqual({ email: person, accounts: [u] });
+    expect(await resp.clone().json()).toEqual({ email: person, nickname: 'Robin', accounts: [u] });
     expectNoSession(resp);
     expect(cookieValue(resp, SIGNUP_TICKET_COOKIE)).toBeDefined();
     expect((await refresh(SELF, u, cookie)).status).toBe(200);
@@ -185,23 +185,23 @@ describe('a proof that was just withdrawn writes no ticket', () => {
     const person = addr();
     const { refreshToken } = await foundUniverse(SELF, u, person);
     await SELF.fetch(logoutRequest([refreshCookie(u, refreshToken)]));
+    const left = await ticketsFor(person);
     const ticketHash = await hashString('another-ticket-nobody-got');
     expect(await registryStub().tradeSessionForTicket({ scope: u, tokenHash: await hashString(refreshToken) }, ticketHash)).toEqual({ refused: 'no_session' });
     expect(await registryStub().readSignupTicket(ticketHash)).toBeNull();
-    expect(await ticketsFor(person)).toBe(0);
+    expect(await ticketsFor(person)).toBe(left);
   });
 });
 
 describe('what the signup page is told a person already has', () => {
   const accountsOf = async (email: string) => (await readTicket((await ticketFor(SELF, email)).ticket)).accounts;
 
-  it('every account the email founded, oldest first, and none for a claim nobody accepted', async () => {
+  it('every account the email founded, oldest first', async () => {
     const person = addr();
     const account = uni();
     const [first, second] = [`${account}z`, `${account}a`]; // not in the order of their names
     await foundUniverse(SELF, first, person);
     await foundUniverse(SELF, second, person);
-    await claimUniverse(SELF, uni(), person);
     expect(await accountsOf(person)).toEqual([first, second]);
   });
 

@@ -223,10 +223,13 @@ describe('logout', { timeout: 30000 }, () => {
 describe('the Profile channel', { timeout: 30000 }, () => {
   // The Client's own profile, never written: the Profile answers never-written and stores no row,
   // so the Client hears its own first write only because it sends that subscribe again after the
-  // write lands. MUTATIONS: drop the listener call in `handleProfileUpdate`, or drop the re-send
+  // write lands. An invited member is the one whose profile is empty here: a founder's form names them,
+  // and this lane's Accept sends no name. MUTATIONS: drop the listener call in `handleProfileUpdate`, or drop the re-send
   // after `patchMyProfile`, and the write reaches nothing.
   it('subscribes by profileId, is answered never-written, and hears its own first write', async () => {
-    using client = await connectClient(SessionClient, uniqueScope('s'));
+    const host = uniqueScope('s');
+    await loginAt(host); // its founder
+    using client = await connectClient(SessionClient, host);
     const profileId = client.claims!.profileId;
     const heard: ProfileChannelSnapshot[] = [];
     client.onProfileUpdate((id, snapshot) => { if (id === profileId) heard.push(snapshot); });
@@ -246,7 +249,7 @@ describe('the Profile channel', { timeout: 30000 }, () => {
   it('does not send a disposed handle\'s never-written subscribe again on a new socket', async () => {
     const host = uniqueScope('s');
     using watcher = await connectClient(SessionClient, host);
-    using owner = await connectClient(SessionClient, uniqueScope('s'));
+    using owner = await connectClient(SessionClient, host); // invited, so never written
     const profileId = owner.claims!.profileId!;
     const heard: string[] = [];
     watcher.onProfileUpdate((id, snapshot) => {

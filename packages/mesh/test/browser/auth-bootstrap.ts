@@ -1,22 +1,24 @@
 /**
- * Auth bootstrap for the mesh browser e2e project — claims a fresh universe through a real
- * magic-link email round trip (ADR-009 rung 1), end to end:
+ * Auth bootstrap for the mesh browser e2e project — founds a fresh universe through a real
+ * signup-link email round trip (ADR-009 rung 1), end to end:
  *
- *   1. globalSetup → wrangler-dev:  POST /auth/claim-universe on the platform host
+ *   1. globalSetup → wrangler-dev:  POST /auth/email-signup-link on the platform host
  *   2. wrangler-dev → Resend → SMTP
  *   3. Cloudflare Email Routing → deployed `email-test` Worker
  *   4. email-test Worker → WebSocket push back to globalSetup
- *   5. globalSetup → wrangler-dev: the link page's consume, `POST /auth/magic-link`, which accepts
- *      the claim and sets the universe's refresh cookie on our jar
- *   6. globalSetup → wrangler-dev: POST /auth/refresh-token from a page on the universe's host
+ *   5. globalSetup → wrangler-dev: the signup page's trade of the link,
+ *      `POST /auth/signup-ticket/from-link`, whose cookie is the ticket the form spends
+ *   6. globalSetup → wrangler-dev: the form, `POST /auth/signup`, which founds the universe and sets
+ *      its refresh cookie
+ *   7. globalSetup → wrangler-dev: POST /auth/refresh-token from a page on the universe's host
  *      (its `Origin`), returning the access token every test is given as `adminAccessToken`
  *
  * ⚠️ **This runs ONCE, in Node, for the whole project — not per test file.** One login is all the
  * lane needs, and an address fresh per run keeps any other lane's mail from answering its waiter.
  *
- * ⚠️ **The emailed link is followed AS SENT.** Its token is posted to the link's own origin and
- * path, as the link page's button does; if the host it carries ever stops matching the stack that
- * sent it, this throws instead of papering over it.
+ * ⚠️ **The emailed link is followed AS SENT.** The signup page posts to the origin it was opened on,
+ * so everything after the letter goes to the link's own origin; if that ever stops matching the
+ * stack that sent it, this throws instead of papering over it.
  *
  * The browser never needs the cookie: `MeshClient` skips its refresh round-trip entirely when
  * an `accessToken` is supplied, refreshing only when the token is missing or near expiry, and an
@@ -24,22 +26,41 @@
  */
 
 import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
+import { SIGNUP_TICKET_COOKIE } from '../../src/auth/types';
 
 interface BootstrapOptions {
   /** wrangler-dev's port. This runs in Node against the hosts the Worker spells, so there is no proxy. */
   port: string;
-  /** The universe to claim; its host is the page every test's Client connects from. */
+  /** The universe to found; its host is the page every test's Client connects from. */
   scope: string;
   testToken: string;
 }
 
 const REFRESH_COOKIE_PREFIX = '__Host-refresh-token.';
 
+/** `POST` one of the signup page's requests, failing with the route's own words. */
+async function post(url: string, body: unknown, cookie?: string): Promise<Response> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${new URL(url).pathname} failed: ${response.status} ${await response.text()}`);
+  return response;
+}
+
+/** The `name=value` of the cookie `response` sets whose pair starts with `prefix`. */
+function cookieOf(response: Response, prefix: string): string {
+  const cookie = response.headers.getSetCookie().map((c) => c.split(';')[0]!).find((c) => c.startsWith(prefix));
+  if (!cookie) throw new Error(`${new URL(response.url).pathname} set no ${prefix}… cookie`);
+  return cookie;
+}
+
 /**
- * Claim `scope` as a fresh address, follow the emailed link, and exchange the resulting cookie for
- * an access token on the universe's own page. Returns the token for `MeshClientConfig.accessToken`.
+ * Found `scope` as a fresh address, from the emailed signup link to the form, and exchange the
+ * resulting cookie for an access token on the universe's own page. Returns the token for `MeshClientConfig.accessToken`.
  */
-export async function claimAndGetAccessToken(options: BootstrapOptions): Promise<string> {
+export async function foundAndGetAccessToken(options: BootstrapOptions): Promise<string> {
   const { port, scope, testToken } = options;
   const platform = `http://platform.lumenize.localhost:${port}`;
   const page = `http://${scope}.lumenize.localhost:${port}`;
@@ -50,13 +71,8 @@ export async function claimAndGetAccessToken(options: BootstrapOptions): Promise
   const waiter = waitForEmail({ testToken, to: email });
 
   try {
-    // 2. Claim the universe, with its first app; the claim mails its consent link
-    const claim = await fetch(`${platform}/auth/claim-universe`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug: scope, appSlug: 'first', email }),
-    });
-    if (!claim.ok) throw new Error(`claim-universe failed: ${claim.status} ${await claim.text()}`);
+    // 2. Ask for the signup letter
+    await post(`${platform}/auth/email-signup-link`, { email });
 
     // 3. Wait for the email
     const receivedEmail = await waiter.emailPromise;
@@ -64,7 +80,7 @@ export async function claimAndGetAccessToken(options: BootstrapOptions): Promise
       throw new Error(`Email recipient mismatch: expected '${email}', got '${receivedEmail.to?.[0]?.address}'`);
     }
 
-    // 4. Press the link page's button — its consume accepts the claim and sets the cookie.
+    // 4. Trade the link for a ticket, as the signup page does when it opens, and submit the form.
     const link = new URL(extractMagicLink(receivedEmail));
     if (link.origin !== platform) {
       throw new Error(
@@ -72,16 +88,11 @@ export async function claimAndGetAccessToken(options: BootstrapOptions): Promise
         `worker embeds rather than rewriting the link here (see .claude/rules/live.md).`,
       );
     }
-    const consume = await fetch(`${link.origin}${link.pathname}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: link.searchParams.get('token') }),
-    });
-    if (consume.status !== 200) throw new Error(`Magic-link consume expected 200, got ${consume.status}`);
-    const cookie = consume.headers.getSetCookie()
-      .map((c) => c.split(';')[0])
-      .find((c) => c.startsWith(`${REFRESH_COOKIE_PREFIX}${scope}=`));
-    if (!cookie) throw new Error(`the consume set no refresh cookie for "${scope}"`);
+    const traded = await post(`${link.origin}/auth/signup-ticket/from-link`, { token: link.searchParams.get('token') });
+    const founded = await post(`${link.origin}/auth/signup`, {
+      slug: scope, appSlug: 'first', email, nickname: 'Robin', accountName: 'Mesh browser', appName: 'First',
+    }, cookieOf(traded, `${SIGNUP_TICKET_COOKIE}=`));
+    const cookie = cookieOf(founded, `${REFRESH_COOKIE_PREFIX}${scope}=`);
 
     // 5. Mint the access token from a page on the universe's host
     const refreshResponse = await fetch(`${platform}/auth/refresh-token`, {

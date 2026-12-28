@@ -4,7 +4,7 @@
  * Every route here is a step in a session's lifecycle, and it answers only on the platform host:
  * `apps/nebula` reaches this router for that host alone and answers `/auth/*` on every other host
  * with a 404. The token and login flows run IN THE WORKER (see `worker-token.ts`) over Workers KV +
- * registry RPC; the two claims are forwarded to the singleton `AuthRegistry` DO after
+ * registry RPC; a Star's claim is forwarded to the singleton `AuthRegistry` DO after
  * Turnstile. No route reads an access token. What a session DOES with the Registry — listing,
  * creating, deleting, impersonating, inviting — enters mesh-side through `AuthFacade`.
  */
@@ -44,8 +44,8 @@ const AUTH_APP_ENTRY = '/auth-app.html';
 /** Options for {@link routeAuthRequest}. */
 export interface RouteAuthOptions {
   /**
-   * What the router asks the platform to do to Durable Objects it cannot name — today, wiping the
-   * scopes a claim's first acceptance names. Required, as on `AuthFacade`, since an optional
+   * What the router asks the platform to do to Durable Objects it cannot name, such as wiping the
+   * scopes a founding membership's first acceptance names. Required, as on `AuthFacade`, since an optional
    * seam would skip a teardown silently.
    */
   hooks: ScopeLifecycleHooks;
@@ -131,7 +131,7 @@ export function buildAuthRouteTable(
   /** Forwards the original request to the Registry, injecting nothing: `stub.fetch(request)` — no
    *  parse, no re-serialize, every header survives, and the DO reads `url.origin` off it and answers
    *  a malformed body with its own 400 `invalid_request` (`raw-comm.md` § *Edge Worker fronting a
-   *  DO*). The two claims are the only rows that reach it. */
+   *  DO*). A Star's claim is the only row that reaches it. */
   const forwardRaw: Step = (request) =>
     env.AUTH_REGISTRY.getByName(REGISTRY_INSTANCE_NAME).fetch(request);
 
@@ -209,7 +209,6 @@ export function buildAuthRouteTable(
       // singleton (the assets layer answers, not the Registry).
       ...Object.values(pages).map((path) => ({ path, method: 'GET', steps: [serveAuthApp] })),
       // ── Open routes — no credential, so Turnstile ─────────────────────────────────────────────
-      { path: `${P}/claim-universe`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, turnstileGuard, forwardRaw] },
       { path: `${P}/claim-star`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, turnstileGuard, forwardRaw] },
       // The login request. It names no scope because nothing is known about the address yet: the
       // link's page proves the mailbox and Home offers whatever it reaches. ⚠️ Its answer is uniform

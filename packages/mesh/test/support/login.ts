@@ -5,7 +5,7 @@
  * Worker's `fetch` (`SELF`), so the router, the Registry, Workers KV and the token mint all run as
  * they do for a page.
  *
- * The first login at a universe claims it and is its admin; each later one is invited by that admin
+ * The first login at a universe founds it and is its admin; each later one is invited by that admin
  * and is a plain member. A test names its universe with {@link uniqueScope}, so no two tests claim
  * one.
  */

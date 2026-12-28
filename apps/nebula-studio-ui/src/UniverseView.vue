@@ -8,8 +8,8 @@
  * app's admin who holds nothing at the account can still delete it.
  *
  * The create form is open exactly when the URL says `?create` (ADR-017). An account holding no apps
- * has nothing to choose between, so the page navigates there itself — a claim writes the account's
- * first app, so that is an account whose apps were all deleted. "Delete this account" stands behind a
+ * has nothing to choose between, so the page navigates there itself — an account is founded with an
+ * app, so that is one whose apps were all deleted. "Delete this account" stands behind a
  * confirmation that is component state and never the URL, since a confirmation is something a person
  * is doing rather than looking at.
  *
@@ -99,9 +99,9 @@ function submit() {
   emit('create', slug.value.trim(), name.value.trim());
 }
 
-// An account with no apps has nothing to choose, so the create form opens on its own. A claim writes
-// the account's first app, so this is an account whose apps were all deleted, and its owner may want
-// the account gone too: Cancel always shows, and closing the form leaves "Delete this account" in
+// An account with no apps has nothing to choose, so the create form opens on its own. An account
+// is founded with an app, so this is one whose apps were all deleted, and its owner may want the
+// account gone too: Cancel always shows, and closing the form leaves "Delete this account" in
 // reach. An account that has apps opens on the list, with Create one click away.
 //
 // It fires at most once, when the list first arrives: `apps` is `undefined` until then, so a

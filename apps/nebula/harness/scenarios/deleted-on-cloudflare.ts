@@ -128,19 +128,19 @@ export async function run(stack: DevStack): Promise<void> {
   };
 
   const universe = testSlug('doc');
-  const first = `${universe}.first`; // the claim's first app
+  const first = `${universe}.first`; // the app founded with it
   const kept = `${universe}.kept`; // limb 4's app, deleted once the listing has caught up
   const lookups = new AbortController();
   let driver: Driver | undefined;
   try {
-    // Claimed and signed in through the driver's own cookie jar, so its token renews: the limb-4
+    // Founded and signed in through the driver's own cookie jar, so its token renews: the limb-4
     // waits outlast an access token, and a handed token would leave the driver nothing to renew from.
     driver = await connectDriver(stack, { scope: universe });
     const scopes = driver.client.scopes;
 
-    // The positive control's precondition: the claim's acceptance ordered the first app's pack.
+    // The positive control's precondition: founding the account ordered the first app's pack.
     for (let t = Date.now(); (await packsNaming(first)).length === 0; await sleep(5_000)) {
-      if (Date.now() - t > 120_000) throw new Error(`no pack ever named ${hostOf(first)}: the claim ordered none`);
+      if (Date.now() - t > 120_000) throw new Error(`no pack ever named ${hostOf(first)}: the founding ordered none`);
     }
     const controls = async (after: string) => {
       // Live packs only: a pack a wrong teardown deleted stays listed `pending_deletion` for minutes.

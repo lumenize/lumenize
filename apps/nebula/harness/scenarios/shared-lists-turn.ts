@@ -80,7 +80,7 @@ export async function run(stack: DevStack): Promise<void> {
   const vite = await bootStudioVite(stack.baseUrl);
   const disposers: Array<() => void> = [];
   try {
-    // ── O: a new app, claimed through the rendered sign-up, with Studio open ──
+    // ── O: a new app, founded through the rendered sign-up, with Studio open ──
     const o = await instrumentedPage(browser);
     await signUpInBrowser(o, vite.viteBaseUrl, { universe, appSlug: 'shopping-list', email: uniqueTestEmail(), nickname: 'Olive', testToken });
     await o.page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 60_000 });

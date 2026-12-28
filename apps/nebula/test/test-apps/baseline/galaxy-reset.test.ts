@@ -1,11 +1,12 @@
 /**
  * `Galaxy.resetToClaimed`, the test target's reset: a Galaxy that has held a chat, a turn, a build
- * and a direct source write is put back as a fresh claim leaves it, and keeps its certificate pack.
+ * and a direct source write is put back as its founding left it, and keeps its certificate pack.
  *
- * In-lane, though `live.md` makes `/live` the default tier: the claim this test makes is the
+ * In-lane, though `live.md` makes `/live` the default tier: what this test claims is the
  * comparison, a whole Galaxy's storage against another's, and no Client can read a Galaxy's whole
  * storage. A deployed run leases apps through this reset; this test is what says the lease starts
- * from what a fresh claim holds.
+ * from what a new Galaxy holds. A new one also holds the app's name for its founder to save and a
+ * reset one holds none, so each owner saves a name before the two are compared.
  *
  * Mutations, recorded in `tasks/archive/a-deployed-run-reuses-its-apps.md` § *Build notes*: keep
  * the turns' rows → the storage comparison names the table; drop the certificate write-back → the certificate limb;
@@ -18,7 +19,7 @@ import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { rawRpcStub } from '@lumenize/mesh/raw-rpc';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID } from '@lumenize/nebula';
-import { postsOf } from '@lumenize/resources';
+import { ABOUT_ID, postsOf, type Snapshot } from '@lumenize/resources';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
 import type { Galaxy } from '@lumenize/nebula';
 import { universeAdminClient, createSubject, createInvitedClient } from '../../test-helpers';
@@ -55,14 +56,14 @@ function fakePack(scope: string, status = 'active'): FakeCertificates {
   return fake;
 }
 
-/** A Galaxy, its owner signed in, and its pack ordered through the wake a claim sends. */
-async function claimed(status = 'active') {
+/** A Galaxy, its owner signed in, and its pack ordered through the wake a signup sends. */
+async function founded(status = 'active') {
   const scope = uniqueScope();
   fakePack(scope, status);
   const { client, accessToken, payload } = await universeAdminClient(
     NebulaClientTest, new Browser(), scope, scope, 'owner@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
   );
-  await rawRpcStub('GALAXY', scope).orderCertificate('op-claim');
+  await rawRpcStub('GALAXY', scope).orderCertificate('op-found');
   await vi.waitFor(async () => expect(await certificateOf(scope)).toMatchObject({ wanted: true, status }));
   return { scope, client, accessToken, sub: payload.sub };
 }
@@ -81,9 +82,9 @@ async function refusal(p: Promise<unknown>): Promise<string | null> {
 
 /**
  * A Galaxy's whole storage, as this file compares it: every table's rows and every key, with the Galaxy's
- * own name replaced by a placeholder, every timestamp dropped (ISO, and the epoch milliseconds the
+ * own name and its owner's `sub` replaced by placeholders, every timestamp dropped (ISO, and the epoch milliseconds the
  * Workspace's file table and Mesh's alarm table keep), and an empty table counted as no table, since
- * two Galaxies built a moment apart differ in those and in nothing else a claim decides. A table
+ * two Galaxies built a moment apart differ in those and in nothing else its founding decides. A table
  * appears empty after Mesh first schedules a job and runs it, and the reset Galaxy schedules no
  * certificate job. A pack still pending keeps its poll armed, and each poll sets the job's `time`
  * about 10 s on, so a poll landing between two reads changed the comparison though a refusal wrote
@@ -91,7 +92,7 @@ async function refusal(p: Promise<unknown>): Promise<string | null> {
  * `Subscriptions` is left out: it lists the Clients connected now, and the owner's Client, still
  * open across the reset, subscribes to the tree again when its socket comes back.
  */
-async function storageOf(scope: string): Promise<Record<string, unknown>> {
+async function storageOf({ scope, sub }: { scope: string; sub: string }): Promise<Record<string, unknown>> {
   const dump = await inGalaxy(scope, (_i, ctx) => {
     const out: Record<string, unknown> = {};
     const tables = [...ctx.storage.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`)]
@@ -104,6 +105,7 @@ async function storageOf(scope: string): Promise<Record<string, unknown>> {
   const normalized = dump
     .split(scope).join('<galaxy>')
     .split(slug).join('<slug>')
+    .split(sub).join('<owner>')
     .replace(/"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"/g, '"<time>"')
     .replace(/(\\?"(?:mtime|last_seen|time)\\?":)\d+/g, '$1"<ms>"');
   const parsed = JSON.parse(normalized) as Record<string, unknown[]>;
@@ -122,9 +124,17 @@ async function touch(client: NebulaClientTest, scope: string): Promise<void> {
   }, { timeout: 15_000 });
 }
 
-describe('Galaxy.resetToClaimed puts a used Galaxy back as a fresh claim leaves it', () => {
-  it('a reset Galaxy holds what a fresh claim holds, and keeps its pack', async () => {
-    const a = await claimed();
+/** The owner's save of the app's name, as the page makes it. */
+async function saveName(client: NebulaClientTest): Promise<void> {
+  const { meta } = await client.resources.read('_About', ABOUT_ID) as Snapshot;
+  await client.resources.transaction({
+    [ABOUT_ID]: { op: 'update', typeName: '_About', ifUnchangedSince: meta.validFrom, value: { name: 'Orders' } },
+  });
+}
+
+describe('Galaxy.resetToClaimed puts a used Galaxy back as its founding left it', () => {
+  it('a reset Galaxy holds what a new one holds, and keeps its pack', async () => {
+    const a = await founded();
     // A collaborator invited into its chat, so the reset has a grant to drop.
     await createSubject(new Browser(), a.scope, a.accessToken, 'collab@example.com');
     const { payload: collab } = await createInvitedClient(
@@ -140,8 +150,8 @@ describe('Galaxy.resetToClaimed puts a used Galaxy back as a fresh claim leaves 
       await vi.waitFor(() => expect(sub.resourceIds?.length ?? 0).toBeGreaterThanOrEqual(2), { timeout: 15_000 });
     }
     const before = await certificateOf(a.scope);
-    // A second Galaxy, claimed fresh. Neither Galaxy seeds its Workspace until its first read.
-    const b = await claimed();
+    // A second Galaxy, founded fresh. Neither Galaxy seeds its Workspace until its first read.
+    const b = await founded();
 
     // The abort that ends the reset rejects the call; the reads after it are the confirmation.
     await refusal(reset(a.client, a.scope));
@@ -173,34 +183,36 @@ describe('Galaxy.resetToClaimed puts a used Galaxy back as a fresh claim leaves 
     const logged = entries.find((e) => e.namespace === 'nebula.Galaxy.resetToClaimed' && e.message === 'reset');
     expect((logged?.data?.recordedClaims as { sub?: string } | null)?.sub).toBe(a.sub);
 
-    expect(await storageOf(a.scope)).toEqual(await storageOf(b.scope));
+    await saveName(a.client);
+    await saveName(b.client);
+    expect(await storageOf(a)).toEqual(await storageOf(b));
 
     a.client[Symbol.dispose](); b.client[Symbol.dispose]();
   });
 
   it('refuses where the deployment does not enable it, and leaves the Galaxy as it was', async () => {
-    const a = await claimed();
+    const a = await founded();
     await a.client.lmz.callAsync('GALAXY', a.scope, a.client.ctn<Galaxy>().writeSource('src/Kept.vue', '<template>k</template>'));
     await inGalaxy(a.scope, (inst) => { inst.env = { ...inst.env, GALAXY_RESET: 'off' }; });
-    const before = await storageOf(a.scope);
+    const before = await storageOf(a);
     expect(await refusal(reset(a.client, a.scope))).toMatch(/does not enable the Galaxy reset/);
-    expect(await storageOf(a.scope), 'storage after a refused reset').toEqual(before);
+    expect(await storageOf(a), 'storage after a refused reset').toEqual(before);
     expect(await a.client.lmz.callAsync('GALAXY', a.scope, a.client.ctn<Galaxy>().readSource('src/Kept.vue'))).toContain('k');
     a.client[Symbol.dispose]();
   });
 
   it.each(['pending_validation', 'validation_timed_out'])('refuses while the pack is %s', async (status) => {
-    const a = await claimed(status);
+    const a = await founded(status);
     await a.client.lmz.callAsync('GALAXY', a.scope, a.client.ctn<Galaxy>().writeSource('src/Kept.vue', '<template>k</template>'));
-    const before = await storageOf(a.scope);
+    const before = await storageOf(a);
     expect(await refusal(reset(a.client, a.scope))).toMatch(new RegExp(`certificate pack is ${status}`));
-    expect(await storageOf(a.scope), 'storage after a refused reset').toEqual(before);
+    expect(await storageOf(a), 'storage after a refused reset').toEqual(before);
     expect(await a.client.lmz.callAsync('GALAXY', a.scope, a.client.ctn<Galaxy>().readSource('src/Kept.vue'))).toContain('k');
     a.client[Symbol.dispose]();
   });
 
   it('refuses a caller with passage and no dominion', async () => {
-    const a = await claimed();
+    const a = await founded();
     await createSubject(new Browser(), a.scope, a.accessToken, 'member@example.com');
     const { client: member } = await createInvitedClient(
       NebulaClientTest, new Browser(), a.scope, a.scope, 'member@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);

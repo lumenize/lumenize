@@ -2,7 +2,7 @@
  * Auth bootstrap for the Nebula browser harness — drives a real magic-link
  * email round-trip end-to-end:
  *
- *   1. Test → wrangler-dev, on the platform host: a claim, or POST /auth/email-magic-link
+ *   1. Test → wrangler-dev, on the platform host: a Star's claim, or POST /auth/email-magic-link
  *   2. wrangler-dev → Resend → SMTP
  *   3. Cloudflare Email Routing → deployed `email-test` Worker
  *   4. email-test Worker → WebSocket push back to test (waitForEmail)

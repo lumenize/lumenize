@@ -82,7 +82,7 @@ export async function run(stack: DevStack): Promise<void> {
   // The consent screen always sends a nickname; the route also takes an accept without one, and
   // this scenario sends that to keep a person's Profile that nobody has written.
   const bob = await provisionStarAdmin({
-    baseUrl: stack.baseUrl, scope: star, ownerEmail: app.ownerEmail, testToken, fetchImpl: browser.fetch, nickname: null,
+    baseUrl: stack.baseUrl, scope: star, appStands: true, testToken, fetchImpl: browser.fetch, nickname: null,
   });
   const bobCtx = new Browser().context(scopeUrlOf(stack, star));
   const bobClient = new NebulaClient({

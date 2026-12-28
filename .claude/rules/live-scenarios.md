@@ -42,18 +42,18 @@ environment or the code could be fixed instead. The stack starts it, in the harn
 
 **A second exception, decided 2026-12-10: a leased app's reset, `Galaxy.resetToClaimed`.** It is the
 one step a harness helper takes that production does not. On a deployed target a scenario that
-declares `needsGalaxy` leases one of the target's kept apps instead of claiming its own, and
-`harness/lib/kept-apps.ts` resets that app's Galaxy to what a fresh claim leaves before the
+declares `needsGalaxy` leases one of the target's kept apps instead of founding its own, and
+`harness/lib/kept-apps.ts` resets that app's Galaxy to what a fresh founding leaves before the
 scenario runs. Production never resets a Galaxy: its config sets `vars.GALAXY_RESET` to `off`, and
 only the test deploy's config turns it on. What keeps the reset honest is
 `apps/nebula/test/test-apps/baseline/galaxy-reset.test.ts`, which compares a reset Galaxy's
-storage with a fresh claim's, table by table. It leaves out the Clients connected at the time,
-empty tables and the Workspace's clock columns. A change to what a claim writes MUST keep that
-test passing, or the leased scenarios run on a Galaxy no claim leaves.
+storage with a freshly founded one's, table by table. It leaves out the Clients connected at the time,
+empty tables and the Workspace's clock columns. A change to what a founding writes MUST keep that
+test passing, or the leased scenarios run on a Galaxy no founding leaves.
 
 **A lease puts back the Galaxy's own storage, the `.dev` Star's resources, and the account's and
 app's names. It leaves everything else as the last scenario left it.** So a scenario that reads or
-changes anything else MUST keep claiming its own app. Examples are a row in the Registry, such as a
+changes anything else MUST keep founding its own app. Examples are a row in the Registry, such as a
 persona's or the `.dev` Star's own; a Profile, the owner's or the app's agent's; and what the `.dev`
 Star keeps outside its resources, such as its copy of the agent's files.
 

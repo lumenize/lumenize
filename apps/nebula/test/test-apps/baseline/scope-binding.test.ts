@@ -31,8 +31,8 @@ describe('structural tier-DO scope binding', () => {
   describe('star-level', () => {
     // ⚠️ INVITED MEMBERS, not star admins. This test's whole subject is the TENANT branch
     // (`isAtOrAbove(name, aud)`), which requires an **exact-star**
-    // `authScope` — mintable only by invite, since `claim-universe` (the sole admin-minting path)
-    // always yields a universe-tier `{u}`. With star admins here, `requirePassage` would return
+    // `authScope` — minted here by an invite, since the signup form yields a universe-tier
+    // `{u}`. With star admins here, `requirePassage` would return
     // early at the DOMINION clause and the tenant branch would never run: green, but testing the
     // sibling test's mechanism instead of its own. It would also collapse the deliberate contrast
     // with the `admin wildcard` case below into a duplicate.
@@ -109,8 +109,8 @@ describe('structural tier-DO scope binding', () => {
       const { galaxy, starA, starB } = uniqueGalaxyScope();
 
       // Two sibling stars share the one Galaxy DO, and both auds reach it. ⚠️ The covering pattern
-      // is the FOUNDER's `{universe}.*`, not `<galaxy>.*` — `claim-universe` is the only
-      // admin-minting path, so such an admin is always universe-tier. The widening under test is
+      // is the FOUNDER's `{universe}.*`, not `<galaxy>.*`, since the signup form mints a
+      // universe-tier admin. The widening under test is
       // therefore the universe wildcard; the galaxy wildcard is not mintable as an admin today.
       const { client: clientA } = await universeAdminClient(
         NebulaClientTest, browser, galaxy, starA, 'admin@example.com',

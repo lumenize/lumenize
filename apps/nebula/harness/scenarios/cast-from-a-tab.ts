@@ -179,7 +179,7 @@ export async function run(stack: DevStack): Promise<void> {
   const personaHost = (slug: string) => devUrl.hostname.replace(/^dev\./, `${slug}--dev.`);
   const disposers: Array<() => void> = [];
   try {
-    // ── O: the app, claimed through the rendered sign-up, built once with a cast in its file ──
+    // ── O: the app, founded through the rendered sign-up, built once with a cast in its file ──
     const o = await instrumentedPage(browser);
     await o.page.context().addInitScript({ content: HEAR_RUNS });
     await signUpInBrowser(o, vite.viteBaseUrl, { universe, appSlug: 'app', email: uniqueTestEmail(), nickname: 'Olive', testToken });

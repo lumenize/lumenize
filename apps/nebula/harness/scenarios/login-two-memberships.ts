@@ -10,13 +10,13 @@
  * ⚠️ **Only a real run can establish this.** In-lane the cookies are strings a test reads off a
  * header; here a real mailbox receives a real letter, a real click sets real cookies, and each one
  * is spent against a real server that decides on its own whether to mint. Rung 1 throughout — every
- * identity below was created by an actual claim-and-click, nothing is hand-minted.
+ * identity below was created by an actual signup, nothing is hand-minted.
  *
- * Four limbs, each with its own way to red (`live.md` — per limb, never per scenario):
+ * Limbs, each with its own way to red (`live.md` — per limb, never per scenario):
  *
- *  1. **Two memberships exist, from two real claims.** The positive control for everything after
+ *  1. **Two memberships exist, from two real signups.** The positive control for everything after
  *     it: without this the cookie assertions could pass on an address that has one membership and a
- *     duplicate cookie. *Reds if the second claim never lands.*
+ *     duplicate cookie. *Reds if the second signup never lands.*
  *  2. **ONE Continue sets a cookie per membership.** Asserted as the exact SET of scopes, never a
  *     count — minting two cookies for the wrong two scopes would satisfy a length check.
  *     *Reds against minting only the link's own scope, which is the pre-mint-all behaviour.*
@@ -48,7 +48,7 @@ export async function run(stack: DevStack): Promise<void> {
   const second = testSlug('two-b');
 
   // ── LIMB 1: two real memberships for ONE address ───────────────────────────────────────────────
-  // Each is a full claim → real email → click → accept. Nothing is seeded.
+  // Each is a real letter, its link and the form. Nothing is seeded.
   await provisionAndLogin({ baseUrl: origin, scope: first, email: person, testToken });
   await provisionAndLogin({ baseUrl: origin, scope: second, email: person, testToken });
   console.error(`  ✓ limb 1 — ${person} holds two real memberships (${first}, ${second})`);

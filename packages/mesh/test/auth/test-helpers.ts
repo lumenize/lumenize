@@ -7,7 +7,7 @@
  * needed but the real issuance + consume + KV + JWT-mint code paths are exercised end-to-end.
  *
  * Two ways to establish an identity (login verify NEVER mints — a raw email can't just self-join):
- *  - `foundUniverse` — self-signup mints the admin identity at claim, then logs in (admin).
+ *  - `foundUniverse` — the signup form mints the admin identity and signs its founder in (admin).
  *  - `inviteAndLogin` — an admin mints an invitee identity, then the invitee accepts + logs in (member).
  */
 import { expect } from 'vitest';
@@ -55,21 +55,6 @@ export function refreshCookie(scope: string, token: string): string {
 }
 
 /**
- * Claim a Universe with its first app (self-signup — MINTS the admin identity, and writes the
- * universe, `{slug}.{appSlug}` and its `.dev` Star). Returns the test-mode magic-link URL.
- */
-export async function claimUniverse(self: Fetcher, slug: string, email: string, appSlug = 'first'): Promise<string> {
-  const resp = await self.fetch(new Request(authUrl('claim-universe'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ slug, appSlug, email }),
-  }));
-  expect(resp.status).toBe(200);
-  const body = await resp.json() as { magicLinkUrl?: string };
-  expect(body.magicLinkUrl).toBeDefined();
-  return body.magicLinkUrl!;
-}
-
-/**
  * Claim a Star (OPEN self-signup — mints the exact-star admin). Returns the whole response so
  * callers can assert the reject codes; on success the test-mode body carries `magicLinkUrl`.
  */
@@ -78,6 +63,19 @@ export async function claimStar(self: Fetcher, universeGalaxyStarId: string, ema
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ universeGalaxyStarId, email }),
   }));
+}
+
+/**
+ * A tenant Star `email` has claimed and not accepted, in an app a stranger owns: the one founding
+ * membership that waits for its holder. Returns the Star and the link its letter carries.
+ */
+export async function pendingStar(self: Fetcher, email: string): Promise<{ star: string; link: string }> {
+  const account = `host${crypto.randomUUID().slice(0, 8)}`;
+  await foundUniverse(self, account, `${account}@example.com`);
+  const star = `${account}.first.tenant`;
+  const resp = await claimStar(self, star, email);
+  expect(resp.status).toBe(200);
+  return { star, link: (await resp.json() as { magicLinkUrl: string }).magicLinkUrl };
 }
 
 /**
@@ -186,7 +184,7 @@ export function refreshCookiesSet(resp: Response): Map<string, string> {
  * Open a magic/invite link's page and press its button → the cookie set it produced.
  *
  * The page's `POST` consumes the link: it sets one cookie PER MEMBERSHIP of the address (mint-all),
- * and accepts the pending membership at the link's own scope, a claim's or an invite's, so a helper
+ * and accepts the pending membership at the link's own scope, a Star claim's or an invite's, so a helper
  * that clicks one needs no separate Accept. The link's scope is minted first
  * (`selectSessionsToMint`), so `landedAt` is it when the link named one. Callers say which scope's
  * cookie they want through `tokenFor`.
@@ -230,7 +228,7 @@ export async function plainLogin(self: Fetcher, email: string): ReturnType<typeo
 /**
  * Take up a membership the way its holder does on Home — `accept-membership`, naming the scope whose
  * cookie it presents. A plain login link places a pending membership's cookie without accepting it,
- * which is what this is for; a claim's or an invite's own link accepts as it consumes.
+ * which is what this is for; a Star claim's or an invite's own link accepts as it consumes.
  */
 export async function acceptMembership(
   self: Fetcher, instanceName: string, refreshToken: string, body: Record<string, unknown> = {},
@@ -242,9 +240,6 @@ export async function acceptMembership(
   }));
   expect(resp.status).toBe(200);
 }
-
-/** Alias kept for call-site familiarity. */
-export const clickMagicLink = clickLink;
 
 /** `POST /auth/logout` presenting `cookies`, with `everywhere` when asked. */
 export function logoutRequest(cookies: string[], everywhere?: boolean): Request {
@@ -282,15 +277,16 @@ export async function refreshAndParse(
 }
 
 /**
- * Found a Universe end-to-end: claim (mint the admin, write the first app) → the link page's Accept
- * → refresh. Returns an ADMIN token.
+ * Found a Universe end-to-end as its founder does: a signup link, traded for a ticket, and the form,
+ * which writes the universe, `{slug}.{appSlug}` and its `.dev` Star, mints the admin identity and
+ * accepts it. Returns an ADMIN token.
  */
 export async function foundUniverse(self: Fetcher, slug: string, email: string, appSlug = 'first') {
-  const magicLink = await claimUniverse(self, slug, email, appSlug);
-  // The claim's link page is its consent screen, so its Accept consumes and accepts in one click.
-  const { refreshToken, setCookie } = await clickLink(self, magicLink);
+  const resp = await submitSignup(self, await ticketFor(self, email), { slug, appSlug });
+  expect(resp.status, await resp.clone().text()).toBe(200);
+  const refreshToken = refreshCookiesSet(resp).get(slug)!;
   const { parsed, access_token } = await refreshAndParse(self, slug, refreshToken);
-  return { magicLink, refreshToken, setCookie, parsed, access_token };
+  return { refreshToken, setCookie: refreshCookie(slug, refreshToken), parsed, access_token };
 }
 
 /**

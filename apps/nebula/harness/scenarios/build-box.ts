@@ -46,7 +46,7 @@ export const needsContainer = true;
 /** Its subject is one Galaxy's builds, so on a deployed target it leases a kept app. */
 export const needsGalaxy = true;
 
-// A Galaxy as a fresh claim leaves it, since the ontology limb needs cycle 1 to find the seed
+// A Galaxy as a fresh signup leaves it, since the ontology limb needs cycle 1 to find the seed
 // ontology pending: a fresh `test-` app locally, and deployed a kept app the lease reset
 // (`kept-apps.ts`). Set when the run takes it.
 let SCOPE: string;
@@ -239,15 +239,15 @@ export async function run(stack: DevStack): Promise<void> {
     // The dev Star's host has a built app, whose single-page fallback would answer 200 for any
     // path, so a 404 here is the Worker's own refusal.
     for (const host of [starPage, scopeUrlOf(stack, SCOPE.split('.')[0])]) {
-      const claim = await fetch(`${host}/auth/claim-universe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      assert.equal(claim.status, 404, `POST /auth/claim-universe on ${host} must be the Worker's 404`);
+      const claim = await fetch(`${host}/auth/claim-star`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      assert.equal(claim.status, 404, `POST /auth/claim-star on ${host} must be the Worker's 404`);
       const login = await fetch(`${host}/auth/login`, { headers: { Accept: 'text/html' } });
       assert.equal(login.status, 404, `GET /auth/login on ${host} must be the Worker's 404`);
     }
     // Positive control: on the platform host the same POST reaches the route, which refuses the
     // empty body rather than answering 404.
-    const onPlatform = await fetch(`${stack.baseUrl}/auth/claim-universe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    assert.notEqual(onPlatform.status, 404, 'the same POST on the platform host must reach the claim route');
+    const onPlatform = await fetch(`${stack.baseUrl}/auth/claim-star`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    assert.notEqual(onPlatform.status, 404, 'the same POST on the platform host must reach the claim-star route');
     await onPlatform.text();
 
     // ── The served app is pure Vapor, from the config the image owns ──────────────────────────

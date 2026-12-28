@@ -93,7 +93,7 @@ async function makeClient(opts: {
  *
  * ⚠️ **`accepted` is the whole point of the parameter, not a detail.** `getScopesForProfile` counts
  * only memberships that were actually taken up, because otherwise scope authority over a *global*
- * profile is manufacturable: claim a Universe, invite any address you can guess, and you "administer a
+ * profile is manufacturable: found a Universe, invite any address you can guess, and you "administer a
  * scope that profile touches" (ADR-012). Seeding `accepted: false` builds the manufactured shape, and a
  * fixture that always seeded accepted rows could never tell the guard from its absence.
  */
@@ -268,7 +268,7 @@ describe('Profile DO', () => {
 
     // `agent:acme.groceries` names an app and takes a change under dominion over it; `agent:lumenize`
     // is Studio's agent, though `lumenize` is a name a Universe could have. In-lane because no run can
-    // claim that Universe on a shared target; `/live` `app-agent-profile` drives the app's agent.
+    // found that Universe on a shared target; `/live` `app-agent-profile` drives the app's agent.
     // Mutation: read one slug as an app's scope, and the write lands.
     it("an admin of a Universe called `lumenize` cannot change Studio's agent", async () => {
       const admin = await makeClient({ scopeAdmin: true, instanceName: 'lumenize', activeScope: 'lumenize' });

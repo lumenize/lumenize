@@ -12,7 +12,7 @@
  *  1. **Signed out, `?profile` is declined**: the page goes to log in, and no editor opens. First,
  *     so a mutation that lets the URL summon an overlay regardless of state reds HERE and nowhere
  *     earlier.
- *  2. **An account with no apps arrives at `?create`, the form open.** The claim wrote a first app,
+ *  2. **An account with no apps arrives at `?create`, the form open.** The signup form founded a first app,
  *     so the person deletes it first, through their own session and the facade's `delete`.
  *     *Reds if the auto-open goes back to local state, or stops firing on an empty account.*
  *  3. **Creating an app through that form lands in its workspace** — the fixture for everything
@@ -90,7 +90,7 @@ export async function run(stack: DevStack): Promise<void> {
     const { page } = inst;
     const studio = vite.scopeUrl(galaxy);
     const onLogin = (u: URL) => u.origin === vite.viteBaseUrl && u.pathname === '/auth/login';
-    // The claim writes the account's first app, `first`; limb 2 deletes it.
+    // The form founds the account's first app, `first`; limb 2 deletes it.
     await signUpInBrowser(inst, vite.viteBaseUrl, {
       universe, appSlug: 'first', email: person, nickname: NICKNAME, testToken,
     });
@@ -111,7 +111,7 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 1 — signed out, ?profile goes to log in and opens no editor');
 
     // ── LIMB 2: an account with no apps arrives at ?create, the form open ─────────────────────
-    // The person deletes the claim's first app with their own session — the cookie this browser
+    // The person deletes that first app with their own session — the cookie this browser
     // holds, refreshed into a token — through the facade, which is the call the client makes.
     const cookieName = refreshCookieName(universe);
     const cookie = (await page.context().cookies()).find((c) => c.name === cookieName);

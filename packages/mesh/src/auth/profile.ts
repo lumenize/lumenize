@@ -552,7 +552,7 @@ export class Profile extends UnscopedMeshDO<Env> {
     // `getIdentityScope`, so a token carrying somebody's `profileId` cannot exist unless that person
     // took their membership up, and acceptance needs the mailbox plus an explicit act behind the
     // consent modal. The escalation this branch used to carry a no-actor-chain conjunct against —
-    // claim a Universe, invite an address you guessed, impersonate the stranger — is closed at the
+    // found a Universe, invite an address you guessed, impersonate the stranger — is closed at the
     // token's birth instead of at this one branch. Restoring that conjunct here would re-close
     // nothing; it would only take a person's profile away from the admin their membership reaches.
     if (claims?.profileId && claims.profileId === profileId) return;
@@ -578,7 +578,7 @@ export class Profile extends UnscopedMeshDO<Env> {
     //
     // ⚠️ **WHAT MAKES THIS BRANCH SAFE IS NOT HERE — it is the ACCEPTED-membership predicate inside
     // `getScopesForProfile`.** Ungated, this dominion is MANUFACTURABLE: Universe self-signup is open
-    // by design and an invite mints the membership immediately, so anyone could claim a Universe,
+    // by design and an invite mints the membership immediately, so anyone could found a Universe,
     // invite an address they guessed, and become "an admin of a scope that stranger's profile
     // touches" — over a *global* object. Only memberships the person actually took up count, and the
     // accepted marker is written solely by the login verify path, which requires consuming a link

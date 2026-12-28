@@ -7,13 +7,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
-import { signJwt, importPrivateKey } from '@lumenize/crypto';
 import { REGISTRY_INSTANCE_NAME } from '../../src/auth/types';
 import { buildAuthRouteTable } from '../../src/auth/router';
 import { recordingHooks } from './test-worker-and-dos';
 import {
-  foundUniverse, requestMagicLink, clickLink, claimStar, createGalaxy, claimUniverse, consumeLink,
-  authUrl, scopeOrigin, refresh, refreshCookie, logoutRequest, PLATFORM,
+  foundUniverse, requestMagicLink, clickLink, claimStar, createGalaxy, consumeLink, pendingStar,
+  authUrl, scopeOrigin, refresh, refreshCookie, logoutRequest, registrySql, PLATFORM,
 } from './test-helpers';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
@@ -27,22 +26,6 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
   });
 
   describe('registry dispatch', () => {
-    it('POST /auth/claim-universe creates; duplicate → 409', async () => {
-      const u = uni();
-      const first = await SELF.fetch(new Request(authUrl('claim-universe'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug: u, appSlug: 'first', email: 'a@example.com' }),
-      }));
-      expect(first.status).toBe(200);
-      expect((await first.json() as any).magicLinkUrl).toBeDefined();
-      const dup = await SELF.fetch(new Request(authUrl('claim-universe'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug: u, appSlug: 'first', email: 'other@example.com' }),
-      }));
-      expect(dup.status).toBe(409);
-      expect((await dup.json() as any).error).toBe('slug_taken');
-    });
-
     // ── claim-star: OPEN Star self-signup ────────────────────────────────────────────────────────
     //
     // Every assertion here rides `SELF.fetch`, never a direct registry RPC: this route forwards to
@@ -96,8 +79,8 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
         const resp = await claimStar(SELF, star, 'squatter@example.com');
         expect(resp.status).toBe(400);
         expect((await resp.json() as any).error).toBe('parent_not_found');
-        // Reds if the claimUniverse-shaped body (which has no parent check) is copied: without it an
-        // unauthenticated caller writes an scopeAdmin identity under a galaxy that never existed.
+        // Reds without the parent check: an unauthenticated caller would write a scopeAdmin identity
+        // under a galaxy that never existed.
         expect(await rowsFor(star)).toEqual({ scopes: 0, links: 0 });
       });
 
@@ -158,6 +141,9 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
         const resumeBody = await resume.text();
         expect(resume.status).toBe(409);
         expect((await rowsFor(star)).links).toBe(afterClaim.links + 1);
+        // Both letters return to the Star's own host.
+        expect((await registrySql('SELECT DISTINCT returnTo FROM MagicLinks WHERE universeGalaxyStarId = ?', star))
+          .map((r) => r.returnTo)).toEqual([`${scopeOrigin(star)}/`]);
 
         // 🔒 The anti-oracle property. Reds if the resume returns a fresh-claim-shaped success, which
         // would confirm that a probed address is that slug's unverified admin (and mail them).
@@ -206,25 +192,22 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
         expect((await rowsFor(star)).links).toBe(linksBefore); // no link row → nothing was sent
       });
 
-      it('a malformed body is a clean 400 on every raw-forwarded endpoint, never a 500', async () => {
+      it('a malformed body is a clean 400, never a 500', async () => {
         // ⚠️ A REGRESSION the raw forward introduces: the Worker used to `?? {}` a bad body, so the
         // registry never saw one. Now `await request.json()` would throw a SyntaxError — not a
         // RegistryError — and fall to the 500 fallback.
-        for (const endpoint of ['claim-star', 'claim-universe']) {
-          const resp = await SELF.fetch(new Request(authUrl(endpoint), {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'not json{',
-          }));
-          expect(resp.status, `${endpoint} must 400 on a malformed body`).toBe(400);
-          expect((await resp.json() as any).error, endpoint).toBe('invalid_request');
-        }
+        const resp = await SELF.fetch(new Request(authUrl('claim-star'), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'not json{',
+        }));
+        expect(resp.status).toBe(400);
+        expect((await resp.json() as any).error).toBe('invalid_request');
       });
     });
 
     // ── Where a link sends the person: its record's `returnTo`, else Home ─────────────────────────
     //
-    // The server writes `returnTo` when it mints the link — a universe claim's account host, a star
-    // claim's own host, an invite's scope host, or a login page's checked `return_to` — and the
-    // consume answers it. Nothing the page posts can change it.
+    // The server writes `returnTo` when it mints the link — a star claim's own host, an invite's
+    // scope host, or a login page's checked `return_to` — and the consume answers it. Nothing the page posts can change it.
     describe('where a consume sends the person', () => {
       const redirectOf = async (linkUrl: string, body: Record<string, unknown> = {}) => {
         const resp = await consumeLink(SELF, linkUrl, body);
@@ -232,29 +215,9 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
         return (await resp.json() as { redirect: string }).redirect;
       };
 
-      it('a universe claim lands on its account\'s page', async () => {
-        const u = uni();
-        expect(await redirectOf(await claimUniverse(SELF, u, `owner-${u}@example.com`, 'crm')), 'claim return')
-          .toBe(`${scopeOrigin(u)}/`);
-      });
-
-      // A second submit from the same address re-sends a link, which must return where the first did.
-      it('a resumed universe claim lands on its account\'s page too', async () => {
-        const u = uni();
-        const email = `owner-${u}@example.com`;
-        await claimUniverse(SELF, u, email, 'crm');
-        const resumed = await claimUniverse(SELF, u, email, 'crm');
-        expect(await redirectOf(resumed), 'resumed claim return').toBe(`${scopeOrigin(u)}/`);
-      });
-
       it('a star claim lands on the star\'s own host', async () => {
-        const u = uni();
-        const { access_token } = await foundUniverse(SELF, u, `owner-${u}@example.com`);
-        const galaxy = `${u}.app`;
-        await createGalaxy(galaxy, access_token);
-        const star = `${galaxy}.tenant`;
-        const { magicLinkUrl } = await (await claimStar(SELF, star, 'scope-admin@example.com')).json() as any;
-        expect(await redirectOf(magicLinkUrl)).toBe(`${scopeOrigin(star)}/`);
+        const { star, link } = await pendingStar(SELF, `tenant-${uni()}@example.com`);
+        expect(await redirectOf(link)).toBe(`${scopeOrigin(star)}/`);
       });
 
       it('a plain login lands on Home', async () => {
@@ -267,10 +230,9 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
 
       // The page passes only the token, but a client that is not the page can post anything.
       it('a return_to in the consume\'s body is ignored for the record\'s', async () => {
-        const u = uni();
-        const link = await claimUniverse(SELF, u, `owner-${u}@example.com`, 'crm');
+        const { star, link } = await pendingStar(SELF, `tenant-${uni()}@example.com`);
         expect(await redirectOf(link, { return_to: 'https://evil.example/', returnTo: 'https://evil.example/' }))
-          .toBe(`${scopeOrigin(u)}/`);
+          .toBe(`${scopeOrigin(star)}/`);
       });
 
       it('an unknown token is refused with 400 invalid_token and no cookie', async () => {
@@ -282,7 +244,7 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
     });
 
     it('GET to a registry endpoint → 405', async () => {
-      expect((await SELF.fetch(new Request(authUrl('claim-universe'), { method: 'GET' }))).status).toBe(405);
+      expect((await SELF.fetch(new Request(authUrl('claim-star'), { method: 'GET' }))).status).toBe(405);
     });
   });
 
@@ -359,37 +321,6 @@ describe('@lumenize/mesh/auth — Worker Router', () => {
 
     it('bare instance path with no endpoint → 404', async () => {
       expect((await SELF.fetch(new Request(authUrl('some-bare-instance')))).status).toBe(404);
-    });
-  });
-
-  describe('registry fetch handler errors', () => {
-    it('invalid slug → 400 invalid_slug; reserved slug → 400 reserved_slug', async () => {
-      const bad = await SELF.fetch(new Request(authUrl('claim-universe'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug: 'INVALID_UPPERCASE', email: 'a@b.com' }),
-      }));
-      expect(bad.status).toBe(400);
-      expect((await bad.json() as any).error).toBe('invalid_slug');
-
-      const reserved = await SELF.fetch(new Request(authUrl('claim-universe'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug: 'platform', email: 'a@b.com' }),
-      }));
-      expect(reserved.status).toBe(400);
-      expect((await reserved.json() as any).error).toBe('reserved_slug');
-
-      // A universe slug that a platform host label already spells is refused, since a universe's host
-      // is its slug under `lumenize.dev` (ADR-021). Reds against dropping the RESERVED_UNIVERSE_SLUGS
-      // check. Each is a valid slug shape (passes isValidSlug), so only the reservation stops it —
-      // this cannot false-pass on the format guard.
-      for (const slug of ['platform', 'email', 'www', 'app', 'auth', 'gateway', 'assets', 'studio', 'pictures']) {
-        const collide = await SELF.fetch(new Request(authUrl('claim-universe'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug, appSlug: 'first', email: 'a@b.com' }),
-        }));
-        expect(collide.status, `slug "${slug}" must be reserved`).toBe(400);
-        expect((await collide.json() as any).error, `slug "${slug}"`).toBe('reserved_slug');
-      }
     });
   });
 });

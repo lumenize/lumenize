@@ -191,7 +191,7 @@ export async function run(stack: DevStack): Promise<void> {
   const devOrigin = new URL(vite.scopeUrl(`${galaxy}.dev`)).origin;
   const disposers: Array<() => void> = [];
   try {
-    // ── O: the app, claimed through the rendered sign-up ─────────────────────────────────────
+    // ── O: the app, founded through the rendered sign-up ─────────────────────────────────────
     const o = await instrumentedPage(browser);
     await openAppInBrowser(o, vite.viteBaseUrl, app, { nickname: 'Olive', testToken });
     await o.page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 60_000 });

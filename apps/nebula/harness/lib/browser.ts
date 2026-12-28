@@ -24,7 +24,7 @@ import { connectDriver } from './harness';
 import { hearBrowser } from './page-check';
 import { until } from './until';
 import { within } from './within';
-import { claimedUniverses, nameOfSlug, refreshAccessToken, refreshCookieName } from '../../test/lib/email-login';
+import { nameOfSlug, recordFoundedAccount, refreshAccessToken, refreshCookieName } from '../../test/lib/email-login';
 import { NEW_HOST_TIMEOUT_MS } from './wait-for-host';
 import { ANSWERS_IN_A_ROW } from '../../../nebula-studio-ui/src/host-wait';
 import type { ScenarioApp } from './kept-apps';
@@ -224,6 +224,9 @@ export async function captureArtifacts(inst: InstrumentedPage, label: string): P
   };
 }
 
+/** The deployment every scope host is spelled beneath: the local stack's, or the deployed target's. */
+const STACK_ORIGIN = process.env.HARNESS_TARGET_URL === undefined ? LOCAL_ORIGIN : TEST_ORIGIN;
+
 /**
  * Sign a NEW account up through the rendered pages, exactly as a person does: their email on the
  * signup page, the letter that really arrives, the link followed AS SENT, the form that founds the
@@ -253,14 +256,13 @@ export async function signUpInBrowser(
     nickname: opts.nickname, accountName: opts.accountName ?? nameOfSlug(universe), slug: universe, appName, appSlug,
   });
   await submitSignupForm(page, { universe, email });
-  const origin = process.env.HARNESS_TARGET_URL === undefined ? LOCAL_ORIGIN : TEST_ORIGIN;
   const galaxy = `${universe}.${appSlug}`;
-  const studio = new URL(hostOrigin({ kind: 'scope', scope: galaxy }, origin, viteBaseUrl)).hostname;
+  const studio = new URL(hostOrigin({ kind: 'scope', scope: galaxy }, STACK_ORIGIN, viteBaseUrl)).hostname;
   // A deployed app's host answers once its certificate is issued. A local host answers at once.
   await page.waitForURL((u) => u.hostname === studio, { timeout: NEW_HOST_TIMEOUT_MS });
   await shows(page, 'studio-app-name', appName);
   if (!opts.nameless) return;
-  const owner = await connectDriver({ baseUrl: viteBaseUrl, origin }, {
+  const owner = await connectDriver({ baseUrl: viteBaseUrl, origin: STACK_ORIGIN }, {
     scope: universe, session: await sessionInBrowser(page, viteBaseUrl, universe, universe),
   });
   try {
@@ -274,6 +276,36 @@ export async function signUpInBrowser(
     owner.dispose();
   }
   await answerAboutForm(page, 'later');
+}
+
+/** Accept the membership `page` asks about on its consent card, as `nickname`. */
+export async function acceptConsent(page: Page, nickname: string): Promise<void> {
+  await page.getByTestId('consent-checkbox').check();
+  await page.getByTestId('consent-nickname').fill(nickname);
+  await page.getByTestId('consent-accept').click();
+}
+
+/**
+ * Sign the superuser in to a browser: as the owner of an account it signs up for, and then, by an
+ * emailed link, as the holder of the platform membership. In that order, because a browser already
+ * acting as the superuser is not given the names the form held for the account's founder, and is asked
+ * for both again. Ends on Home.
+ *
+ * The membership waits to be accepted on every local boot. A deployed target keeps its superuser, so
+ * after the first run it is accepted already and its row has nothing to open.
+ */
+export async function superuserInBrowser(
+  inst: InstrumentedPage, viteBaseUrl: string, who: { universe: string; appSlug: string; email: string; nickname: string; testToken: string },
+): Promise<void> {
+  const { page } = inst;
+  await signUpInBrowser(inst, viteBaseUrl, who);
+  await signInByLetter(page, viteBaseUrl, who);
+  const platform = page.getByRole('button', { name: /_platform/ });
+  await platform.waitFor({ state: 'visible', timeout: 30_000 });
+  if (!await platform.isEnabled()) return;
+  await platform.click();
+  await acceptConsent(page, who.nickname);
+  await page.getByTestId('consent-checkbox').waitFor({ state: 'detached', timeout: 30_000 });
 }
 
 /**
@@ -328,9 +360,10 @@ export async function fillSignupForm(page: Page, { nickname, accountName, slug, 
   if (appSlug !== undefined) await page.getByTestId('signup-app-slug').fill(appSlug);
 }
 
-/** Press the signup form's button. The harness deletes the account `universe` it founds for `email`. */
+/** Press the signup form's button. The harness deletes the account `universe` it founds for `email`,
+ *  noted before the press: a browser that never hears the answer has still founded it. */
 export async function submitSignupForm(page: Page, { universe, email }: { universe: string; email: string }): Promise<void> {
-  claimedUniverses.push({ universe, email });
+  recordFoundedAccount(universe, email);
   await page.getByTestId('signup-submit').click();
 }
 
@@ -360,7 +393,7 @@ export async function shows(page: Page, testId: string, expected: string): Promi
  * already exists, so its owner signs in through the login form, follows the emailed link as sent and
  * presses Continue, and Home moves them into their one app. A fresh app is signed up
  * ({@link signUpInBrowser}), its slugs taken from `app.galaxy`. `nickname` names a fresh account's
- * owner only: a leased owner keeps the name their first claim gave them.
+ * owner only: a leased owner keeps the name they founded it with.
  */
 export async function openAppInBrowser(
   inst: InstrumentedPage, viteBaseUrl: string, app: ScenarioApp, opts: { nickname: string; testToken: string },
@@ -474,9 +507,7 @@ export async function openConnected(page: Page, url: string): Promise<Page> {
 export async function acceptInviteInBrowser(browser: Browser, invite: string, nickname: string, scopeOrigin: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto(invite, { waitUntil: 'domcontentloaded' });
-  await page.getByTestId('consent-checkbox').check();
-  await page.getByTestId('consent-nickname').fill(nickname);
-  await page.getByTestId('consent-accept').click();
+  await acceptConsent(page, nickname);
   await page.waitForURL((u) => u.origin === scopeOrigin, { timeout: 60_000 });
   return page;
 }
