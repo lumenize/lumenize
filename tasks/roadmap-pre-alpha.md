@@ -112,7 +112,7 @@ Where each thing that waits is tracked:
 | What it was told | Pages | What came back |
 |---|---|---|
 | daisyUI, and the styling rules of `apps/nebula/platform/AGENTS.md` | 3 | All look designed. Each set its own theme and web font |
-| The same, and a few lines asking it to choose a palette and a typeface and to make one thing largest | 2 | The best of them, close to the site's illustration |
+| The same, and a few lines asking it to choose a palette and a typeface and to make one thing largest | 4 | The best of them, close to the site's illustration |
 | Tailwind alone, and no guidance | 3 | All look designed, and much like the first row |
 
 The pages were static, and the request held real data. The daisyUI ones were also told how a page sets a theme. So the test clears daisyUI and the styling rules. It does not say what a turn of Studio's does differently.
