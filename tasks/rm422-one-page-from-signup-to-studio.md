@@ -10,14 +10,14 @@ A few words are kept apart throughout. A **name** is the friendly one, "Northwin
 
 ## Objective
 
-**A person who has never used Lumenize gives an email address, opens the link, fills in one page, and is in Studio.**
+**A person who has never used Lumenize gives an email address, opens the link, fills in one page, and is in Studio.** <!-- I probably would have worded this and the title and filename to be something a bit more generic like "rework the flows for improved UX, especially for usage after the second app or account." because it does more than this, right? -->
 
-*When they sign up:*
+*When they sign up for a new account (aka Universe):*
 
 - **G1. An email address is all we ask before the link.** Today the form behind "Create a new account" asks for two addresses as well, before the person has seen what either is for.
 - **G2. The page after the link asks for what we need, once.** Robin fills in a nickname, and a name and address for the account and the first app. Today a new person gives an email and two addresses on one form and confirms them on the page the link opens. Two more pages then ask for the account's name and the app's, all before the chat.
 - **G3. The name comes first, and the address follows from it.** Robin types "Northwind Traders" and the address fills in as `northwind-traders`, with the whole host shown beneath. Robin may still edit it. Today signup asks for addresses alone, and the names come on later pages.
-- **G4. Account, App and Tenant are explained where each one first matters.** Signup explains an account and an app beside the fields for them. App settings explains a tenant beside the list of them. Today none is explained anywhere.
+- **G4. Account, App and Tenant are explained where each one first matters.** Signup explains an account and an app beside the fields for them <!-- Sometimes you need to explain things that are not even on the screen to answer questions before they are asked. The difference between an account and a tenant is a distinction that people may wonder about when first signing up for an account -->. App settings explains a tenant beside the list of them. Today none is explained anywhere.
 - **G10. The wait for a new app's Studio host is a chance to dress it up.** While `crm.northwind-traders.lumenize.dev` is set up, Robin waits at `northwind-traders.lumenize.dev/setup/crm`, **the waiting page**, and can add a logo and a description. Robin can also leave them, and Studio opens by itself. Today the wait is a spinner and a count of seconds.
 - **G5. Someone already signed in can start another account without a second email.** Larry presses the plus on Home and gets the same page, with his email at the top and "Use a different email" beneath it. Either way he stays signed in everywhere else. Today he is asked to sign in again and mailed another link.
 - **G11. Someone who never asked for our email can tell us.** A stranger types Robin's email into the signup page. Robin presses "I didn't ask for this", in the email or at the top of the form, and we see it in our logs. Today the email says to ignore it, so nobody ever hears.
@@ -25,7 +25,7 @@ A few words are kept apart throughout. A **name** is the friendly one, "Northwin
 *On Home:*
 
 - **G6. We never choose an empty page for someone, when they sign in or when they accept an invitation.** Austen's one membership is an app's `.dev` workspace, and she stays on Home until something is built there. Today every sign-in sends her to a page that says "Nothing is built here yet".
-- **G7. Someone invited to help build an app is offered their own.** Austen, invited into Jennifer's app, sees "Build your own app". Someone invited only to use an app sees a small "Built with Lumenize" link instead.
+- **G7. Someone invited to help build an app is offered their own.** Austen, invited into Jennifer's app, sees "Build your own app". Someone invited only to use an app sees a small "Built with Lumenize" link instead. <!-- Should this come later in two senses: (1) built later, and (2) not until after they've been working in the Studio they were invited to. -->
 - **G8. An invitation is a page of its own when there is nothing behind it.** Today it is a dialog over an empty page.
 
 *In the code:*
