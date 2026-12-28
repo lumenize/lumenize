@@ -1,6 +1,6 @@
 # One page takes a new person from their emailed link into Studio
 
-**Status:** Pass 1, reviewed once (2026-12-28), with Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
+**Status:** Pass 1, reviewed once (2026-12-28), and every question it raised is answered. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
 
 ## Conventions
 
@@ -24,7 +24,7 @@ A few words are kept apart throughout. A **name** is the friendly one, "Northwin
 
 *On Home:*
 
-- **G6. Neither signing in nor accepting an invitation lands a person on an empty page.** Someone whose one membership is an app's `.dev` workspace is sent there on every sign-in, even when it says "Nothing is built here yet". They stay on Home until there is an app to see.
+- **G6. Neither signing in nor accepting an invitation lands a person on an empty page.** Austen's one membership is an app's `.dev` workspace, and she stays on Home until something is built there. Today every sign-in sends her to a page that says "Nothing is built here yet".
 - **G7. Someone invited to help build an app is offered their own.** Austen, invited into Jennifer's app, sees "Build your own app". Someone invited only to use an app sees a small "Built with Lumenize" link instead.
 - **G8. An invitation is a page of its own when there is nothing behind it.** Today it is a dialog over an empty page.
 
@@ -88,6 +88,10 @@ Each part that exists, and what becomes of it:
 ### The signup page
 
 - **DI1. `/auth/signup` is one page that shows one of two things.** With no proof of who is there, it explains what Lumenize is for and asks for an email address. With proof, it is the form in DI3. The page asks the server which, and the server answers with the email, any nickname already on file, and any account that email already founded. When there is one, the page says so above the form: "You already have northwind-traders.lumenize.dev", with a link to it.
+- **DI24. With no proof, the page says this:**
+  - **Heading:** "Build the app you wish existed"
+  - **Below it:** "You just need a good idea. No coding or tech experience required. Describe what you want, and Lumenize builds it with you, with security built in."
+  - **Under the email field:** "Use an email you'll keep. If it's an employer's and you leave, you could lose access to what you build. You can invite your work address later."
 - **DI2. The proof is a signup ticket, and nothing else.** A ticket is a cookie that proves one email. There are two ways to get one:
   - **From an emailed link.** A link asked for from the signup page gives a ticket, even when that email already has memberships. It signs nobody in. Two emails can hold memberships at the same scope, and signing the second one in there would swap who the first one's open tabs act as (row RM301 of [roadmap-backlog.md](roadmap-backlog.md)).
   - **From a session.** Someone already signed in trades that session for a ticket, through a route of its own. The request names the membership, as Home's Accept does. The page finds the signed-in emails through the request Home already makes.
@@ -95,7 +99,8 @@ Each part that exists, and what becomes of it:
   - **One email signed in:** the form opens for it at once.
   - **Several signed in:** the page lists them, and the person picks one.
   - **"Use a different email"** goes back to the email field, with any signed-in emails listed above it. The new link's ticket replaces the old one. Nobody is logged out, and no open tab changes.
-- **DI22. A signup link opens straight onto the form.** As it loads, the page trades the link for a ticket and shows the form. "Create account" at the bottom is the confirmation, and nothing exists before it. Some mail systems open a link to check it, so the trade does not use the link up. The link works until an account is made with it, someone reports it, or its thirty minutes pass. Loading the page again works, because the ticket is in a cookie.
+  - **An email with no account of its own yet:** the form also shows DI24's heading and its line about an email you'll keep. Someone who follows "Built with Lumenize" is already signed in, often with a work address, and would otherwise miss both.
+- **DI22. A signup link opens straight onto the form.** As it loads, the page trades the link for a ticket and shows the form. "Create account" at the bottom is the confirmation, and nothing exists before it. Some mail systems open a link to check it, so the trade does not use the link up. The link works until an account is made with that email, someone reports it, or its thirty minutes pass. Making the account cancels every unused signup link for the email, so a ticket need not remember which link it came from. Loading the page again works, because the ticket is in a cookie.
 - **DI3. The form has a part for the person, the account and the app, and each says what it is for.**
 
 | Part | Asked on this page | Offered during the wait (DI15) |
@@ -135,7 +140,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 ### The waiting page
 
-- **DI15. A new app has a page to wait on, at its account's host.** Robin's is `northwind-traders.lumenize.dev/setup/crm`. That host answers at once, and a page there can save what Robin adds (C8). It opens with: "While we wait for your app's workspace to be allocated, you can add a logo or icon and a description."
+- **DI15. A new app has a page to wait on, at its account's host.** Robin's is `northwind-traders.lumenize.dev/setup/crm`. That host answers at once, and a page there can save what Robin adds (C8). It opens with: "We're setting up your app's workspace, which takes about three minutes. While you wait, you can add a logo or icon and a description. Studio opens by itself when it's ready."
   - **It offers whatever is still empty and this person may write:** the app's parts first, then the account's, then their own full name and picture. So a page loaded again offers what is left, and someone's second account does not ask for a picture already on file.
   - **Everything that opens an app uses it,** whenever the app's Studio host does not answer yet and the person may write to the app. "+ App", an app's row on the account's page and Home all send them here.
 - **DI16. The page never takes someone away from what they are typing.** The app is ready once its Studio host has answered several times in a row (RM270). What happens then depends on what they have done:
@@ -151,9 +156,9 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 - **DI7. "Account" always means the thing that holds apps.** For the login we say "sign in" and "sign up". "Could not load your accounts" changes. So does the invitation's "I want to join this account", which someone invited to an app reads today. The build reads every "account" on these pages for the same mistake.
 - **DI8. The explanations are these, each beside the fields it explains:**
-  - **Account:** "Your account holds everything you build. If you work for yourself, name it after yourself. In a company, it's usually the company's name."
+  - **Account:** "Your account holds everything you build. Name it after your business or team, or after yourself if it's just you."
   - **App:** "An app is one thing you build. You can add more later."
-  - **Tenant:** "A tenant is one customer's private copy of this app."
+  - **Tenant:** "A tenant is one customer, team or household that uses your app. Each has its own private data."
 - **DI9. An account's or app's picture is labelled "Logo or icon", and a person's is labelled "Picture".** The `?about` form uses the same labels.
 
 ### Home
@@ -165,7 +170,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
   - **How:** each app's host answers a small request of its own. Today's check of a new app's host cannot do this, because the browser hides the reply from the page. The new answer lets a page on the platform host read it, and no other site.
 - **DI11. Home's offer depends on the memberships the person has accepted.** Someone who has accepted none yet, or has none left, sees "New account".
   - **A membership at an app or an account**, by invitation, shows "Build your own app". Someone who already has an account of their own sees "New account" in its place.
-  - **Memberships at tenants or `.dev` workspaces alone** show the small "Built with Lumenize" link.
+  - **Memberships at tenants or `.dev` workspaces alone** show the small "Built with Lumenize" link, at the bottom of Home. It opens the signup page.
 - **DI12. An invitation is drawn as a page's own card where nothing is behind it**, which is the link's page and the login page. On Home it stays a dialog over the list, and Home behind it shows where the person was.
 
 ### Pages and links
@@ -208,7 +213,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 ## Open questions
 
-- **Q7. The words on the pages.** The first page's few sentences on what Lumenize is for, DI8, DI15's opening line, the warning `auth.md` promises at signup about using an email you will keep, and where "Built with Lumenize" goes.
+None are open. The answered ones are in the Decisions table, each marked with the question it settled.
 
 ## Decisions
 
@@ -234,6 +239,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 | D18 | **"I didn't ask for this" is on the form and in the email, and we log each report** (Larry, 2026-12-28). | Relying on "you can safely ignore this email": we would never learn that someone is doing it. Keeping the network address each request came from, to say who did it: data about everyone who signs in, for a problem no report has shown yet. |
 | D19 | **The typed list of pages is the first step of this build, and Mesh owns it** (Larry, 2026-12-28; was Q5). | After the first invite: this build adds and removes pages, so it would edit the old lists and a later one would redo that. Nebula owning it: Mesh's router serves the pages, and Mesh cannot import from Nebula. |
 | D20 | **Submitting the form that founds an account is an acceptance, and the standing docs say so in the words below** (Larry, 2026-12-28; was Q6). | Keeping the consent screen after the form: the person would confirm what they just typed. |
+| D21 | **The pages say the words in DI8, DI15 and DI24** (Larry, 2026-12-28; was Q7). They are easy to change once they are on a page. | A tenant as "one customer's private copy of this app": it suggests that each customer gets a separate app. An account named for "the company": many people who sign up have none. |
 
 **The words D20 approves.** The build applies them in the step that adds the form, so that the docs never describe code that is not there.
 
