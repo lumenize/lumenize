@@ -132,9 +132,9 @@ export async function run(stack: DevStack): Promise<void> {
     console.error("  ✓ limb 2 — the app A accepted in another browser was marked; A's own account was not, and offered its add and delete");
 
     // Home acts on nothing, so its two controls are links: to the create form, and to log out.
-    assert.equal(await home.getByTestId('home-create-account').getAttribute('href'), '/auth/login?create',
+    assert.equal(await home.getByTestId('home-create-account').getAttribute('href'), `${origin}/auth/login?create=1`,
       'Home must link to the create-account form');
-    assert.equal(await home.getByTestId('home-logout').getAttribute('href'), '/auth/logout', 'Home must link to log out');
+    assert.equal(await home.getByTestId('home-logout').getAttribute('href'), `${origin}/auth/logout`, 'Home must link to log out');
 
     // ── LIMB 3: Home's page sends no request but the summary and the consent pair ──────────────
     assert.ok(sent.includes('POST /auth/home-summary'), "Home must read its summary — the positive control");

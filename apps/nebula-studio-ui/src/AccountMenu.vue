@@ -12,7 +12,7 @@ import User from '~icons/lucide/user';
 import Home from '~icons/lucide/home';
 import Mail from '~icons/lucide/mail';
 import LogOut from '~icons/lucide/log-out';
-import { homeUrl, platformUrl } from './view-state';
+import { platformUrl } from './view-state';
 
 defineProps<{ picture?: string; name?: string }>();
 const emit = defineEmits<{ logout: [] }>();
@@ -28,9 +28,9 @@ const open = ref(false);
     </button>
     <!-- Choosing any entry closes the menu. -->
     <div v-if="open" class="absolute right-0 top-10 z-20 w-60 p-1 rounded-box border border-base-300 bg-base-200 shadow-lg flex flex-col" @click="open = false">
-      <a class="btn btn-sm btn-ghost justify-start" :href="homeUrl()" data-testid="menu-home"><Home class="size-4" /> Home</a>
+      <a class="btn btn-sm btn-ghost justify-start" :href="platformUrl('home')" data-testid="menu-home"><Home class="size-4" /> Home</a>
       <slot />
-      <a class="btn btn-sm btn-ghost justify-start" :href="platformUrl('/auth/emails')" data-testid="menu-emails"><Mail class="size-4" /> Email addresses</a>
+      <a class="btn btn-sm btn-ghost justify-start" :href="platformUrl('emails')" data-testid="menu-emails"><Mail class="size-4" /> Email addresses</a>
       <div class="divider my-0"></div>
       <!-- One logout: it ends every session this browser holds, on the platform host's logout
            page, which also offers ending them on every device. -->

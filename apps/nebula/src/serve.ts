@@ -37,6 +37,8 @@
  * bytes.
  */
 
+import { platformPageUrl } from '@lumenize/mesh/client';
+
 /** Shaped like the Workers Assets stanza, plus the mount prefix the serve is at. */
 export interface ServeAppConfig {
   /** VFS directory holding the built app (the stanza's `directory` analogue). */
@@ -178,14 +180,15 @@ export const NO_APP_STYLE_HASH = "'sha256-khJfO8EQOCGANmtkxmLaSQHy8kYAJogCsvmPXb
 
 /**
  * The avatar menu as plain HTML, since this page runs no script: the links `AccountMenu.vue` holds
- * on our own pages. Home is `/home`: the root would send someone with one place to go back here.
+ * on our own pages. It links to `home` and not `arrival`, which would send someone with one place
+ * to go back here.
  */
 const accountMenu = (platformOrigin: string) => `<details data-testid="account-menu">
 <summary title="Account" aria-label="Account"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></summary>
 <nav>
-<a href="${platformOrigin}/home" data-testid="menu-home">Home</a>
-<a href="${platformOrigin}/auth/emails" data-testid="menu-emails">Email addresses</a>
-<a href="${platformOrigin}/auth/logout" data-testid="menu-logout">Log out</a>
+<a href="${platformPageUrl(platformOrigin, 'home')}" data-testid="menu-home">Home</a>
+<a href="${platformPageUrl(platformOrigin, 'emails')}" data-testid="menu-emails">Email addresses</a>
+<a href="${platformPageUrl(platformOrigin, 'logout')}" data-testid="menu-logout">Log out</a>
 </nav>
 </details>
 `;

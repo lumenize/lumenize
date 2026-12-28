@@ -561,3 +561,40 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
 - **Billing, and any limit on an app built for one person** (D6).
 - **Safari's half of RM123.** It waits on RM121.
 - **Asking during the wait what the app should do.** RM272 has it.
+
+## Build notes
+
+Written as each phase closed. Mutation checks ran in throwaway copies of the tree, several at once, with `scripts/mutate.mjs`.
+
+### Phase 1: every page is declared once
+
+**What was built beyond the phase's words**
+
+- **`audit:urls` reads three files outside Studio, not one.** `mesh-client.ts` and `create-nebula-client.ts` send a page to sign in and out, so it reads them beside `serve.ts`. It also reads the argument of `location.assign`. Its `--selftest` holds the cases asked for, among 17.
+- **A page reads its query through a function too.** `pageQuery('login', 'return_to')` in `view-state.ts` takes the name the page declares, so a link and the page it opens cannot spell one differently.
+- **One function turns a path back into a page.** `platformPageAt` matches exactly, as the Worker's router does. The auth screens used to accept `/auth/login/`, which the Worker answers with a 404. They no longer do.
+- **`apps/nebula`'s `npm test` now runs `audit:urls`,** so a link spelled by hand fails a suite and not only an audit someone has to remember.
+- **The lane test became two.** The router's rows are asserted in the auth lane, and the dev server's function in `apps/nebula/test/offline`, since neither package can import the other's source.
+
+**For the human:** nothing.
+
+**Retro notes**
+
+- **A mutation survived because nothing passed a click's event to `client.logout`.** A template that writes `@click="client.logout"` does pass one. The event's own `isTrusted: true` would have become `?isTrusted=1` in the address. `client-logout.test.ts` now has that case.
+- **DI14 says a page whose path holds a value is a function. Phase 2 declares it as a pattern string instead,** `/setup/:app`. The audit builds its search from the paths, and a function has none to read. A string can also be read backwards, to find which app an address names.
+
+**Close-out notes:** the random file for `/simplify` was `packages/mesh/src/auth/verify.ts`. It changed comments only, in a commit of its own.
+
+**Runs:** the whole of `packages/mesh` (1191 passed) and of `apps/nebula` (2073 passed). The four scenarios the phase names passed locally. No full sweep ran, since the phase names none.
+
+**Mutations, all caught**
+
+| What it guards | Mutations |
+|---|---|
+| The router and the paths it owns | `rows-by-hand` · `route-no-list` · `route-no-prefix-length` · `route-loose-prefix` · `page-at-trims` |
+| What a link spells | `query-dropped` · `flag-off-spelled` · `logout-passes-event` · `client-spells-it` · `exempt-widened` |
+| The dev server | `vite-leaves-one-out` · `vite-any-method` · `vite-any-host` |
+| The audit | `audit-no-href` · `audit-no-calls` · `audit-no-brace` · `audit-no-dollar` · `audit-no-assign` |
+| The types, through `npm run type-check` | `type-no-home` · `type-wide-page` · `type-wide-query` · `type-wide-screens` |
+
+The scenario has one too: with `/home` out of the list, `every-page-has-a-way-out` fails at its second limb, waiting for Home.

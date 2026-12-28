@@ -89,12 +89,13 @@ export type {
   RefreshPut,
 } from './types';
 
+export { AUTH_PREFIX } from './platform-pages';
+
 // Constants needed externally
 export {
   PLATFORM_SCOPE,
   RESERVED_STAR_SLUGS,
   REGISTRY_INSTANCE_NAME,
-  AUTH_PREFIX,
   ACCESS_TOKEN_TTL,
   NEBULA_SUB,
   NEVER_WRITTEN_ETAG,

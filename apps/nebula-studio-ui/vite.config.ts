@@ -6,7 +6,7 @@ import vue from "@vitejs/plugin-vue";
 import Icons from "unplugin-icons/vite";
 import tailwindcss from "@tailwindcss/vite";
 import swc from "unplugin-swc";
-import { parseHost, type HostTarget } from "@lumenize/mesh/client";
+import { parseHost, platformPageAt, PLATFORM_PAGES, type HostTarget } from "@lumenize/mesh/client";
 
 // SWC transforms the imported @lumenize/* TS, which carries the TC39 stage-3 decorators
 // `@mesh()` uses. This plugin is REQUIRED, not an optimization.
@@ -100,20 +100,28 @@ const appSpaFallback = {
   },
 };
 
-// The auth app's pages on the platform host — `/`, `/home`, and the screens under `/auth/` — served by
-// vite in dev as the Worker serves them in prod, the link page among them, so a link a local stack
-// mails is served by vite as sent.
+/**
+ * Whether the dev server answers `req` with the auth app: a GET of one of the platform host's pages.
+ * Every page in the list, so a new one is served here with nothing to add.
+ */
+export function servesAuthApp(
+  req: { method?: string; url?: string; headers: { host?: string } }, pages: Record<string, string> = PLATFORM_PAGES,
+): boolean {
+  const path = (req.url ?? "").split("?")[0];
+  return req.method === "GET" && hostOf(req)?.kind === "platform" && platformPageAt(path, pages) !== undefined;
+}
+
+// The auth app's pages on the platform host, served by vite in dev as the Worker serves them in
+// prod, the link page among them, so a link a local stack mails is served by vite as sent.
 //
 // ⚠️ **A PRE middleware, which is why it is not written like `appSpaFallback`.** `/auth` is proxied
-// to the Worker for the API, so a post-hook would never see these paths. Only GET, and only these
-// paths: `/auth/magic-link` is a page on GET and the consume on POST.
-const AUTH_SCREEN_PATHS = /^\/(home)?$|^\/auth\/(login|signup|emails|magic-link|logout)$/;
+// to the Worker for the API, so a post-hook would never see these paths. Only GET: `/auth/magic-link`
+// is a page on GET and the consume on POST.
 const authAppRoutes = {
   name: "auth-app-routes",
   configureServer(server: import("vite").ViteDevServer) {
     server.middlewares.use(async (req, res, next) => {
-      const path = (req.url ?? "").split("?")[0];
-      if (req.method !== "GET" || hostOf(req)?.kind !== "platform" || !AUTH_SCREEN_PATHS.test(path)) return next();
+      if (!servesAuthApp(req)) return next();
       try { await sendEntry(server, res, req.url!, "auth-app.html"); } catch (e) { next(e); }
     });
   },

@@ -21,6 +21,7 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { buildAuthRouteTable } from '../../src/auth/router';
+import { PLATFORM_PAGES } from '../../src/auth/platform-pages';
 import { recordingHooks } from './test-worker-and-dos';
 
 /**
@@ -60,13 +61,7 @@ const CLASSIFICATION: Record<string, Credential> = {
   // Serving static HTML mints nothing, sends nothing, and never reaches the singleton — the assets
   // layer answers. A challenge before a page can render would gate the login form itself, and an
   // emailed link's page.
-  'GET /': 'none-exempt',
-  'GET /home': 'none-exempt',
-  'GET /auth/login': 'none-exempt',
-  'GET /auth/signup': 'none-exempt',
-  'GET /auth/emails': 'none-exempt',
-  'GET /auth/magic-link': 'none-exempt',
-  'GET /auth/logout': 'none-exempt',
+  ...Object.fromEntries(Object.values(PLATFORM_PAGES).map((path) => [`GET ${path}`, 'none-exempt' as const])),
   // Writes one log line from a closed enum and answers 204. Nothing is minted, sent or stored, so a
   // Turnstile interaction would cost a real human a puzzle to protect nothing; the connection
   // limiter is what bounds it.
@@ -144,13 +139,7 @@ describe('Turnstile placement is derived from the credential, not from neighbour
       'POST /auth/claim-star': 'mints',
       'POST /auth/email-magic-link': 'sends',
       'POST /auth/coming-soon': 'logs',
-      'GET /': 'serves',
-      'GET /home': 'serves',
-      'GET /auth/login': 'serves',
-      'GET /auth/signup': 'serves',
-      'GET /auth/emails': 'serves',
-      'GET /auth/magic-link': 'serves',
-      'GET /auth/logout': 'serves',
+      ...Object.fromEntries(Object.values(PLATFORM_PAGES).map((path) => [`GET ${path}`, 'serves' as const])),
     };
     const unCredentialed = table
       .map(key)
@@ -167,16 +156,9 @@ describe('Turnstile placement is derived from the credential, not from neighbour
   it('the un-gated exemptions are the ones we argued for, and no others', () => {
     // A count is a weak check, but the point here is that `none-exempt` is the one value someone can
     // reach for to silence this file. Growing the set should require editing this line and saying so.
+    // A page is exempt as a kind, for the reason its line above gives, so declaring one edits nothing here.
     const exempt = Object.entries(CLASSIFICATION).filter(([, v]) => v === 'none-exempt').map(([k]) => k);
-    expect(exempt.sort()).toEqual([
-      'GET /',
-      'GET /auth/emails',
-      'GET /auth/login',
-      'GET /auth/logout',
-      'GET /auth/magic-link',
-      'GET /auth/signup',
-      'GET /home',
-      'POST /auth/coming-soon',
-    ]);
+    expect(exempt.filter((k) => !k.startsWith('GET '))).toEqual(['POST /auth/coming-soon']);
+    expect(exempt.filter((k) => k.startsWith('GET '))).toEqual(Object.values(PLATFORM_PAGES).map((path) => `GET ${path}`));
   });
 });

@@ -17,12 +17,17 @@
  *    different socket and token, and the auth screens are a different bundle, so a full load is
  *    the honest move. It exists so those moves are visible and countable, not scattered.
  *
- * Nothing outside this file touches `location` or `history`; `npm run audit:urls` proves it.
+ * Nothing outside this file touches `location` or `history`, and a link names a page declared in
+ * `PLATFORM_PAGES` or `SCOPE_PAGES` rather than spelling its path; `npm run audit:urls` proves both.
  * The decision of which overlays exist is `parseOverlay`, and of which tabs are open
  * `parsePreviewTabs`, pure functions a test can flip.
  */
 import { readonly, shallowRef } from 'vue';
-import { deploymentOriginOfPage, hostOrigin, isPersonaSlug, isValidSlug, parseHost, type HostTarget } from '@lumenize/mesh/client';
+import {
+  deploymentOriginOfPage, hostOrigin, isPersonaSlug, isValidSlug, parseHost, platformPageUrl,
+  type HostTarget, type PlatformPage, type PlatformPageQuery, type PlatformPageQueryOf,
+} from '@lumenize/mesh/client';
+import { SCOPE_PAGES, type ScopePage } from './scope-pages';
 
 /** Every overlay the shell knows. `transcript` carries the first post of the turn whose stream it shows. */
 export interface Overlay {
@@ -65,6 +70,8 @@ export interface ViewState {
 export type ViewPatch = Partial<Overlay> & Partial<PreviewTabs>;
 
 const FLAGS = ['profile', 'create', 'app', 'about'] as const;
+/** A dialog a link may open over the page it goes to. */
+export type Dialog = typeof FLAGS[number];
 
 /** The overlays a URL's query names. Unknown parameters are ignored, not errors. */
 export function parseOverlay(search: string): Overlay {
@@ -138,9 +145,13 @@ export const pageHost: HostTarget | null = hasWindow && deployment ? parseHost(l
 /** The scope this page's host spells, or `undefined` off a scope host. */
 export const pageScope: string | undefined = pageHost?.kind === 'scope' ? pageHost.scope : undefined;
 
-/** A URL on `scope`'s own host. */
-export function scopeUrl(scope: string, path = '/'): string {
-  return `${hostOrigin({ kind: 'scope', scope }, deployment ?? '', hasWindow ? location.origin : undefined)}${path}`;
+/** The origin of another of this deployment's hosts, on this page's port. */
+const originOf = (target: Parameters<typeof hostOrigin>[0]): string =>
+  hostOrigin(target, deployment ?? '', hasWindow ? location.origin : undefined);
+
+/** A page of ours on `scope`'s own host, with `dialog` open over it: `scopeUrl('acme.crm', { dialog: 'app' })`. */
+export function scopeUrl(scope: string, { page = 'main', dialog }: { page?: ScopePage; dialog?: Dialog } = {}): string {
+  return `${originOf({ kind: 'scope', scope })}${SCOPE_PAGES[page]}${dialog ? `?${dialog}` : ''}`;
 }
 
 /**
@@ -155,22 +166,18 @@ export function scopeHost(scope: string): string | null {
   return new URL(scopeUrl(scope)).host;
 }
 
-/** A URL on the host of `persona` in the Star `scope`: `mary--dev.crm.acme.lumenize.dev`. */
-export function personaUrl(scope: string, persona: string, path = '/'): string {
-  return `${hostOrigin({ kind: 'persona', persona, scope }, deployment ?? '', hasWindow ? location.origin : undefined)}${path}`;
-}
-
-/** A URL on the platform host, where every session's routes and pages live. */
-export function platformUrl(path: string): string {
-  return `${hostOrigin({ kind: 'platform' }, deployment ?? '', hasWindow ? location.origin : undefined)}${path}`;
+/** The app on the host of `persona` in the Star `scope`: `mary--dev.crm.acme.lumenize.dev`. */
+export function personaUrl(scope: string, persona: string): string {
+  return `${originOf({ kind: 'persona', persona, scope })}${SCOPE_PAGES.main}`;
 }
 
 /**
- * Home. A link that says "Home" goes here and not to the platform host's root, which sends someone
- * with one place to go straight there.
+ * A page on the platform host, where every session's routes and pages live, with what that page
+ * declares for its query: `platformUrl('login', { return_to })`. A link that says "Home" names
+ * `home` and not `arrival`, which sends someone with one place to go straight there.
  */
-export function homeUrl(): string {
-  return platformUrl('/home');
+export function platformUrl<P extends PlatformPage>(page: P, query?: PlatformPageQueryOf<P>): string {
+  return platformPageUrl(originOf({ kind: 'platform' }), page, query);
 }
 
 /** This page's whole URL, fragment included — what a login is asked to return to. */
@@ -182,6 +189,15 @@ const state = shallowRef<ViewState>(read());
 
 /** The current URL as view state — the ONLY reader. Reactive; derive with `computed`. */
 export const viewState = readonly(state);
+
+/**
+ * A value this page's URL carries, by the name `_page` declares for it, so a link and the page it
+ * opens cannot come to spell one differently: `pageQuery('login', 'return_to')`. A flag that is on
+ * reads as a string, and one that is off as `undefined`.
+ */
+export function pageQuery<P extends keyof PlatformPageQuery>(_page: P, name: keyof PlatformPageQuery[P] & string): string | undefined {
+  return new URLSearchParams(state.value.search).get(name) ?? undefined;
+}
 
 /** Entries this page pushed above the URL it arrived on — what `navigate` may `back()` over. */
 let pushed = 0;

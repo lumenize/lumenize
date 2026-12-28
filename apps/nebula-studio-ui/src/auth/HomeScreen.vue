@@ -117,7 +117,7 @@ function openOrEnter(node: ScopeNode) {
   if (modalFlavorFor(node)) { void openConsent(node); return; }
   const surface = surfaceFor(node, (s) => scopeUrl(s));
   if (!surface) return;
-  if (marked(node)) leaveTo(platformUrl(`/auth/login?return_to=${encodeURIComponent(surface)}`));
+  if (marked(node)) leaveTo(platformUrl('login', { return_to: surface }));
   else waitingFor.value = surface;
 }
 
@@ -155,7 +155,7 @@ async function accept(names: { nickname: string; name?: string }) {
 onMounted(async () => {
   try {
     const loaded = await loadHome();
-    if (!loaded) { leaveTo(platformUrl('/auth/login')); return; }
+    if (!loaded) { leaveTo(platformUrl('login')); return; }
     home.value = loaded;
 
     // One accepted place to work and nothing else: they came to use it, not to choose between one option.
@@ -183,7 +183,7 @@ onMounted(async () => {
     <div v-else-if="error" class="card bg-base-200">
       <div class="card-body items-center text-center">
         <p>{{ error }}</p>
-        <a class="btn btn-primary btn-sm" href="/auth/login">Sign in</a>
+        <a class="btn btn-primary btn-sm" :href="platformUrl('login')">Sign in</a>
       </div>
     </div>
 
@@ -226,13 +226,13 @@ onMounted(async () => {
                   </button>
                   <!-- An app's Studio deletes it; Home only links there. -->
                   <button v-if="offersAppDelete(m)" class="btn btn-ghost btn-sm btn-square" title="Delete this app"
-                    data-testid="home-app-delete" @click="leaveTo(scopeUrl(m.scope, '/?app'))">
+                    data-testid="home-app-delete" @click="leaveTo(scopeUrl(m.scope, { dialog: 'app' }))">
                     <Trash2 class="size-4" />
                   </button>
                   <!-- An account's own page does both; Home only links there. -->
                   <template v-if="offersAccountActions(m)">
                     <button class="btn btn-ghost btn-sm gap-1" title="Add an app" data-testid="home-add-app"
-                      @click="leaveTo(scopeUrl(m.scope, '/?create'))">
+                      @click="leaveTo(scopeUrl(m.scope, { dialog: 'create' }))">
                       <Plus class="size-4" /> App
                     </button>
                     <button class="btn btn-ghost btn-sm btn-square" title="Delete this account" data-testid="home-delete"
@@ -256,7 +256,7 @@ onMounted(async () => {
                       <span v-else-if="c.childCount" class="badge badge-ghost badge-xs">{{ c.childCount }}</span>
                     </button>
                     <button v-if="offersAppDelete(c, m)" class="btn btn-ghost btn-xs btn-square" title="Delete this app"
-                      data-testid="home-app-delete" @click="leaveTo(scopeUrl(c.scope, '/?app'))">
+                      data-testid="home-app-delete" @click="leaveTo(scopeUrl(c.scope, { dialog: 'app' }))">
                       <Trash2 class="size-3" />
                     </button>
                   </li>
@@ -276,7 +276,7 @@ onMounted(async () => {
                         <span v-if="marked(c)" class="badge badge-info badge-xs" data-testid="home-relogin">Sign in again</span>
                       </button>
                       <button v-if="offersAppDelete(c, m)" class="btn btn-ghost btn-xs btn-square" title="Delete this app"
-                        data-testid="home-app-delete" @click="leaveTo(scopeUrl(c.scope, '/?app'))">
+                        data-testid="home-app-delete" @click="leaveTo(scopeUrl(c.scope, { dialog: 'app' }))">
                         <Trash2 class="size-3" />
                       </button>
                     </li>
@@ -289,10 +289,10 @@ onMounted(async () => {
       </div>
       <!-- Home acts on nothing, so both of these are links to the pages that do. -->
       <div class="flex items-center justify-between">
-        <a class="btn btn-ghost btn-sm gap-1" href="/auth/login?create" data-testid="home-create-account">
+        <a class="btn btn-ghost btn-sm gap-1" :href="platformUrl('login', { create: true })" data-testid="home-create-account">
           <Plus class="size-4" /> Create a new account
         </a>
-        <a class="btn btn-ghost btn-sm gap-1" href="/auth/logout" data-testid="home-logout">
+        <a class="btn btn-ghost btn-sm gap-1" :href="platformUrl('logout')" data-testid="home-logout">
           <LogOut class="size-4" /> Log out
         </a>
       </div>

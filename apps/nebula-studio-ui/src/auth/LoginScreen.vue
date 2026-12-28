@@ -22,13 +22,13 @@
  * holds and, when one is the membership at the host `return_to` names, offers its consent instead.
  */
 import { onMounted, ref } from 'vue';
-import { viewState, leaveTo } from '../view-state';
+import { pageQuery, leaveTo } from '../view-state';
 import { parseHost, deploymentOriginOfPage } from '@lumenize/mesh/client';
 import ConsentModal from './ConsentModal.vue';
 import AddressFields from './AddressFields.vue';
 import { pendingFor } from './home-logic';
 
-const returnTo = new URLSearchParams(viewState.value.search).get('return_to') ?? undefined;
+const returnTo = pageQuery('login', 'return_to');
 
 /** The scope the page `return_to` names lives at, if it names a scope's host. */
 function returnScope(): string | undefined {
@@ -86,7 +86,7 @@ const email = ref('');
 const accountSlug = ref('');
 const appSlug = ref('');
 /** Open on the create form when the link here asked for it, as Home's does. */
-const creating = ref(new URLSearchParams(viewState.value.search).has('create'));
+const creating = ref(pageQuery('login', 'create') !== undefined);
 const busy = ref(false);
 const sent = ref(false);
 const error = ref('');

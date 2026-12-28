@@ -402,9 +402,6 @@ export function isPersonSub(sub: unknown): boolean {
  */
 export const NEVER_WRITTEN_ETAG = '00000000000000000000000000';
 
-/** Default URL prefix for all auth routes */
-export const AUTH_PREFIX = '/auth';
-
 /**
  * What a `MagicLinks` row was issued FOR — a sign-in, a claim, or an invite. Recorded for the
  * activity log and decides nothing: where the consume sends the person is the row's `returnTo`.

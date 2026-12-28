@@ -33,7 +33,7 @@ import { SQLSchemaMigrations } from '@lumenize/sql-migrations';
 import { generateRandomString, hashString } from '@lumenize/crypto';
 import { REGISTRY_MIGRATIONS } from './schemas';
 import {
-  AUTH_PREFIX, PLATFORM_SCOPE, RESERVED_STAR_SLUGS, RESERVED_UNIVERSE_SLUGS,
+  PLATFORM_SCOPE, RESERVED_STAR_SLUGS, RESERVED_UNIVERSE_SLUGS,
   SCOPELESS_INSTANCE_TAG, MAGIC_LINK_TTL, INVITE_TTL, REFRESH_TOKEN_TTL, SWEEP_INTERVAL_SECONDS,
   SCOPE_TREE_NODE_BUDGET, SIGNUP_TICKET_TTL, MAX_GALAXIES_PER_OWNER, GALAXY_CAP_MESSAGE, NEBULA_SUB, sameRefreshRecord,
   kvTtlSeconds,
@@ -47,6 +47,7 @@ import type {
 } from './types';
 import { parseId, isValidSlug, isPlatformScope, hasDominionOver, descendantRange } from './parse-id';
 import { deploymentOrigin, hostOrigin } from './hosts';
+import { AUTH_PREFIX, platformPageUrl } from './platform-pages';
 import { toRecordedClaims } from './access-claims';
 import { reportUnconfiguredProtections } from './router';
 
@@ -1699,7 +1700,7 @@ export class AuthRegistry extends DurableObject {
    */
   #magicLinkUrl(rawToken: string, origin: string): string {
     const platform = hostOrigin({ kind: 'platform' }, deploymentOrigin(this.env), origin);
-    return `${platform}${AUTH_PREFIX}/magic-link?${new URLSearchParams({ token: rawToken })}`;
+    return platformPageUrl(platform, 'magicLink', { token: rawToken });
   }
 
   /** A scope's own host, `/`-terminated, on the minting request's port — where a claim or invite returns. */

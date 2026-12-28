@@ -30,9 +30,14 @@ function uniqueStar(): string {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('client.logout (§5.3.8 path 6, real Star)', () => {
-  it.each([[false, `${ORIGIN}/auth/logout`], [true, `${ORIGIN}/auth/logout?everywhere=1`]])(
-    'everywhere=%s: drops the token, disconnects, and sends the page to the logout page — sending nothing itself',
-    async (everywhere, expected) => {
+  it.each<[string, { everywhere?: boolean }, string]>([
+    ['this browser', { everywhere: false }, `${ORIGIN}/auth/logout`],
+    ['every device', { everywhere: true }, `${ORIGIN}/auth/logout?everywhere=1`],
+    // `@click="client.logout"` hands it the click, whose `isTrusted` is a field of its own.
+    ["a click's event", { isTrusted: true } as object, `${ORIGIN}/auth/logout`],
+  ])(
+    '%s: drops the token, disconnects, and sends the page to the logout page — sending nothing itself',
+    async (_from, options, expected) => {
       const star = uniqueStar();
       const browser = new Browser();
       await foundAndLogin(browser, star, 'admin@example.com', star);
@@ -57,7 +62,7 @@ describe('client.logout (§5.3.8 path 6, real Star)', () => {
       page.top = page;
       page.self = page;
       vi.stubGlobal('window', page);
-      await client.logout({ everywhere });
+      await client.logout(options);
       vi.unstubAllGlobals();
 
       expect(client.claims).toBeNull();

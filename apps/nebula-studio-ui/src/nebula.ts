@@ -8,7 +8,7 @@ import { StudioClient, CHAT_MESSAGE_ONTOLOGY_VERSION } from "@lumenize/nebula/cl
 import { leaveTo, pageScope, platformUrl } from "./view-state";
 
 /** What this page does when its own scope is deleted. `App.vue` sets its handler once mounted. */
-let hostDeleted: () => void = () => leaveTo(platformUrl("/"));
+let hostDeleted: () => void = () => leaveTo(platformUrl("arrival"));
 export function setOnHostDeleted(handler: () => void): void {
   hostDeleted = handler;
 }

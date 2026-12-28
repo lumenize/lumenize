@@ -17,23 +17,40 @@ so that there is one way.
   reload; opening pushes an entry so Back closes; closing goes back over an entry this page pushed.
   Our own `pushState` fires no event, which is why this writer updates `viewState` itself and one
   `popstate` listener covers the browser's own moves — two paths in, one reactive source out.
+- **`pageQuery(page, name)`** — a value this page's own URL carries, by the name the page declares for
+  it: `pageQuery('login', 'return_to')`.
 - **`forgetQuery(names)`** — drops a parameter the URL must not keep once read, such as a link's
   `token`, in place and with no history entry.
 - **`leaveTo(url)`** — the only cross-document move (into an app, to login, to Home). A full load on
   purpose: a different scope is a different socket and token, and the auth screens are a different
   bundle. It exists so those moves stay visible and countable.
-- **`scopeUrl(scope, path)`, `personaUrl(scope, persona, path)` and `platformUrl(path)`** — spell
-  another page's URL. The host is the scope (ADR-021), so on `lumenize.dev`, `scopeUrl('acme.crm')`
-  is `https://crm.acme.lumenize.dev/`, and `personaUrl('acme.crm.dev', 'mary')` is the host of the
+- **`platformUrl(page, query)`, `scopeUrl(scope, { page, dialog })` and `personaUrl(scope, persona)`**
+  — spell another page's URL. The first two take a declared page's name, never a path (below). The
+  host is the scope (ADR-021), so on `lumenize.dev`, `scopeUrl('acme.crm')` is
+  `https://crm.acme.lumenize.dev/`, and `personaUrl('acme.crm.dev', 'mary')` is the host of the
   persona's own tab, `https://mary--dev.crm.acme.lumenize.dev/`; `pageScope` is the scope this
   page's own host spells.
+
+**A page is declared once, and a link names it.** The platform host's pages are `PLATFORM_PAGES` in
+`packages/mesh/src/auth/platform-pages.ts`, which the Worker's router, the dev server and the screen
+table in `src/auth/routes.ts` are all made from. Our own pages on a scope's host are `SCOPE_PAGES` in
+`apps/nebula-studio-ui/src/scope-pages.ts`. A new page MUST be added to the list of the host that serves it.
+
+- **A link MUST name its page**, and MUST NOT spell its path: `platformUrl('logout', { everywhere: true })`
+  is `https://platform.lumenize.dev/auth/logout?everywhere=1`. A page declares what it reads from its
+  query in `PlatformPageQuery`, so a value the page never reads does not compile either, and the page reads it back through `pageQuery`.
+- **A dialog opened by a link is named the same way:** `scopeUrl('acme.crm', { dialog: 'app' })` is the
+  app's page with its settings open.
+- **A URL the server hands over is the exception.** A link's `redirect` goes to `leaveTo` whole.
 
 **The module stores nothing.** Where a person was when they left for a login rides the login's
 `return_to`: the page names itself, the login page hands it to `email-magic-link`, which checks it and
 stores it with the link, and the link's page sends the person back.
 
-`npm run audit:urls` (in `apps/nebula-studio-ui`) is the proof, and MUST run after touching routing: it
-fails on any read of a `location` part, the host and origin included, any `location` or `history` move, and any `popstate` listener, outside that file.
+`npm run audit:urls` (in `apps/nebula-studio-ui`) is the proof, and MUST run after touching routing. It fails on each of these:
+
+- **A touch of the URL outside `view-state.ts`:** any read of a `location` part, the host and origin included, any `location` or `history` move, and any `popstate` listener.
+- **A declared page's path written as text where a link goes:** in an `href`, or in an argument of `leaveTo`, `platformUrl`, `scopeUrl` or `location.assign`. The compiler cannot see `href="/auth/login"` in a template, or in the HTML `apps/nebula/src/serve.ts` writes. This check also reads the client code that sends a page to sign in or out. A `fetch` to a route is no link, so it is left alone.
 
 `@lumenize/ui` is built into Studio's bundle and a generated app's alike, and no `view-state.ts` serves both, so the audit does not read it. Its one touch of `location` is `ToastList.vue`'s `location.reload()`, which loads the same URL again. A shared component MUST NOT read or move the URL any other way.
 

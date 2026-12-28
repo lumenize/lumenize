@@ -705,7 +705,7 @@ onUnmounted(() => window.removeEventListener("message", onFrameMessage));
 async function connect(n: FactoryResult<StudioClient>) {
   // This page's own scope was deleted, from here or elsewhere, and the client has stopped: an
   // app's page leaves as a delete of it does, and an account's page for Home.
-  setOnHostDeleted(() => (activeScope?.includes(".") ? onAppDeleted() : leaveTo(platformUrl("/"))));
+  setOnHostDeleted(() => (activeScope?.includes(".") ? onAppDeleted() : leaveTo(platformUrl("arrival"))));
   await n.ready; // rejects with no session, after the client has sent this page to log in
   // The thread is shared, so every chunk shows, whichever post the turn began with. Each is also a signal
   // for my own post, which the turn that runs takes in. A chunk with no text says only that the turn is
@@ -862,7 +862,7 @@ function onOpenApp(scope: string) {
 async function logout(options: { everywhere?: boolean } = {}) {
   const client = nebula.value?.client;
   if (client) await client.logout(options);
-  else leaveTo(platformUrl(options.everywhere ? "/auth/logout?everywhere=1" : "/auth/logout"));
+  else leaveTo(platformUrl("logout", options));
 }
 
 // ── Deleting: an app from its Studio (`?app`), an account from its page ─────────────────────────
@@ -881,7 +881,7 @@ function onAppDeleted() {
     ?.claims?.access;
   const opens = access?.authScope !== undefined && !needsFreshLogin(
     { scope: universe, tier: "universe" }, [{ scope: access.authScope, scopeAdmin: access.scopeAdmin === true }]);
-  leaveTo(opens ? scopeUrl(universe) : platformUrl("/"));
+  leaveTo(opens ? scopeUrl(universe) : platformUrl("arrival"));
 }
 
 /** "Delete this account" was pressed on the universe page; the confirmation is open. */
@@ -1019,7 +1019,7 @@ const confirmingAccount = ref(false);
           :target="activeScope"
           what="this account"
           :scopes="nebula.client.scopes"
-          @deleted="leaveTo(platformUrl('/'))"
+          @deleted="leaveTo(platformUrl('arrival'))"
           @cancel="confirmingAccount = false"
         />
         <HostWait v-if="waitingFor" :url="waitingFor" />

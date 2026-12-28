@@ -44,8 +44,7 @@ describe('auth SPA screen routing', () => {
     expect(mayGoStraightIn('/home/')).toBe(false);
   });
 
-  it('a trailing slash still routes', () => {
-    expect(screenForPath('/auth/login/').screen).toBe('login');
-    expect(screenForPath('/auth/magic-link/').screen).toBe('magic-link');
+  it('a trailing slash is no page, as it is none to the Worker', () => {
+    expect(screenForPath('/auth/login/').screen).toBe('unknown');
   });
 });

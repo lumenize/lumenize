@@ -2,9 +2,8 @@
 /**
  * The auth SPA's shell — one bundle serving every session-lifecycle screen.
  *
- * Every page on the platform host — Home at `/home` and at `/`, and `/auth/login`, `/auth/signup`, `/auth/emails`,
- * `/auth/magic-link` and `/auth/logout` — is served the same HTML, and this decides which screen that
- * is. The decision itself lives in `screenForPath` rather than in the template below, so it is
+ * Every page on the platform host (`PLATFORM_PAGES`) is served the same HTML, and this decides which
+ * screen that is. The decision itself lives in `screenForPath` rather than in the template below, so it is
  * assertable.
  *
  * ⚠️ **This shell is deliberately outside Studio's bundle.** Session lifecycle used to live inside
@@ -29,7 +28,7 @@ const route = computed(() => screenForPath(viewState.value.pathname));
 <template>
   <main class="min-h-screen bg-base-100 flex items-center justify-center p-6" data-testid="auth-app">
     <div v-if="showsAccountMenu(route)" class="fixed right-5 top-4 z-20">
-      <AccountMenu @logout="leaveTo(platformUrl('/auth/logout'))" />
+      <AccountMenu @logout="leaveTo(platformUrl('logout'))" />
     </div>
     <LoginScreen v-if="route.screen === 'login'" />
     <SignupScreen v-else-if="route.screen === 'signup'" />
@@ -44,7 +43,7 @@ const route = computed(() => screenForPath(viewState.value.pathname));
     />
     <div v-else class="text-center space-y-3">
       <p class="text-base-content/70">That page doesn't exist.</p>
-      <a class="btn btn-primary btn-sm" href="/auth/login">Go to sign in</a>
+      <a class="btn btn-primary btn-sm" :href="platformUrl('login')">Go to sign in</a>
     </div>
   </main>
 </template>

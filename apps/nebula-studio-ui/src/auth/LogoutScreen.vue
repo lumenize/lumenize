@@ -8,9 +8,9 @@
  * logout route, which is same-origin here.
  */
 import { ref } from 'vue';
-import { viewState, leaveTo } from '../view-state';
+import { pageQuery, leaveTo, platformUrl } from '../view-state';
 
-const everywhere = ref(new URLSearchParams(viewState.value.search).has('everywhere'));
+const everywhere = ref(pageQuery('logout', 'everywhere') !== undefined);
 const busy = ref(false);
 const error = ref('');
 
@@ -24,7 +24,7 @@ async function logout() {
     });
     await resp.text().catch(() => { /* drained, see HomeScreen */ });
     if (!resp.ok) { error.value = 'Could not log you out. Try again.'; return; }
-    leaveTo('/auth/login');
+    leaveTo(platformUrl('login'));
   } catch {
     error.value = 'Could not reach the server. Try again.';
   } finally {

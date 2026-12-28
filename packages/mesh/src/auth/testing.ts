@@ -34,5 +34,6 @@ export type {
   AccessEntry, AuthClaims, Tier, ParsedId,
   InviteeRequest, InviteOutcome, InviteeSummary, InviteeError, InviteSummary,
 } from './types';
-export { ACCESS_TOKEN_TTL, AUTH_PREFIX, PLATFORM_SCOPE } from './types';
+export { ACCESS_TOKEN_TTL, PLATFORM_SCOPE } from './types';
+export { AUTH_PREFIX } from './platform-pages';
 export { parseHost, platformOrigin, deploymentOrigin, type HostTarget } from './hosts';

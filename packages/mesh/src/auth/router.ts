@@ -11,14 +11,13 @@
 import { debug } from '@lumenize/debug';
 import { verifyTurnstileToken } from './turnstile';
 import { createRouter, type RouteEntry, type RouteRunner, type Step } from './route-pipeline';
-import { AUTH_PREFIX, REGISTRY_INSTANCE_NAME } from './types';
+import { REGISTRY_INSTANCE_NAME } from './types';
+import { AUTH_PREFIX, PLATFORM_PAGES, isPlatformRoute } from './platform-pages';
 import { deploymentOrigin } from './hosts';
 import { pageContentSecurityPolicy } from './page-policy';
 import type { ScopeLifecycleHooks } from './types';
 import { verifyAccessToken } from './verify';
 import {
-  ARRIVAL_PATH,
-  HOME_PATH,
   handleEmailMagicLink,
   handleMagicLinkLookup,
   handleMagicLinkConsume,
@@ -79,7 +78,9 @@ function jsonError(status: number, error: string, description: string): Response
  * Compiled once per `env` and `hooks` pair ({@link authPipeline}'s WeakMaps), so production compiles
  * once.
  */
-export function buildAuthRouteTable(env: Env, hooks: ScopeLifecycleHooks): RouteEntry[] {
+export function buildAuthRouteTable(
+  env: Env, hooks: ScopeLifecycleHooks, pages: Record<string, string> = PLATFORM_PAGES,
+): RouteEntry[] {
   /**
    * First on every `POST` but the refresh: only a page on the platform host may call it. A browser
    * says so in `Sec-Fetch-Site`, which page script cannot set; a request without the header is not a
@@ -133,8 +134,8 @@ export function buildAuthRouteTable(env: Env, hooks: ScopeLifecycleHooks): Route
     env.AUTH_REGISTRY.getByName(REGISTRY_INSTANCE_NAME).fetch(request);
 
   /**
-   * Serve the auth SPA's HTML for a GET navigation: Home, login, signup, the emails page, a link's
-   * page and the logout page are one HTML entry, which reads `location.pathname` to pick its screen.
+   * Serve the auth SPA's HTML for a GET navigation: every page in `PLATFORM_PAGES` is one HTML
+   * entry, which reads `location.pathname` to pick its screen.
    *
    * ⚠️ **Under `wrangler dev` the assets layer is EMPTY by design** (the dev loop builds no dist —
    * the lanes `mkdir` it and the browser is served by vite instead), so this returns a 503 rather
@@ -194,18 +195,12 @@ export function buildAuthRouteTable(env: Env, hooks: ScopeLifecycleHooks): Route
   {
     const P = AUTH_PREFIX;
     return [
-      // ── The auth SPA's navigations — one HTML entry, several addresses ──────────────────────────
+      // ── The auth SPA's navigations — one HTML entry, a row for each page in the list ─────────────
       // GETs that render a page and change nothing, so a page that sends the tab here causes
       // nothing, and an emailed link's `GET` consumes nothing. They present no credential and carry
       // no `turnstileGuard`: serving static HTML mints nothing, sends nothing and touches no
       // singleton (the assets layer answers, not the Registry).
-      { path: ARRIVAL_PATH, method: 'GET', steps: [serveAuthApp] },
-      { path: HOME_PATH, method: 'GET', steps: [serveAuthApp] },
-      { path: `${P}/login`, method: 'GET', steps: [serveAuthApp] },
-      { path: `${P}/signup`, method: 'GET', steps: [serveAuthApp] },
-      { path: `${P}/emails`, method: 'GET', steps: [serveAuthApp] },
-      { path: `${P}/magic-link`, method: 'GET', steps: [serveAuthApp] },
-      { path: `${P}/logout`, method: 'GET', steps: [serveAuthApp] },
+      ...Object.values(pages).map((path) => ({ path, method: 'GET', steps: [serveAuthApp] })),
       // ── Open routes — no credential, so Turnstile ─────────────────────────────────────────────
       { path: `${P}/claim-universe`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, turnstileGuard, forwardRaw] },
       { path: `${P}/claim-star`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, turnstileGuard, forwardRaw] },
@@ -310,11 +305,9 @@ export async function routeAuthRequest(
 ): Promise<Response | undefined> {
   const url = new URL(request.url);
 
-  // The root, Home, or a path under the prefix (not the bare prefix itself); anything else is not
-  // ours, and the caller's chain composes with `||`, so `undefined` means "try the next one".
-  const ours = url.pathname === ARRIVAL_PATH || url.pathname === HOME_PATH
-    || (url.pathname.startsWith(AUTH_PREFIX + '/') && url.pathname.length > AUTH_PREFIX.length + 1);
-  if (!ours) return undefined;
+  // Anything else is not ours, and the caller's chain composes with `||`, so `undefined` means "try
+  // the next one".
+  if (!isPlatformRoute(url.pathname)) return undefined;
 
   try {
     // The route-pipeline table IS the registration — each entry states its complete requirement,

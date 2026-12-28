@@ -1,8 +1,8 @@
 /**
  * Nebula Worker entrypoint — three steps, each falling through to the next (ADR-021, ADR-022):
  *
- *  1. **The platform host's own routes.** On `platform.lumenize.dev`, `/` and every path under
- *     `/auth/` go to the `PlatformHost` entrypoint through its self-referencing binding: login and
+ *  1. **The platform host's own routes.** On `platform.lumenize.dev`, every page in Mesh's
+ *     `PLATFORM_PAGES` and every path under `/auth/` go to the `PlatformHost` entrypoint through its self-referencing binding: login and
  *     signup, Home, a link's page and its consume, acceptance, logout and the refresh.
  *  2. **The routes every host answers by path.** `/_version`, `/pictures`, `/files/{id}` and `/gateway/*`; and
  *     `/auth/*`, which every host but the platform host answers with a 404, so a page step's
@@ -28,7 +28,7 @@ import { parseId, hostedUpgrade, acceptPersonaInvite, AUTH_LINK_HEADER } from '@
 import { scopeLifecycleHooks } from './scope-lifecycle-hooks';
 import { defineRoutes } from '@lumenize/mesh';
 import { createRouter } from './route-pipeline';
-import { deploymentOrigin, hostOrigin, parseHost, pageContentSecurityPolicy, type HostTarget, type PolicyPage } from '@lumenize/mesh/client';
+import { deploymentOrigin, hostOrigin, isPlatformRoute, parseHost, pageContentSecurityPolicy, type HostTarget, type PolicyPage } from '@lumenize/mesh/client';
 import { NO_APP_STYLE_HASH } from './serve';
 import { handlePictureUpload, servePicture } from './profile-pictures';
 import { serveFile, storeFile } from './files';
@@ -179,7 +179,7 @@ export default {
     const url = new URL(request.url);
     const deployment = deploymentOrigin(env);
     const target = parseHost(url.host, deployment);
-    if (target?.kind === 'platform' && (url.pathname === '/' || url.pathname === '/home' || url.pathname.startsWith('/auth/'))) {
+    if (target?.kind === 'platform' && isPlatformRoute(url.pathname)) {
       // ⚠️ The body crosses the binding READ, never as this request's stream. A route that answers
       // without reading its body — Home's summary, a refusal before the parse — would otherwise
       // leave the binding pulling this stream after the answer went out, which throws "Can't read

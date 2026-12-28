@@ -20,6 +20,7 @@ import type { AuthFacade } from './auth/auth-facade.js';
 import type { AffectedScope, ScopeDeletionPlan } from './auth/auth-registry.js';
 import type { AuthClaims, InviteeRequest, InviteSummary, ScopeNode } from './auth/types.js';
 import { NEVER_WRITTEN_ETAG } from './auth/types.js';
+import { platformPageUrl } from './auth/platform-pages.js';
 import {
   newContinuation,
   executeOperationChain,
@@ -1124,9 +1125,8 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
       return;
     }
     if (derived) return;
-    const page = new URL(`${this.#config.platformOrigin ?? ''}/auth/logout`, window.location.href);
-    if (options.everywhere) page.searchParams.set('everywhere', '1');
-    window.location.assign(page.href);
+    // Only the flag, since a page may hand this method a click's event as its options.
+    window.location.assign(platformPageUrl(this.#config.platformOrigin ?? '', 'logout', { everywhere: options.everywhere }));
   }
 
   /**

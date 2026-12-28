@@ -6,9 +6,11 @@
  * test can see it (`calibration.md` § *You will put a decision in a framework's syntax*). Here the
  * mapping is data, so it lives somewhere a test can assert it and a mutation can break it.
  *
- * Every screen is a page on the platform host. Home is at `/home`, and at the root, where a login
- * lands; the rest are under `/auth/`.
+ * Every screen is a page on the platform host, and `PLATFORM_PAGES` in `@lumenize/mesh/client` holds
+ * their paths. Home is two of them: `home`, and `arrival`, where a login lands.
  */
+import { PLATFORM_PAGES, platformPageAt, type PlatformPage } from '@lumenize/mesh/client';
+
 export type AuthScreen =
   | { screen: 'home' }
   | { screen: 'login' }
@@ -18,14 +20,17 @@ export type AuthScreen =
   | { screen: 'logout' }
   | { screen: 'unknown' };
 
-const SCREENS: Record<string, AuthScreen> = {
-  '/': { screen: 'home' },
-  '/home': { screen: 'home' },
-  '/auth/login': { screen: 'login' },
-  '/auth/signup': { screen: 'signup' },
-  '/auth/emails': { screen: 'emails' },
-  '/auth/magic-link': { screen: 'magic-link' },
-  '/auth/logout': { screen: 'logout' },
+/** A screen for every page the platform host serves, so a page declared with none does not compile. */
+export type ScreenTable = Record<PlatformPage, AuthScreen>;
+
+const SCREENS: ScreenTable = {
+  arrival: { screen: 'home' },
+  home: { screen: 'home' },
+  login: { screen: 'login' },
+  signup: { screen: 'signup' },
+  emails: { screen: 'emails' },
+  magicLink: { screen: 'magic-link' },
+  logout: { screen: 'logout' },
 };
 
 /**
@@ -38,13 +43,13 @@ export function showsAccountMenu(route: AuthScreen): boolean {
 
 /**
  * Whether a visit to `pathname` may be taken straight to the one place the person can go. Only the
- * root does that; `/home` is an address someone chose, so it stays.
+ * page a login lands on does that; Home is an address someone chose, so it stays.
  */
 export function mayGoStraightIn(pathname: string): boolean {
-  return pathname === '/';
+  return pathname === PLATFORM_PAGES.arrival;
 }
 
 export function screenForPath(pathname: string): AuthScreen {
-  const path = pathname.replace(/\/+$/, '') || '/';
-  return SCREENS[path] ?? { screen: 'unknown' };
+  const page = platformPageAt(pathname);
+  return page ? SCREENS[page] : { screen: 'unknown' };
 }

@@ -13,7 +13,7 @@
  * account's host, which answers at once.
  */
 import { onMounted, ref } from 'vue';
-import { viewState, forgetQuery, leaveTo } from '../view-state';
+import { pageQuery, forgetQuery, leaveTo, platformUrl } from '../view-state';
 import ConsentModal from './ConsentModal.vue';
 import HostWait from '../HostWait.vue';
 
@@ -25,7 +25,7 @@ interface Lookup {
   name?: string;
 }
 
-const token = new URLSearchParams(viewState.value.search).get('token') ?? '';
+const token = pageQuery('magicLink', 'token') ?? '';
 const lookup = ref<Lookup | undefined>();
 const loading = ref(true);
 const busy = ref(false);
@@ -86,14 +86,14 @@ onMounted(async () => {
     <div v-else-if="invalid" class="card bg-base-200" data-testid="link-invalid">
       <div class="card-body items-center text-center">
         <p>This link is invalid or has expired.</p>
-        <a class="btn btn-primary btn-sm" href="/auth/login">Sign in</a>
+        <a class="btn btn-primary btn-sm" :href="platformUrl('login')">Sign in</a>
       </div>
     </div>
 
     <div v-else-if="lookup?.spent" class="card bg-base-200" data-testid="link-used">
       <div class="card-body items-center text-center">
         <p>This link was already used. Sign in again for a new one.</p>
-        <a class="btn btn-primary btn-sm" href="/auth/login">Sign in</a>
+        <a class="btn btn-primary btn-sm" :href="platformUrl('login')">Sign in</a>
       </div>
     </div>
 
@@ -116,7 +116,7 @@ onMounted(async () => {
         :name="lookup.name"
         :busy="busy"
         @accept="consume"
-        @decline="leaveTo('/')"
+        @decline="leaveTo(platformUrl('arrival'))"
       />
     </template>
 

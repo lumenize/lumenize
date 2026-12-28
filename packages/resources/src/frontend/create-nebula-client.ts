@@ -51,7 +51,7 @@ import { deepEquals } from './deep-equals';
 import type { Middleware, NebulaStore, StoreClient, StoreQuery, WriteContext } from './types';
 import { canonicalQueryHash, READ_MEMBERS, storedHashOf, type ListCall, type QueryDescriptor } from '../query-hash';
 import { NebulaClient } from '../nebula-client';
-import { deploymentOriginOfPage, platformOriginOf, parseHost, InvalidArgumentError } from '@lumenize/mesh/client';
+import { deploymentOriginOfPage, platformOriginOf, platformPageUrl, parseHost, InvalidArgumentError } from '@lumenize/mesh/client';
 import { isPermissionDeniedError } from '../errors';
 import { addPlatformToast, removePlatformToast, type Toast } from './toasts';
 import { keepPageLog, pageLog } from './page-log';
@@ -1573,9 +1573,7 @@ export function defaultOnLoginRequired(platformOrigin: string, parentOrigin: str
       }
       return;
     }
-    const login = new URL(`${platformOrigin}/auth/login`);
-    login.searchParams.set('return_to', window.location.href);
-    window.location.assign(login.href);
+    window.location.assign(platformPageUrl(platformOrigin, 'login', { return_to: window.location.href }));
   };
 }
 
@@ -1738,7 +1736,7 @@ function personaOfPage(): string | undefined {
 export function defaultOnHostDeleted(platformOrigin: string): () => void {
   return () => {
     if (typeof window === 'undefined' || inFrame()) return;
-    window.location.assign(`${platformOrigin}/`);
+    window.location.assign(platformPageUrl(platformOrigin, 'arrival'));
   };
 }
 

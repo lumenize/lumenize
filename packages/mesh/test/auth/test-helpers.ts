@@ -13,7 +13,8 @@
 import { expect } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { parseJwtUnsafe } from '@lumenize/crypto';
-import { AUTH_PREFIX, PLATFORM_SCOPE, REGISTRY_INSTANCE_NAME, SIGNUP_TICKET_COOKIE } from '../../src/auth/types';
+import { PLATFORM_SCOPE, REGISTRY_INSTANCE_NAME, SIGNUP_TICKET_COOKIE } from '../../src/auth/types';
+import { AUTH_PREFIX } from '../../src/auth/platform-pages';
 import { verifyAccessToken } from '../../src/auth/verify';
 import { deploymentOrigin, hostOrigin, platformOrigin } from '../../src/auth/hosts';
 import { isPlatformScope } from '../../src/auth/parse-id';

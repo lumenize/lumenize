@@ -28,7 +28,7 @@ import { buildAuthClaims, toRecordedClaims } from './access-claims';
 import { hasDominionOver, isAtOrAbove, isPlatformScope, parseId } from './parse-id';
 import { verifyAccessToken } from './verify';
 import {
-  AUTH_PREFIX, REGISTRY_INSTANCE_NAME, MINT_ALL_COOKIE_CAP,
+  REGISTRY_INSTANCE_NAME, MINT_ALL_COOKIE_CAP,
   ACCESS_TOKEN_TTL, REFRESH_TOKEN_TTL, PERSONA_SESSION_TTL, MAGIC_LINK_TTL, RECOMMENDED_MIN_TTL_SECONDS,
   SIGNUP_TICKET_TTL, SIGNUP_TICKET_COOKIE, COMING_SOON_TAGS, kvTtlSeconds, sameRefreshRecord,
 } from './types';
@@ -36,6 +36,7 @@ import type {
   AcceptanceCredential, AcceptanceOutcome, ComingSoonTag, ConsumeMembership, ConsumePlan, LinkLookup,
   AuthClaims, RefreshPut, RefreshTokenKV, ScopeLifecycleHooks,
 } from './types';
+import { PLATFORM_PAGES } from './platform-pages';
 import type { AuthRegistry, TicketClaimResult } from './auth-registry';
 import { checkedReturnTo, deploymentOrigin, parseHost, personaAddress, personaMailDomain, personaSlugOfAddress, platformOrigin } from './hosts';
 import type { HostTarget } from './hosts';
@@ -232,18 +233,6 @@ export function refreshCookies(cookieHeader: string): Array<{ scope: string; tok
   const depth = (s: string) => (isPlatformScope(s) ? 0 : s.split('.').length);
   return out.sort((a, b) => depth(a.scope) - depth(b.scope));
 }
-
-/** Home, on the platform host, which shows whoever opens it everything they can enter. */
-export const HOME_PATH = '/home';
-
-/**
- * Where a login with nowhere else to go lands: the platform host's root. It serves the page Home
- * does, which from here takes someone with one place to go straight to it.
- */
-export const ARRIVAL_PATH = '/';
-
-/** Where a proved address with no memberships lands: the signup page, on the platform host. */
-export const SIGNUP_PATH = `${AUTH_PREFIX}/signup`;
 
 // ── JWT mint ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -493,7 +482,7 @@ export async function handleMagicLinkConsume(
   // THIS click just established instead of mailing a second link; the link is spent with it.
   if (chosen.length === 0) {
     const rawTicket = await registry(env).issueSignupTicket(plan.email, tokenHash);
-    return new Response(JSON.stringify({ redirect: SIGNUP_PATH }), {
+    return new Response(JSON.stringify({ redirect: PLATFORM_PAGES.signup }), {
       status: 200,
       headers: new Headers({ 'Content-Type': 'application/json', 'Set-Cookie': signupTicketCookie(rawTicket) }),
     });
@@ -527,7 +516,7 @@ export async function handleMagicLinkConsume(
       });
     }
   }
-  return new Response(JSON.stringify({ redirect: plan.returnTo ?? ARRIVAL_PATH }), { status: 200, headers });
+  return new Response(JSON.stringify({ redirect: plan.returnTo ?? PLATFORM_PAGES.arrival }), { status: 200, headers });
 }
 
 /**
@@ -860,7 +849,7 @@ export async function handleSignupClaim(request: Request, env: Env): Promise<Res
   headers.append('Set-Cookie', expiredSignupTicketCookie());
   headers.set('Content-Type', 'application/json');
   return new Response(
-    JSON.stringify({ scope: claimed.universeGalaxyStarId, redirect: ARRIVAL_PATH }),
+    JSON.stringify({ scope: claimed.universeGalaxyStarId, redirect: PLATFORM_PAGES.arrival }),
     { status: 200, headers },
   );
 }
