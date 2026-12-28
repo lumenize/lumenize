@@ -1,6 +1,6 @@
 # One page takes a new person from their emailed link into Studio
 
-**Status:** Pass 1, reviewed once (2026-12-28), with Q2 to Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
+**Status:** Pass 1, reviewed once (2026-12-28), with Q3 to Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
 
 ## Conventions
 
@@ -19,7 +19,7 @@ A few words are kept apart throughout. A **name** is the friendly one, "Northwin
 - **G3. The name comes first, and the address follows from it.** Robin types "Northwind Traders" and the address fills in as `northwind-traders`, with the whole host shown beneath. Robin may still edit it. Today signup asks for addresses alone, and the names come on later pages.
 - **G4. Account, App and Tenant are explained where each one first matters.** Signup explains an account and an app beside the fields for them. App settings explains a tenant beside the list of them. Today none is explained anywhere.
 - **G10. The wait for a new app's Studio host is a chance to dress it up.** While `crm.northwind-traders.lumenize.dev` is set up, Robin waits at `northwind-traders.lumenize.dev/setup/crm`, **the waiting page**, and can add a logo and a description. Robin can also leave them, and Studio opens by itself. Today the wait is a spinner and a count of seconds.
-- **G5. Someone already signed in can start another account without a second email.** Larry presses the plus on Home and gets the same page, with "Signed in as" and his address at the top. Today he is asked to sign in again and mailed another link.
+- **G5. Someone already signed in can start another account without a second email.** Larry presses the plus on Home and gets the same page, with his email at the top and "Use a different email" beneath it. Either way he stays signed in everywhere else. Today he is asked to sign in again and mailed another link.
 
 *On Home:*
 
@@ -54,6 +54,7 @@ The next sections say what stays, and then the design.
 - **RM270, in [roadmap-backlog.md](roadmap-backlog.md)** is built here. A new app's host can answer once and then fail on the next connection, and a browser shows an error with no way past it. DI16 has the rule.
 - **RM269, in the same file,** is built here for the waiting page: a wait with no end says so (DI19).
 - **RM272, in the same file,** would ask during the wait what the app should do, and open Studio's chat with the answer. It stays open, and the waiting page is now its place.
+- **RM278, in the same file,** would let one person hold several emails. Until then a different email is a different person to us, with a Profile of its own, and Home shows the two as separate groups.
 - **RM199, in the same file,** holds where Home sends each kind of person. Q4 and DI11 settle parts of it, so its text is corrected when this is built.
 - **RM300, in the same file,** says a claim made without a token records nothing. This removes one of its two cases, `claim-universe`, and leaves `claim-star`.
 - **RM13, in the same file,** says a founder always passes a card that asks for a nickname. That stops being true, and DI5 says what asks instead.
@@ -83,10 +84,14 @@ Each part that exists, and what becomes of it:
 
 ### The signup page
 
-- **DI1. `/auth/signup` is one page that shows one of two things.** With no proof of who is there, it explains what Lumenize is for and asks for an email address. With proof, it is the form in DI3. The page asks the server which, and the server answers with the email and any nickname already on file.
-- **DI2. The proof is a signup ticket or a signed-in session.**
-  - **A ticket** comes from opening a link. A link asked for from the signup page always issues one, even when that email already has memberships, and those are signed in as well. So a person holding an unanswered invitation can still start their own account.
-  - **A session** is an accepted membership's refresh cookie. The request names which one, as Home's Accept does. When a browser holds sessions for several email addresses, the page asks which email the account is for. Q2 asks whether to keep this.
+- **DI1. `/auth/signup` is one page that shows one of two things.** With no proof of who is there, it explains what Lumenize is for and asks for an email address. With proof, it is the form in DI3. The page asks the server which, and the server answers with the email, any nickname already on file, and any account that email already founded. When there is one, the page says so above the form: "You already have northwind-traders.lumenize.dev", with a link to it.
+- **DI2. The proof is a signup ticket, and nothing else.** A ticket is a cookie that proves one email. There are two ways to get one:
+  - **From an emailed link.** A link asked for from the signup page gives a ticket, even when that email already has memberships. It signs nobody in. Two emails can hold memberships at the same scope, and signing the second one in there would swap who the first one's open tabs act as (row RM301 of [roadmap-backlog.md](roadmap-backlog.md)).
+  - **From a session.** Someone already signed in trades that session for a ticket, through a route of its own. The request names the membership, as Home's Accept does. The page finds the signed-in emails through the request Home already makes.
+- **DI21. The form always shows whose account it will be.** The email is at the top, with a "Use a different email" link beneath it.
+  - **One email signed in:** the form opens for it at once.
+  - **Several signed in:** the page lists them, and the person picks one.
+  - **"Use a different email"** goes back to the email field, with any signed-in emails listed above it. The new link's ticket replaces the old one. Nobody is logged out, and no open tab changes.
 - **DI3. The form has a part for the person, the account and the app, and each says what it is for.**
 
 | Part | Asked on this page | Offered during the wait (DI15) |
@@ -160,7 +165,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 - **C1.** Nothing but signup and its tests needs `claim-universe`. The Star's claim has a route and a Registry method of its own.
 - **C2.** Step 2 of DI5 clears whatever a mesh node held, so a name left there before it would be lost. It runs only on a founding membership's first acceptance, so a second submit never clears a live account.
 - **C3.** No stored shape changes in the Registry. A link's `returnTo` holds a URL on one of our own hosts, checked by the server, so it can hold the signup page's.
-- **C4.** A persona's session cannot start an account, because its stored record names who opened it, and a record that does is refused. Its cookie's name proves nothing, since a client that is not a browser can send any name.
+- **C4.** A persona's session cannot be traded for a ticket, because its stored record names who opened it, and the route refuses a record that does. Its cookie's name proves nothing, since a client that is not a browser can send any name.
 - **C5.** Asking an app whether it has something to show reveals nothing new. Anyone can load the same page and read "Nothing is built here yet".
 - **C7.** An account's host answers as soon as the account exists, because the certificate for `*.lumenize.dev` already covers it.
 - **C8.** From the account's host, a founder's token holds dominion over the account and over every app beneath it. So the waiting page needs no new route to save anything.
@@ -185,12 +190,9 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 ## Open questions
 
-- **Q2. Does someone already signed in give an email again for a second account?** G5 and half of DI2 exist to skip that. `security.md` lets no route answer two credentials, so the session would need a route of its own that trades it for a ticket.
-  - **Yes, everyone gives an email (recommended).** The page always starts the same way, and a different email needs no special case. It costs one more email for a second account, which none of the first invited people needs.
-  - **No, the session is enough.** It adds that route, a choice between emails when several are signed in, a rule for which proof wins, and C4.
-- **Q3. Does a signup link keep the press before the form?** The page a link opens shows "Continue as robin@example.com" today.
-  - **Keep it (recommended).** One press, and a page loaded again still works, because the ticket is in a cookie.
-  - **Show the form there, and let submitting it use the link up.** One press fewer. Loading the page again loses the link, because the link's token leaves the address bar at once.
+- **Q3. Does a signup link keep the press before the form?** The page a link opens shows "Continue as robin@example.com" today. The press is there because some mail systems open links to check them, and opening one must neither sign anyone in nor use the link up.
+  - **Drop it for a signup link (recommended).** The page trades the link for a ticket as it loads, and shows the form. That signs nobody in, and the link still works until an account is made with it or its thirty minutes pass. So a mail checker does no harm. Loading the page again works, because the ticket is in a cookie. A sign-in link keeps its press.
+  - **Keep it.** One more press, and nothing to change.
 - **Q4. How does signing in avoid an empty page?** Only someone whose one membership is a `.dev` workspace or a tenant can land on one.
   - **Stop sending that person straight in, for now (recommended).** They see Home, and open the workspace from there. It only removes code. When published apps run for tenants, RM5 brings the question back.
   - **Build DI10.** Each app's host gains a route that answers the platform host's pages, and signing in waits for it.
@@ -219,3 +221,4 @@ Everything on the page is required, so nothing on it needs marking. Each address
 | D13 | **The optional parts are filled in during the wait** (Larry, 2026-12-28; was Q1). DI15 and DI16 have the page. | Everything on the signup form, then a count of seconds: a longer form, and minutes with nothing to do. Landing on the account's page: an extra stop, and the same wait when they open the app. |
 | D14 | **The waiting page is on the account's host, and every new app uses it** (Claude, 2026-12-28). | On the platform host: a page there has no token, so each part would need a new route to save it. For signup alone: "+ App" has the same wait, and would keep the spinner. |
 | D15 | **The waiting page offers what is still empty** (Claude, 2026-12-28). | One list after signup and another after "+ App": the URL is the same for both, so a page loaded again could not tell which to show. |
+| D16 | **Someone signed in starts another account with the email they are using, or picks "Use a different email"** (Larry, 2026-12-28; was Q2). It is built now and not left for later. | Everyone giving an email again: one more email for each account. Taking the session on the signup route itself: a route answers one credential (`security.md`), and it would need a rule for which proof wins. |
