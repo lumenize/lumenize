@@ -23,7 +23,7 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM422 | **Signing up, signing in and Home are reworked** — one page asks for the names and addresses of an account and its first app, and pictures and descriptions are offered while the app is set up. Signing in never leads to an empty page, and a second account needs no second email | [rm422-signup-sign-in-and-home-reworked.md](rm422-signup-sign-in-and-home-reworked.md) | Pass 1, for Larry's read | data |
+| RM422 | **Signing up, signing in and Home are reworked** — one page asks for the names and addresses of an account and its first app, and pictures and descriptions are offered while the app is set up. Signing in never leads to an empty page, and a second account needs no second email | [rm422-signup-sign-in-and-home-reworked.md](rm422-signup-sign-in-and-home-reworked.md) | Phases written, second review next | data |
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
