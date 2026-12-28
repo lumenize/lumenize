@@ -1,6 +1,6 @@
 # One page takes a new person from their emailed link into Studio
 
-**Status:** Pass 1, reviewed once (2026-12-28), with Q6 and Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
+**Status:** Pass 1, reviewed once (2026-12-28), with Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
 
 ## Conventions
 
@@ -196,7 +196,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 - **ADR-016.** A signup has no acting token, so its record names the email the ticket proved and the membership it opened. Each name's record holds the full claims of the person who typed it, because their own token writes it.
 - **ADR-018.** Names, descriptions, pictures and whether an app has a build stay out of the Registry.
 - **ADR-017 and `ui-routing.md`.** `view-state.ts` stays the one reader and writer of the URL.
-- **ADR-012 and `docs/vision/auth.md` § *Profiles*.** Every membership that confers authority is an accepted one, and DI4 keeps that. Both describe the act as an Accept clicked behind a consent screen, which DI4 is not (Q6).
+- **ADR-012 and `docs/vision/auth.md` § *Profiles*.** Every membership that confers authority is an accepted one, and DI4 keeps that. Both describe the act as an Accept clicked behind a consent screen, which DI4 is not. D20 holds the words that replace them.
 - **ADR-021.** It says a new account's wait runs on the platform host. DI15 moves it to the account's, so that sentence is corrected when this is built.
 - **`check-ui-copy.mjs`** keeps Universe, Galaxy, Star and scope out of what a user reads.
 
@@ -208,7 +208,6 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 ## Open questions
 
-- **Q6. What do ADR-012 and `auth.md` say an acceptance is?** Larry reads the words before they change.
 - **Q7. The words on the pages.** The first page's few sentences on what Lumenize is for, DI8, DI15's opening line, the warning `auth.md` promises at signup about using an email you will keep, and where "Built with Lumenize" goes.
 
 ## Decisions
@@ -234,3 +233,17 @@ Everything on the page is required, so nothing on it needs marking. Each address
 | D17 | **A signup link opens straight onto the form** (Larry, 2026-12-28; was Q3). | Keeping the "Continue as" button first: it leads only to the form, so there is nothing yet to confirm or to back out of. |
 | D18 | **"I didn't ask for this" is on the form and in the email, and we log each report** (Larry, 2026-12-28). | Relying on "you can safely ignore this email": we would never learn that someone is doing it. Keeping the network address each request came from, to say who did it: data about everyone who signs in, for a problem no report has shown yet. |
 | D19 | **The typed list of pages is the first step of this build, and Mesh owns it** (Larry, 2026-12-28; was Q5). | After the first invite: this build adds and removes pages, so it would edit the old lists and a later one would redo that. Nebula owning it: Mesh's router serves the pages, and Mesh cannot import from Nebula. |
+| D20 | **Submitting the form that founds an account is an acceptance, and the standing docs say so in the words below** (Larry, 2026-12-28; was Q6). | Keeping the consent screen after the form: the person would confirm what they just typed. |
+
+**The words D20 approves.** The build applies them in the step that adds the form, so that the docs never describe code that is not there.
+
+- **ADR-012,** in place of the sentence that begins "The mailbox is proved by an emailed link":
+
+  > The mailbox is proved by an emailed link or the cookie one placed. The act is one the person takes knowing which membership it opens, such as an Accept clicked behind a consent screen, or submitting the form that founds an account. Every such act goes through the same Registry method.
+
+- **`docs/vision/auth.md` § *Profiles*,** in place of the sentence that begins "A person's membership is taken up only by":
+
+  > A person's membership is taken up only by an act of their own that shows them which membership it opens: an Accept they click behind a consent screen, on the emailed link's page or on Home, or submitting the form that founds their account.
+
+- **The sentence after it there,** which says how each page proves the mailbox, gains the signup form and its ticket.
+- **`.claude/rules/security.md`** counts the ways a membership is accepted, where it describes the Worker's mail handler. That count gains the signup form.
