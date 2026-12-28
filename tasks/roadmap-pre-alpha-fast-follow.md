@@ -25,6 +25,7 @@
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
 | | RM406 A Star's data is kept safe, and a person can take all of theirs. Recovery comes after RM5 and before real users sign up. The ZIP waits until someone asks | Needed |
 | Once RM5 serves a tenant Star | RM397 An app leans on its chat, and has fewer views | Needed |
+| | RM425 People who came for someone else's app are offered their own, after RM422 | None: its section is the spec |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
 | When users ask, or a problem shows | RM25 The build checks templates | Needed |
 | | RM403 An app has tests that run by themselves | Needed |
@@ -317,6 +318,25 @@ What was passed over:
 
 - **One sitting, or a week with each.** A week shows what people do once the novelty is gone, and it takes three weeks. Either way, people should start with different conditions, since whatever comes first is where they learn the app.
 - **An app for each condition, or one app with a switch.** With a switch, a household keeps its recipes as it moves from one condition to the next. Separate apps are what Studio's agent would really build.
+
+## RM425: People who came for someone else's app are offered their own
+
+**Goal:** someone who has been at work in an app they were invited to is offered one of their own, at a moment when it means something to them.
+
+- **Someone invited to build** is offered "Build your own app". Austen, invited into Jennifer's app, sees it after some work in its Studio.
+- **Someone invited only to use an app** sees a small "Built with Lumenize" link. They came for that app, not for us.
+- **Someone who already has an account of their own** sees neither, since Home's "New account" is enough.
+
+All of them lead to the signup page, which says what Lumenize is for ([rm422-signup-sign-in-and-home-reworked.md](rm422-signup-sign-in-and-home-reworked.md)). Until this is built, Home shows everyone the same "New account" link.
+
+**Why it waits** (Larry, 2026-12-28): on the day they join, a person has come to help with someone else's app, and has not yet seen what Studio does.
+
+**Open:**
+
+- **What counts as having been at work.** Having posted in the app's chat is one candidate, since Studio already knows it.
+- **Where the offer goes.** Home knows a person's memberships and nothing of their work. So Studio's avatar menu may suit a builder better, and it is where [tweaks-from-driving.md](tweaks-from-driving.md) T2 wants "Built with Lumenize".
+
+**Done when:** a new collaborator's first visit to Studio offers nothing, and a later one, after they have worked there, offers "Build your own app".
 
 ## RM12: `cf` and `cloudflare.config.ts` replace `wrangler` and `wrangler.jsonc`
 

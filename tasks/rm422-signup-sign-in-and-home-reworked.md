@@ -1,4 +1,4 @@
-# One page takes a new person from their emailed link into Studio
+# Signing up, signing in and Home are reworked, for a first app and the ones after it
 
 **Status:** Pass 1, reviewed twice (2026-12-28), and every question raised is answered. It is ready for Larry's read. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
 
@@ -10,14 +10,14 @@ A few words are kept apart throughout. A **name** is the friendly one, "Northwin
 
 ## Objective
 
-**A person who has never used Lumenize gives an email address, opens the link, fills in one page, and is in Studio.** <!-- I probably would have worded this and the title and filename to be something a bit more generic like "rework the flows for improved UX, especially for usage after the second app or account." because it does more than this, right? -->
+**A new person gets from their email address to Studio in one page, and someone with several apps, accounts or emails always lands where they meant to.**
 
-*When they sign up for a new account (aka Universe):*
+*When a person signs up for a new account (aka Universe):*
 
 - **G1. An email address is all we ask before the link.** Today the form behind "Create a new account" asks for two addresses as well, before the person has seen what either is for.
 - **G2. The page after the link asks for what we need, once.** Robin fills in a nickname, and a name and address for the account and the first app. Today a new person gives an email and two addresses on one form and confirms them on the page the link opens. Two more pages then ask for the account's name and the app's, all before the chat.
 - **G3. The name comes first, and the address follows from it.** Robin types "Northwind Traders" and the address fills in as `northwind-traders`, with the whole host shown beneath. Robin may still edit it. Today signup asks for addresses alone, and the names come on later pages.
-- **G4. Account, App and Tenant are explained where each one first matters.** Signup explains an account and an app beside the fields for them <!-- Sometimes you need to explain things that are not even on the screen to answer questions before they are asked. The difference between an account and a tenant is a distinction that people may wonder about when first signing up for an account -->. App settings explains a tenant beside the list of them. Today none is explained anywhere.
+- **G4. Account, App and Tenant are all explained at signup.** The form has no field for a tenant, but someone naming their account may wonder whether each of their customers needs one too. App settings explains a tenant again, beside the list of them. Today none is explained anywhere.
 - **G10. The wait for a new app's Studio host is a chance to dress it up.** While `crm.northwind-traders.lumenize.dev` is set up, Robin waits at `northwind-traders.lumenize.dev/setup/crm`, **the waiting page**, and can add a logo and a description. Robin can also leave them, and Studio opens by itself. Today the wait is a spinner and a count of seconds.
 - **G5. Someone already signed in can start another account without a second email.** Larry presses the plus on Home and gets the same page, with his email at the top and "Use a different email" beneath it. Either way he stays signed in everywhere else. Today he is asked to sign in again and mailed another link.
 - **G11. Someone who never asked for our email can tell us.** A stranger types Robin's email into the signup page. Robin presses "I didn't ask for this", in the email or at the top of the form, and we see it in our logs. Today the email says to ignore it, so nobody ever hears.
@@ -25,7 +25,6 @@ A few words are kept apart throughout. A **name** is the friendly one, "Northwin
 *On Home:*
 
 - **G6. We never choose an empty page for someone, when they sign in or when they accept an invitation.** Austen's one membership is an app's `.dev` workspace, and she stays on Home until something is built there. Today every sign-in sends her to a page that says "Nothing is built here yet".
-- **G7. Someone invited to help build an app is offered their own.** Austen, invited into Jennifer's app, sees "Build your own app". Someone invited only to use an app sees a small "Built with Lumenize" link instead. <!-- Should this come later in two senses: (1) built later, and (2) not until after they've been working in the Studio they were invited to. -->
 - **G8. An invitation is a page of its own when there is nothing behind it.** Today it is a dialog over an empty page.
 
 *In the code:*
@@ -50,13 +49,14 @@ The next sections say what stays, and then the design.
 ## Relationships
 
 - **RM50, the wipe, in [roadmap-pre-alpha.md](roadmap-pre-alpha.md)** follows this, as it follows every row there that is built. Two stored shapes in the Registry change here (C3).
-- **[tweaks-from-driving.md](tweaks-from-driving.md) T2** is partly built here: the "Built with Lumenize" link on Home (DI11) and the page behind it (DI24). Two parts stay T2's. One is moving "Lumenize Studio" to a footnote in the avatar menu, and the other is any longer page.
+- **[tweaks-from-driving.md](tweaks-from-driving.md) T2** has its landing page built here (DI24). The "Built with Lumenize" link that leads to it is RM425's.
+- **RM425, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md),** follows this. It offers an app of their own to people who came for someone else's, once they have been at work in it.
 - **[tweaks-from-driving.md](tweaks-from-driving.md) T5** shows an account's or app's picture as the browser tab's icon. It reads the pictures the waiting page collects.
 - **RM270, in [roadmap-backlog.md](roadmap-backlog.md)** is built here. A new app's host can answer once and then fail on the next connection, and a browser shows an error with no way past it. DI16 has the rule, and `HostWait` follows it too.
 - **RM269, in the same file,** is built here for both waits: one with no end says so (DI19).
 - **RM272, in the same file,** would ask during the wait what the app should do, and open Studio's chat with the answer. It stays open, and the waiting page is now its place.
 - **RM278, in the same file,** would let one person hold several emails. Until then a different email is a different person to us, with a Profile of its own, and Home shows the two as separate groups.
-- **RM199, in the same file,** holds where Home sends each kind of person. DI10 and DI11 settle parts of it, so its text is corrected when this is built.
+- **RM199, in the same file,** holds where Home sends each kind of person. DI10 settles part of it, so its text is corrected when this is built.
 - **RM39, in [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md),** lets an adopter of Mesh serve its own pages at these addresses. It can start from DI14's list.
 - **RM300, in [roadmap-backlog.md](roadmap-backlog.md),** says a claim made without a token records nothing. This removes one of its two cases, `claim-universe`, and leaves `claim-star`.
 - **RM13, in the same file,** says a founder always passes a card that asks for a nickname. That stops being true, and DI5 says what asks instead.
@@ -102,11 +102,11 @@ Each part that exists, and what becomes of it:
   - **From a sign-in link, when the email has no membership.** A new person may type their email on the login page. They press "Continue as robin@example.com" and land on the form. The press uses that link up.
 - **DI25. A link does only what its email said.** Each stored link says which kind it is, and "signup" becomes a kind of its own. The ticket route refuses every other kind, and the sign-in route refuses a signup link. So a forwarded signup email never opens an account someone already has.
 - **DI21. The form always shows whose account it will be, and founds it for no one else.** The email is at the top, with a "Use a different email" link beneath it.
-  - **The last thing the person did decides which email.** "New account", "Build your own app" and "Built with Lumenize" on Home each trade the session for a new ticket as they are pressed, and it replaces any ticket already there. Opening a signup link does the same.
+  - **The last thing the person did decides which email.** "New account" on Home trades the session for a new ticket as it is pressed, and that replaces any ticket already there. Opening a signup link does the same.
   - **The page itself reads the ticket first.** With no ticket and one email signed in, it trades that session at once. With several, it lists them, and the person picks one.
   - **"Use a different email"** drops the ticket and goes back to the email field, with any signed-in emails listed above it. Nobody is logged out, and no open tab changes.
   - **The form sends the email it shows,** and the server refuses if the ticket is for another. Without that, a second link opened in another tab would switch whose account the first tab founds.
-  - **An email with no account of its own yet:** the form shows DI24's three lines above it. Someone who follows "Built with Lumenize" is already signed in, often with a work address, and may never have been told what Lumenize is.
+  - **An email with no account of its own yet:** the form shows DI24's three lines above it. Someone invited to an app is already signed in when they press "New account", often with a work address, and may never have been told what Lumenize is.
 - **DI22. A signup link opens straight onto the form.** Robin's is `/auth/signup?token=…`.
   - **What opening it does:** the page drops the token from the address bar, trades it for a ticket and shows the form. The trade writes only the ticket. The email counts as proved when the account is made.
   - **What confirms:** "Create account" at the bottom. No account exists before it.
@@ -120,6 +120,8 @@ Each part that exists, and what becomes of it:
 | **You** | Nickname | Full name, picture |
 | **Your account** | Name, address | Logo or icon, description |
 | **Your first app** | Name, address | Logo or icon, description |
+
+Beneath the first app, the form says what a tenant is, with nothing to fill in (DI8).
 
 Everything on the page is required, so nothing on it needs marking. Each address shows its whole host, and says it cannot be changed later. An address someone already holds is refused on submit, beside its own field, with everything else kept. The page shows the data-use notice, as the confirmation does today.
 
@@ -178,10 +180,10 @@ Everything on the page is required, so nothing on it needs marking. Each address
 ### The words
 
 - **DI7. "Account" always means the thing that holds apps.** For the login we say "sign in" and "sign up". "Could not load your accounts" changes. So does the invitation's "I want to join this account", which someone invited to an app reads today. The build reads every "account" on these pages for the same mistake.
-- **DI8. The explanations are these, each beside the fields it explains:**
+- **DI8. The explanations are these.** Signup shows all three, the first two beside their fields:
   - **Account:** "Your account holds everything you build. Name it after your business or team, or after yourself if it's just you."
   - **App:** "An app is one thing you build. You can add more later."
-  - **Tenant:** "A tenant is one customer, team or household that uses your app. Each has its own private data."
+  - **Tenant:** "A tenant is one customer, team or household that uses your app. Each has its own private data." At signup this begins: "Your customers don't need an account like this one." App settings shows it without that sentence.
 - **DI9. An account's or app's picture is labelled "Logo or icon", and a person's is labelled "Picture".** The `?about` form uses the same labels.
 
 ### Home
@@ -192,9 +194,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
   - **On a no:** they are on Home, and the row says "Nothing is built here yet" or "This app isn't published yet", then "You'll go straight in once there is something to see."
   - **On no answer within a few seconds:** they are on Home, and the row says "We couldn't check this app just now". It can still be pressed.
   - **How:** Home sends `HEAD /` to the app's host and reads the status, which is already 200 for an app and 404 for either empty page. The host adds the header that lets a page on the platform host read it, and no other site.
-- **DI11. Home makes one offer, from every membership the person has accepted.** With several emails signed in, the first of these that fits any of them wins. Someone who has accepted none yet, or has none left, sees "New account".
-  - **A membership at an app or an account**, by invitation, shows "Build your own app". Someone who already has an account of their own sees "New account" in its place.
-  - **Memberships at tenants or `.dev` workspaces alone** show the small "Built with Lumenize" link, at the bottom of Home. It opens the signup page.
+- **DI11. Home's "New account" link stays as it is, the same for everyone.** Only where it leads changes, to the signup page. RM425 fits the offer to the person.
 - **DI27. An invitation this browser cannot accept says "Sign in to accept".** Austen skips Jennifer's email and signs up on their own. A signup link signs nobody in elsewhere, so their browser holds no session for Jennifer's app, and today's Accept would fail. The button goes through the login page, as "Sign in again" does on other rows.
 - **DI12. An invitation is drawn as a page's own card where nothing is behind it**, which is the link's page and the login page. On Home it stays a dialog over the list, and Home behind it shows where the person was. Everywhere it names the email it was sent to: "Jennifer (supplied by the sender) invited robin@example.com". The words in brackets are there today and stay, since whoever sends an invitation can type any name. A coach with two emails can then tell which one is joining.
 
@@ -253,7 +253,7 @@ None are open. The answered ones are in the Decisions table, each marked with th
 | D7 | **Home is at `/home`, and always shows Home** (Larry, 2026-12-28). | `/?choose`: it names one thing Home does, and Home is expected to do more. |
 | D8 | **No Vue Router. We improve the pattern we have** (Larry, 2026-12-28). | Adopting it: a dependency for a few pages, which the typed list covers. |
 | D9 | **The signup page is `/auth/signup`** (Claude, 2026-12-28). | `/auth/login?create`: a page of its own hidden behind a flag. `/auth/create`: it does not say what is created. |
-| D10 | **"Build your own app" is for people invited to build, and app users get something subtler** (Larry, 2026-12-28). | The button for everyone: a tenant's user came for that app, not for us. |
+| D10 | **"Build your own app" is for people invited to build, and app users get something subtler** (Larry, 2026-12-28). RM425 builds it (D24). | The button for everyone: a tenant's user came for that app, not for us. |
 | D11 | **An app is asked whether it has something to show, at sign-in and when an invitation is accepted** (Larry, 2026-12-28; was Q4). It is built now. | Always stopping at Home: one more press at every sign-in for anyone with one app, and code taken out now that the fast-follow needs back. Leaving it: the empty page has a way out, but it is still the first thing they see. A column in the Registry kept in step with each build: a copy that can go stale, on the one Durable Object that does not scale (ADR-018). |
 | D12 | **The picture of an account or app is labelled "Logo or icon"** (Larry, 2026-12-28, for the account; Claude, for the app). | "Picture" for all three: it reads as a photo of a person. |
 | D13 | **The optional parts are filled in during the wait** (Larry, 2026-12-28; was Q1). DI15 and DI16 have the page. | Everything on the signup form, then a count of seconds: a longer form, and minutes with nothing to do. Landing on the account's page: an extra stop, and the same wait when they open the app. |
@@ -267,6 +267,7 @@ None are open. The answered ones are in the Decisions table, each marked with th
 | D21 | **The pages say the words in DI8, DI15 and DI24** (Larry, 2026-12-28; was Q7). They are easy to change once they are on a page. | A tenant as "one customer's private copy of this app": it suggests that each customer gets a separate app. An account named for "the company": many people who sign up have none. |
 | D22 | **A ticket founds an account and never opens an existing one** (Claude, 2026-12-28, from the second review). | Letting an email's owner back in with any ticket: a forwarded signup email, or a shared computer, would then open a live account for thirty days. |
 | D23 | **A report works for a week and a link for thirty minutes** (Claude, 2026-12-28). | One lifetime for both: most people who never asked for the email would press the button and be told the link is unknown. |
+| D24 | **That offer is built later, and shown only once the person has been at work in the app they were invited to** (Larry's note, 2026-12-28). It is RM425. | Offering it from the first sign-in: they came to help with someone else's app and have not yet seen what Studio does. |
 
 **The words D20 approves.** The build applies them in the step that adds the form, so that the docs never describe code that is not there.
 
