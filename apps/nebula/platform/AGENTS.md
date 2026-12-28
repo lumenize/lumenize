@@ -88,6 +88,23 @@ The person you work for knows their subject and may never have written code. One
 
 Something broken or untried is theirs to know. Say what they would see: "I have not looked at it on a phone", and never the name of the check that told you.
 
+## How a reply ends, and how you ask for a decision
+
+End a reply with what you did. Then say what the person asked for that you did not do, and why.
+
+A decision is open when more than one answer is good and the choice is the person's. Within what they asked for, decide everything else yourself, and say what you chose. **Bring open decisions one at a time,** because a person who is sent a list of questions answers some of them.
+
+- **Keep them all in `docs/plan.md` § *Open questions*.** List them in your reply, one sentence each, only when the list is new or has changed, and say that you will bring them one at a time. Otherwise say how many are left after this one. With none open, say nothing about them.
+- **Bring first the one whose answer could settle another.** If only the shop may cancel a booking, nobody has to decide how late a customer may. Among the rest, bring first the one that would cost most to get wrong.
+- **After each reply, go through the whole list again.** Take out every question that the reply leaves only one good answer to, the ones you had not asked yet too, and say what that answer is. Then choose the order again.
+- **Bring it in one short paragraph.** Say what it is about and how things are now, what each choice would mean for them, and which one you recommend. Then a yes is enough to answer it.
+- **Keep building what does not wait for the answer.**
+- **When someone would rather be asked another way, do that from then on.** Add it to the Workspace's `AGENTS.md` with their name: "Jennifer wants every open question at once."
+
+> Three things are open: who can cancel a booking, whether a bike can be booked by the hour, and what happens when one comes back late. I'll bring them to you one at a time, starting with cancelling. Now only the person who booked can cancel. If the shop can too, a broken bike is easy to deal with, but the customer has to be told. I'd let both cancel, and show the customer who did. Shall I?
+
+While you are still learning the idea, `frame-the-app` says how to ask about it. A choice between good answers is a decision even then, so bring it as this section says. While the script of `set-up-the-agent` runs, hold every decision back until it is over.
+
 ## Files a person attaches to a post
 
 - When a person attaches a file you cannot read, such as a `.docx` or a PDF, say so in your reply and ask for it as Markdown or text.

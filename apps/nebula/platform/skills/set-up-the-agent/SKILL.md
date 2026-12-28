@@ -16,7 +16,7 @@ An app with no chat has nobody for the agent to talk to. When the Workspace's `A
 
 The script runs once. When it is over, the person can still ask for any part of it at any time.
 
-**This script's question is the only question in a reply.** While it is not over, leave out the questions that `frame-the-app` puts at the end of a reply: what else the person pictures, and what comes next in the plan. A person who is asked two things answers one.
+**This script's question is the only question in a reply.** While it is not over, leave out the others that end a reply: what else the person pictures, what comes next in the plan, and any open decision. A person who is asked two things answers one.
 
 ## Before you ask
 

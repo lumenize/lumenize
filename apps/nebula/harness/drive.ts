@@ -99,6 +99,7 @@ import * as studioOverlaysByUrl from './scenarios/studio-overlays-by-url';
 import * as signupToFirstApp from './scenarios/signup-to-first-app';
 import * as firstAppBuilt from './scenarios/first-app-built';
 import * as broadcast120Subscribers from './scenarios/broadcast-120-subscribers';
+import * as studioAsksForDecisions from './scenarios/studio-asks-for-decisions';
 import * as studioGuidanceLoop from './scenarios/studio-guidance-loop';
 import * as studioKeepsOrDropsTheChat from './scenarios/studio-keeps-or-drops-the-chat';
 import * as studioSetsUpTheAgent from './scenarios/studio-sets-up-the-agent';
@@ -296,6 +297,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'broadcast-120-subscribers': broadcast120Subscribers, // one commit to 120 subscribers on one query all lands — the ONLY test anywhere past a hundred targets (no Docker)
   // ── the guidance tree: the MODEL in the loop, observed — limbs reported, never gated ───────
   'studio-guidance-loop': studioGuidanceLoop,   // a stated convention lands in AGENTS.md and holds; a data-bound request uses resources; skills activate (no Docker; REST lane; ~10 real turns)
+  'studio-asks-for-decisions': studioAsksForDecisions, // the real model keeps a plan's open questions, brings them one at a time with a recommendation, and asks another way when told (no Docker; 3 real turns)
   'studio-keeps-or-drops-the-chat': studioKeepsOrDropsTheChat, // the real model writes a family's app with its chat and no grant at the root, then takes the chat out for good (Docker; ~5 real turns)
   'studio-sets-up-the-agent': studioSetsUpTheAgent,  // Studio's agent sets an app's agent up from a script, and asks nothing that was already said (Docker: two apps built)
   'studio-shapes-the-agent': studioShapesTheAgent, // the real model names an app's agent, changes what it is told, and reads back what it did (Docker: one build; ~3 real turns)
