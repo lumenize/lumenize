@@ -40,6 +40,6 @@ const appHost = computed(() => scopeHost(`${accountSlug.value}.${app.value.trim(
       class="input w-full" placeholder="crm"
     />
     <p class="label" :class="{ 'text-error': !appHost }" data-testid="signup-app-host">{{ appHost ?? 'Not a valid address' }}</p>
-    <p class="label">Lowercase letters, numbers and hyphens, up to {{ MAX_SLUG_LENGTH }} characters. You name each one once you're in.</p>
+    <p class="label">Lowercase letters, numbers and hyphens, up to {{ MAX_SLUG_LENGTH }} characters.</p>
   </fieldset>
 </template>

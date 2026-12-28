@@ -22,3 +22,13 @@
   --color-base-300: oklch(89% 0.010 85);
   --color-base-content: oklch(26% 0.012 85);
 }
+
+/* daisyUI keeps a `label` on one line, so a hint longer than its field widens the field's grid and
+ * carries the input out of the card. Ours wrap, and a long address breaks where it must. A label
+ * inside an input or a select keeps its one line. */
+@layer utilities {
+  .label:where(:not(.input > *, .select > *)) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

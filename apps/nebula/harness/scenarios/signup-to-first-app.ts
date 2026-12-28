@@ -138,6 +138,20 @@ async function assertAddressLabels(page: import('playwright').Page, universe: st
   assert.equal((await page.getByTestId('signup-app-host').textContent())?.trim(), hostIn(scopeUrl(`${universe}.${app}`)), `${where}: the app's host`);
 }
 
+/** Assert that a signup form's fields and hints stay inside its card at a phone's width. */
+async function assertFieldsStayInCard(page: import('playwright').Page, where: string): Promise<void> {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 800 });
+  const outside = await page.locator('.card').evaluate((card) => {
+    const edge = card.getBoundingClientRect().right;
+    return Array.from(card.querySelectorAll('input, p'))
+      .filter((el) => el.getBoundingClientRect().right > edge)
+      .map((el) => (el as HTMLInputElement).placeholder || el.textContent);
+  });
+  assert.deepEqual(outside, [], `${where}: these run past the card's edge at a phone's width`);
+  if (before) await page.setViewportSize(before);
+}
+
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
   // Fresh slug + fresh address per run: a deployed target's state is durable, so a fixed pair
@@ -169,6 +183,7 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByPlaceholder('acme').fill(universe);
     await page.getByPlaceholder('crm').fill(appSlug);
     await assertAddressLabels(page, universe, appSlug, vite.scopeUrl, 'the login page');
+    await assertFieldsStayInCard(page, 'the login page');
     // The page has drawn its form, so an install made before its mount would be in the page by now.
     assert.equal(await page.locator('#lumenize-ui').count(), 0, 'the login page must hold no toast list');
 
@@ -512,6 +527,7 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByPlaceholder('acme').fill(ticketUniverse);
     await page.getByPlaceholder('crm').fill('notes');
     await assertAddressLabels(page, ticketUniverse, 'notes', vite.scopeUrl, 'the signup page');
+    await assertFieldsStayInCard(page, 'the signup page');
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
     // Home, offering the new account's consent: a ticket-backed claim has no link to accept it on.
     // This browser also holds the first person's session, so Home lists the pending account rather
