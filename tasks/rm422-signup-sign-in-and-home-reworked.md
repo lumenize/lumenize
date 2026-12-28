@@ -1,6 +1,6 @@
 # Signing up, signing in and Home are reworked, for a first app and the ones after it
 
-**Status:** Larry has read the design, and the phases are written (2026-12-28). Its second-stage review is next. One question is open, Q8, and it holds up one string in phase 2. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages.
+**Status:** The design, the phases and both review stages are done (2026-12-28), and it is ready to build. Two questions are open, and neither holds up phase 1. Q8 is one string in phase 2, and Q9 is one paragraph of a testing rule that phase 2 leans on. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages.
 
 ## Conventions
 
@@ -74,7 +74,7 @@ Each part that exists, and what becomes of it:
 - **`/home` and `/`: carried over.** `/home` always shows Home, and `/` is where a login lands. Built on 2026-12-28 and not yet committed.
 - **The avatar menu on the pages that had no way out, such as an app with no build: carried over.** It is built, on the test site, and not yet committed.
 - **`uploadPicture`, `saveAbout` and the profile save in `App.vue`: carried over.** An account's page already saves a picture, the account's own name, logo and description, and the person's Profile.
-- **`nameNewApp`: adapted.** It writes `{ name }` as an app's whole `_About`, so a logo saved with it would erase the name. It becomes a write that starts from what is stored.
+- **`nameNewApp`: left behind.** It writes `{ name }` as an app's whole `_About`, so it would erase a logo already there. `saveAbout` takes its place: it starts from what is stored, and learns to write to an app's Galaxy as well as to the page's own mesh node.
 - **`claimUniverseWithTicket`: adapted.** It answers yes to anyone whose email holds any membership at the address, an invited one included. DI18 narrows that to an account the email founded.
 - **`/auth/magic-link`, the page an emailed link opens: carried over** for sign-in links and invitations. A sign-in link keeps its "Continue as robin@example.com" button, the one confirmation before it signs anyone in. A signup link opens the signup page and never this one (DI22).
 - **`defaultMagicLinkHtml` in `auth-email-sender.ts`: adapted.** Its one text says "Sign in to Lumenize" to everyone, new people included. So do its subject, and the message shown when the mail cannot be sent. A signup link gets its own words for all three, and both emails gain the line of DI23.
@@ -96,16 +96,16 @@ Each part that exists, and what becomes of it:
   - **Heading:** "Build the app you wish existed"
   - **Below it:** "You just need a good idea. No coding or tech experience required. Describe what you want, and Lumenize builds it with you, with security built in."
   - **Under the email field:** "Use an email you own."
-- **DI2. The proof is a signup ticket, and nothing else.** A ticket is a cookie that proves one email. It can found a new account, and it never opens one that already exists. A person gets one:
+- **DI2. The proof is a signup ticket, and nothing else.** A ticket is a cookie that proves one email. It founds one new account (D25), and it never opens one that already exists. A person gets one:
   - **From a signup link,** the one the signup page emails. It gives a ticket even when the email already has memberships, and it signs nobody in. Suppose larry@ and larry2@ both belong to `acme`. Signing larry2@ in would make larry@'s open tabs act as larry2@ (row RM301 of [roadmap-backlog.md](roadmap-backlog.md)).
   - **From a session.** Someone already signed in trades that session for a ticket, through a route of its own. The request names the membership, as Home's Accept does. The answer names the email it proved. A membership not yet accepted will do, since its cookie also came from a link to that mailbox.
   - **From a sign-in link, when the email has no membership.** A new person may type their email on the login page. They press "Continue as robin@example.com" and land on the form. The press uses that link up.
-- **DI25. A link does only what its email said.** Each stored link says which kind it is, and "signup" becomes a kind of its own. The ticket route refuses every other kind, and the sign-in route refuses a signup link. So a forwarded signup email never opens an account someone already has.
+- **DI25. A link does only what its email said.** Each stored link says which kind it is, and "signup" becomes a kind of its own. The ticket route refuses every other kind, and the sign-in route refuses a signup link. So a forwarded signup email never opens an account someone already has. It does let its holder found an account in Robin's name. Signed in there, they see the list of Robin's places on Home, can edit Robin's public Profile, and can press "Log out everywhere". A forwarded sign-in email gives all of that and more.
 - **DI21. The form always shows whose account it will be, and founds it for no one else.** The email is at the top, with a "Use a different email" link beneath it.
-  - **The last thing the person did decides which email.** "New account" on Home trades the session for a new ticket as it is pressed, and that replaces any ticket already there. Opening a signup link does the same.
-  - **The page itself reads the ticket first.** With no ticket and one email signed in, it trades that session at once. With several, it lists them, and the person picks one.
+  - **The last thing the person did decides which email.** "New account" on Home trades the session for a new ticket as it is pressed, and that replaces any ticket already there. With several emails signed in there is no one session to trade, so it drops the ticket and the page asks which. Opening a signup link replaces the ticket too.
+  - **The page itself reads the ticket first.** A ticket that has already made its account counts as none. With no ticket and one email signed in, the page trades that session at once. With several, it lists them, and the person picks one.
   - **"Use a different email"** drops the ticket and goes back to the email field, with any signed-in emails listed above it. Nobody is logged out, and no open tab changes.
-  - **The form sends the email it shows,** and the server refuses if the ticket is for another. Without that, a second link opened in another tab would switch whose account the first tab founds.
+  - **The form sends the email it shows,** and the server refuses if the ticket is for another or the form names none. Without that, a second link opened in another tab would switch whose account the first tab founds.
   - **An email with no account of its own yet:** the form shows DI24's heading and the lines below it. Someone invited to an app is already signed in when they press "New account", often with a work address, and may never have been told what Lumenize is.
 - **DI22. A signup link opens straight onto the form.** Robin's is `/auth/signup?token=…`.
   - **What opening it does:** the page drops the token from the address bar, trades it for a ticket and shows the form. The trade writes only the ticket. The email counts as proved when the account is made.
@@ -126,18 +126,20 @@ Beneath the first app, the form says what a tenant is, with nothing to fill in (
 Everything on the page is required, so nothing on it needs marking. Each address shows its whole host, and says it cannot be changed later. An address someone already holds is refused on submit, beside its own field, with everything else kept. The page shows the data-use notice, as the confirmation does today.
 
 - **DI4. Submitting is the acceptance.** The person opened their own mail and wrote every line of the form, so nothing asks them to confirm it again. The server takes the membership up through `acceptMembership`, the one Registry method every acceptance uses, with the ticket as its credential.
-- **DI5. The names are saved with the person's own token, and the server holds them until then.** A name's record says who typed it, so only Robin's token may write one, and the signup page has none. The form sends the names with the addresses, and the server works in this order:
+- **DI5. The names are saved with the person's own token, and the server holds them until then.** A name's record says who typed it, so only Robin's token may write one, and the signup page has none. The form sends the names with the addresses. The work goes in this order, and the server does all but the last step:
   1. It writes the account, the app and the membership in the Registry, and accepts the membership, all in one call. The same call cancels the email's unused signup links and its other tickets.
   2. It signs Robin in at the new account.
   3. It clears the new account's and app's mesh nodes, as a claim's acceptance does today. That first call also places them near Robin.
   4. It orders the app's certificate.
   5. It writes the nickname into Robin's Profile, and leaves each name with the mesh node it names, the account's or the app's.
-  6. It sends Robin to the waiting page, which saves both names before anything else.
+  6. The signup page takes Robin to the waiting page, which saves both names before anything else.
 
-  Every page that would ask for a missing name first looks for a held one: the waiting page, the account's page and Studio. So closing the tab loses nothing, and nobody types a name twice. A mesh node gives a held name only to the person who typed it, and drops it once that name has been saved by anyone.
+  Every page that would ask for a missing name first looks for a held one: the waiting page, the account's page and Studio. So closing the tab loses nothing, and nobody types a name twice. A mesh node gives a held name only to the membership that founded the account, and drops it once anyone has saved a name there. A superuser's browser acts on every host as the superuser, so theirs is asked for both names instead.
 
   What a failure leaves:
   - **Anything after step 1:** pressing "Create account" again finishes everything but the clearing, as a repeated acceptance does today (DI18).
+  - **The browser went away before the answer:** the server finishes its steps all the same (D26).
+  - **A second press while the first one is still clearing:** the names are held and the certificate is ordered, because the first press does both after its own clearing. Whatever the waiting page saved in that moment is lost, and it asks for what is missing.
   - **The certificate was never ordered:** the wait ends at DI19's message, and our logs already hold the error.
   - **A name was never held:** the account's page or Studio asks for it, as each does today.
   - **The nickname was not saved:** the waiting page asks for it.
@@ -146,20 +148,23 @@ Everything on the page is required, so nothing on it needs marking. Each address
 - **DI18. Every refusal leaves the form filled in and says what to do next.**
   - **Someone else holds the address:** it says so beside that field. An invited member of an account counts as someone else here.
   - **The address cannot be used:** it says why beside that field.
-  - **The same ticket already made this account:** this is a second press, when the first one's answer was lost. It carries on from step 2 of DI5, so Robin is signed in and goes to the waiting page. The clearing in step 3 is skipped.
+  - **The same ticket already made this account:** this is a second press, when the first one's answer was lost. It carries on from step 2 of DI5, so Robin is signed in and goes to the waiting page. The clearing in step 3 is skipped. An app address edited since the first press is ignored, because the app already has one.
+  - **The same ticket, with another address for the account:** "You already have northwind-traders.lumenize.dev", with a link to it. Nothing more is founded (D25).
   - **The email founded this account with another ticket:** "You already have this account", with a link to it. It signs nobody in, so a ticket never opens a live account.
   - **The ticket is for another email than the form shows:** "This page was for robin@example.com, and you've since opened a link for another email." It offers both.
-  - **The ticket has expired:** "Your account may already exist. Sign in to check, or ask for a new link."
+  - **The ticket has expired, or was cancelled:** "Your account may already exist. Sign in to check, or ask for a new link."
+  - **A name is missing:** it says so beside that field, before anything is written.
   - **The person has as many apps as one person may own:** it says so before anything is written.
 - **DI20. Signing in and signing up link to each other.** The login page says "New here? Sign up", and the signup page says "Already signed up? Sign in". `/` with nobody signed in still leads to the login page.
 - **DI23. "I didn't ask for this" cancels the link and tells us.** It is in two places, and both open one page, `/auth/report`, which holds a single button. So a mail system that opens links reports nothing, and a stray press on the form costs nothing.
-  - **In the email,** where today's line becomes "If you didn't ask for this, you can ignore it, or tell us." Signup and sign-in emails both carry it. An invitation does not, because a signed-in person sent it and we already have their claims on record.
+  - **In the email,** where today's line becomes "If you didn't ask for this, you can ignore it, or tell us." Every email with a link carries it except an invitation, because a signed-in person sent that and we already have their claims on record.
   - **At the top of the form,** beside the email, while the page still holds the link it was opened with. After a reload only the email has it.
 
   What the button does:
-  - **It cancels** every unused signup and sign-in link and every ticket for that email, and leaves invitations alone.
-  - **It logs** the email, when the link was asked for, and whether it was unused, used or expired. The line is at error level, so it shows in Workers Issues beside our other errors. Each link logs once.
-  - **It says:** "That link no longer works, and nobody can use it to get into Lumenize as you. If you did want an account, sign up here."
+  - **It cancels** every unused link and every ticket for that email, and leaves invitations alone.
+  - **It logs** the email, when the link was asked for, and whether it was unused, used or expired. The line is at error level, so it shows in Workers Issues beside our other errors.
+  - **It works once for each link.** Pressing again shows the same words, and logs and cancels nothing. Otherwise anyone holding one old letter could keep killing Robin's new sign-in links for a week.
+  - **It says:** "That link no longer works, and nobody can use it to get into Lumenize as you. If you did want an account, sign up here." For a link that was used, it says instead: "That link was already used. If that wasn't you, sign in and choose Log out everywhere." For one it does not know, it says: "That link is too old to report. It no longer works."
 
   A report works for a week, though the link signs nobody in after thirty minutes. Someone who never asked for an email often reads it the next morning.
 
@@ -211,9 +216,9 @@ Everything on the page is required, so nothing on it needs marking. Each address
 ### Claims to check
 
 - **C1.** Nothing but signup and its tests needs `claim-universe`. The Star's claim has a route and a Registry method of its own. Most harness scenarios sign up through one shared login helper, which is the piece to move first.
-- **C2.** Step 3 of DI5 clears whatever a mesh node held, so a name left there before it would be lost. It runs only on a founding membership's first acceptance, so a second submit never clears a live account.
-- **C3.** Two stored shapes change in the Registry. A link's `purpose` gains `signup`, and a ticket remembers the account it made. A link also records that it was reported, so that it logs once. An expired link's row is kept for a week, for reporting alone. RM50's wipe follows this row, so neither change needs a migration of real data.
-- **C4.** A persona's session cannot be traded for a ticket, because its stored record names who opened it, and the route refuses a record that does. Its cookie's name proves nothing, since a client that is not a browser can send any name.
+- **C2.** Step 3 of DI5 clears whatever a mesh node held, so a name left there before it would be lost. It runs only for the press that made the account, so a later one never clears a live account. A press that overlaps the first is among DI5's failures.
+- **C3.** Two stored shapes change in the Registry. A link's `purpose` gains `signup`, and a ticket remembers the account and app it made. A link also records when it was cancelled and when it was reported. Every link's row but an invitation's is kept for a week after it was asked for, for reporting alone. RM50's wipe follows this row, so neither change needs a migration of real data.
+- **C4.** A persona's session cannot be traded for a ticket, because its stored record names who opened it, and the route refuses a record that does. That check decides what to issue, as the impersonation mint's does, and never what a call may do. A ticket has no place for an actor, so an account made with one would name the persona alone. The cookie's name proves nothing, since a client that is not a browser can send any name.
 - **C5.** Asking an app whether it has something to show reveals nothing new. Anyone can load the same page and read "Nothing is built here yet".
 - **C7.** An account's host answers as soon as the account exists, because the certificate for `*.lumenize.dev` already covers it.
 - **C8.** From the account's host, someone with dominion over the account also has it over every app beneath it. So the waiting page saves everything through calls that exist, except for the held names. Reading one is a new call on the account's and the app's mesh nodes.
@@ -222,7 +227,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 ## Constraints
 
 - **ADR-022.** No page on the platform host gets an access token (DI5), and the waiting page is on the account's host (DI15).
-- **ADR-023.** Our own code calls a mesh node for an operation no client may call through `@rawRpc()`. Leaving each name with its own mesh node is one, beside the clearing and the certificate order that acceptance already makes.
+- **ADR-023.** Our own code calls a mesh node for an operation no client may call through `@rawRpc()`. Leaving each name with its own mesh node is one, beside the clearing and the certificate order that acceptance already makes. No lifecycle method could do it, because the name arrives in a request to the Worker, and a mesh node's start and alarms never hear of it.
 - **ADR-016.** A signup has no acting token, so its record names the email the ticket proved and the membership it opened. Each name's record holds the full claims of the person who typed it, because their own token writes it.
 - **ADR-018.** A link's row lives for a week at most and a ticket's for an hour, so neither table grows without end. Names, descriptions, pictures and whether an app has a build stay out of the Registry.
 - **ADR-017 and `ui-routing.md`.** `view-state.ts` stays the one reader and writer of the URL.
@@ -246,6 +251,11 @@ The answered ones are in the Decisions table, each marked with the question it s
   - **`support@lumenize.dev`,** forwarded to Larry. It matches the address in the person's browser, and can go to someone else later. Recommended.
   - **Larry's own address.** Nothing to set up, but it stays in every page a person has saved.
   - **No address, only "Try again in an hour".** Our logs already hold the error, but the person cannot tell us what they were doing.
+- **Q9. May a scenario make a page wait by failing its requests to one host?** On a local stack an app's host answers at once, so no page ever waits there. `live-scenarios.md` says a scenario must not bridge a difference between the local stack and production, so this needs Larry's yes.
+  - **Yes, with this paragraph in the rule.** Recommended. Without it, the page a new person looks at for three minutes is tested only against a real certificate, at the end of the build.
+
+    > **A scenario MAY fail or hold a page's requests to one host, to make the page wait as it does before that host's certificate is served.** That is not compensating: a network can do either in either venue, every answer that arrives is the server's own, and no state is built. The limb MUST assert how many requests it failed or held, and that the page moved on only after it stopped.
+  - **No.** The waits are then tested on the drawn component alone, with a stand-in for the host, and in the deployed pass of phase 8.
 
 ## Decisions
 
@@ -275,6 +285,8 @@ The answered ones are in the Decisions table, each marked with the question it s
 | D22 | **A ticket founds an account and never opens an existing one** (Claude, 2026-12-28, from the second review). | Letting an email's owner back in with any ticket: a forwarded signup email, or a shared computer, would then open a live account for thirty days. |
 | D23 | **A report works for a week and a link for thirty minutes** (Claude, 2026-12-28). | One lifetime for both: most people who never asked for the email would press the button and be told the link is unknown. |
 | D24 | **That offer is built later, and shown only once the person has been at work in the app they were invited to** (Larry's note, 2026-12-28). It is RM425. | Offering it from the first sign-in: they came to help with someone else's app and have not yet seen what Studio does. |
+| D25 | **A ticket makes one account, and after that only the same form sent again may use it** (Claude, 2026-12-28, from the phases' review). "New account" on Home starts another with a new ticket. | A ticket that makes as many as asked, until its hour is up: someone whose first answer was lost, and who edits the address before pressing again, would own two accounts and know of one. |
+| D26 | **The server finishes a signup even when the browser has gone** (Claude, 2026-12-28, from the phases' review). Cloudflare cancels a request's work when its browser disconnects, unless the Worker hands that work to `waitUntil`. | Relying on the second press alone: one that lands while the first is clearing would lose its certificate order, and the wait would end at DI19's message. Each mesh node remembering which founding cleared it: a value kept for good in every account and app, for a press that has to land while the first is still working. |
 
 **The words D20 approves.** The build applies them in the step that adds the form, so that the docs never describe code that is not there.
 
@@ -296,15 +308,17 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
 - **The work this builds on is committed first, as a commit of its own.** `/home` and the avatar menu are in this checkout and not in git (§ *Current state*).
 - **"The auth lane" is `packages/mesh/test/auth`,** which runs the real Registry and the real routes. "The page tests" are `apps/nebula/test/frontend`, and "the baseline lane" is `apps/nebula/test/test-apps/baseline`.
 - **A lane is right where time has to pass.** The auth lane moves the clock for a ticket's hour and a report's week. No scenario can wait for either.
-- **An app's host answers at once on a local stack,** so nothing there waits for a certificate. A scenario makes the wait by failing the page's requests to that host in the browser, which is what a browser meets before the certificate is served. Phase 8 meets the real wait.
-- **Each phase runs the scenarios its change touches, and no full sweep.** Phase 8 has the one full local sweep.
+- **An app's host answers at once on a local stack,** so nothing there waits for a certificate. A scenario makes the wait by failing the page's requests to that host in the browser, which is what a browser meets before the certificate is served (Q9). Phase 8 meets the real wait.
+- **Each phase runs the scenarios its change touches, and no full sweep.** Phase 5 changes the login nearly every scenario uses, so it ends with `drive.ts all --fast`. Phase 8 has the one full local sweep.
+- **A phase that changes source ends with `npm run type-check`.** Neither vitest nor Studio's build checks a type, so nothing else notices one that is wrong.
+- **A phase that changes markup runs the audits for it:** `audit:classes` and `audit:drawn` in `apps/nebula-studio-ui`, `audit:vapor` in `apps/nebula`, and `audit:ui-copy` at the root.
 - **Each scenario limb has its own mutation check** (`live-scenarios.md`). The mutation notes below name the ones that matter most.
 - **No handle from this file ships in source.** Each phase ends with this over the source files it changed, and a look at each hit: `grep -nE '\b(DI|[SDQCBG])([1-9][0-9]*)\b|\bPhase[ -][0-9]+\b|\bChild [0-9]+\b'`.
 - **The commands below were run on 2026-12-28, before phase 1.** A command said to print nothing after its phase prints something today, so it can fail:
 
   ```sh
   # pages: a page's path written by hand
-  grep -rnE "(href=\"|leaveTo\(['\`]|platformUrl\(['\`]|platformOrigin( \?\? '')?\})/|=== '/home'|scopeUrl\([^)]*, ?['\`]/\?" \
+  grep -rnE "(href=\"|platformOrigin( \?\? '')?\})/|(leaveTo|platformUrl)\([^)]*['\"\`]/|=== '/home'|scopeUrl\([^)]*, ?['\"\`]/\?" \
     apps/nebula-studio-ui/src apps/nebula/src packages/mesh/src packages/resources/src \
     --include='*.ts' --include='*.vue' | grep -vE 'platform-embed|refresh-token'
   # claim-code: the old claim, in code and tests
@@ -321,158 +335,225 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
 
   | Phase | Command | Lines today |
   |---|---|---|
-  | 1 | `pages` | 25, in 11 files |
+  | 1 | `pages` | 29, in 12 files |
   | 5 | `claim-code` | 152, in 35 files |
   | 5 | `claim-docs` | 6, in `raw-comm.md`, `auth.md` and `auth-flows.md` |
   | 5 | `claim-private` | 7, in `auth-registry.ts` and `parse-id.ts` |
   | 7 | `words` | 2, in `ConsentModal.vue` and `HomeScreen.vue` |
 
-  `audit:urls`, `audit:dep-direction`, `audit:act-readers`, `audit:ui-copy` and `audit:roadmap-ids` pass today, and have to stay so.
+  These audits pass today, and have to stay so. At the root: `audit:dep-direction`, `audit:act-readers`, `audit:do-http`, `audit:ui-copy` and `audit:roadmap-ids`. In `apps/nebula-studio-ui`: `audit:urls`, `audit:classes` and `audit:drawn`. In `apps/nebula`: `audit:vapor`. `audit:mesh-vocab` fails today on one line of another task file, `rm28-time-series-cube.md`.
 
   The scenarios and suites are not run here. Four of the scenarios are new: `waiting-page`, `whose-account-it-will-be`, `someone-else-asked-for-it` and `home-asks-the-app`.
 
 1. **Every page is declared once, and nothing links to a page that is not.** *Builds DI13 and DI14 · D7, D8 and D19. Does G9, and removes B4.* Nothing a person sees changes.
-   - **The list** is a new file in `packages/mesh/src/auth`, exported from `@lumenize/mesh/client` so that a page's bundle takes in nothing else. It holds the pages the platform host serves today. Mesh's router makes its `GET` rows from it, and `routeAuthRequest` decides from it which paths are its own. So do `entrypoint.ts` and `vite.config.ts`. `HOME_PATH`, `ARRIVAL_PATH` and `SIGNUP_PATH` go.
+   - **The list** is a new file in `packages/mesh/src/auth`, exported from `@lumenize/mesh/client` so that a page's bundle takes in nothing else. It holds the pages the platform host serves today. Mesh's router makes its `GET` rows from it, and `routeAuthRequest` decides from it which paths are its own. So does `entrypoint.ts`. In `vite.config.ts`, the middleware that serves those pages becomes an exported function of the list, in place of the pattern it matches today. `HOME_PATH`, `ARRIVAL_PATH` and `SIGNUP_PATH` go.
    - **The screens:** `SCREENS` in `auth/routes.ts` becomes a table keyed by the page's name, so a page with no screen does not compile.
-   - **The links:** `platformUrl` takes a page's name. `scopeUrl` takes a page of ours on that host and, if wanted, one of the dialogs in `FLAGS`. A path that comes from the server, such as a link's `redirect`, keeps going to `leaveTo` whole. `noAppResponse` in `serve.ts` spells its menu's links from the list too, and so do the sign-in and sign-out moves in `mesh-client.ts` and `create-nebula-client.ts`.
-   - **`audit:urls`** also fails on the path of a declared page written as text, in Studio's templates, in its code and in `serve.ts`. A `POST` to a route is no link, so it is left alone.
+   - **The links:** `platformUrl` takes a page's name and any value that page declares for its query: `return_to`, `token` and `everywhere`. The login page also declares `create`, which goes in phase 4 with the form it opens. `scopeUrl` takes a page of ours on that host and, if wanted, one of the dialogs in `FLAGS`. A path that comes from the server, such as a link's `redirect`, keeps going to `leaveTo` whole. `noAppResponse` in `serve.ts` spells its menu's links from the list too, and so do the sign-in and sign-out moves in `mesh-client.ts` and `create-nebula-client.ts`.
+   - **`audit:urls`** also fails on the path of a declared page written as text where a link goes: an `href`, or an argument of `leaveTo`, `platformUrl` or `scopeUrl`, in any quote style. `/` is a page too, so a rule about text anywhere would match nearly every line. It reads Studio's templates and code, as today, and now `serve.ts`. A `POST` to a route is no link, so it is left alone.
    - **Success criteria (capable of failing):**
-     - `npm run audit:urls` passes, and fails on each of these when it is added to a file: `href="/auth/login"` in a template, `leaveTo('/auth/logout')` in code, and `/home` in the Worker's own HTML. Its `--selftest` feeds it all three. Today it passes on every one.
-     - A type test holds that `platformUrl('/auth/login?create')`, `platformUrl('sign-up')` and a screen table with one page missing are each refused.
-     - A test adds a page to a copy of the list and finds it in the router's rows and in the dev server's. It is a lane test, since it asks about a table and no running system.
+     - `npm --prefix apps/nebula-studio-ui run audit:urls` passes, and fails on each of these when it is added to a file. Today it passes on every one. A `--selftest`, which is new, feeds it all four:
+       - `href="/auth/login"` in a template
+       - `leaveTo('/auth/logout')` in code
+       - `platformUrl(everywhere ? "/auth/logout?everywhere=1" : "/auth/logout")`, as `App.vue` has it now
+       - `/home` in the Worker's own HTML
+     - `npm run type-check` reads a new file, `apps/nebula/test/frontend/platform-pages.types.ts`, shaped like `packages/resources/test/transaction-outcome.types.ts`. It holds that `platformUrl('/auth/login?create')`, `platformUrl('sign-up')` and a screen table with one page missing are each refused. Vitest strips types, so an ordinary test of this would pass whatever they said.
+     - A test adds a page to a copy of the list and finds it in the router's rows, and in what the dev server's exported function serves. It is a lane test, since it asks about a table and no running system. `grep -n AUTH_SCREEN_PATHS apps/nebula-studio-ui/vite.config.ts` prints nothing, so the config has no second list.
      - No page's path is written out by hand: `pages` prints nothing.
-     - `every-page-has-a-way-out`, `auth-pages-render` and `logout-everywhere` pass, and `npm run audit:dep-direction` passes.
-   - **Mutation note:** taking `/home` out of the list reds `every-page-has-a-way-out` and fails the build of Studio's pages. Putting the old regex back in `vite.config.ts` reds the test of the dev server's rows.
+     - `every-page-has-a-way-out`, `auth-pages-render`, `logout-everywhere` and `home-lists-every-profile` pass. The last one compares two links with their exact text, which changes here because `platformUrl` spells the whole address.
+   - **Mutation note:** taking `/home` out of the list reds `every-page-has-a-way-out` and `npm run type-check`. Leaving a page out of what the dev server's function matches reds its test.
    - **Standing guidance:** `ui-routing.md` says where a page is declared, what `platformUrl` and `scopeUrl` take, and what the audit now refuses.
 
 2. **A new app has a page to wait on.** *Builds DI9, DI15, DI16, DI17 and DI19 · D12, D13, D14 and D15 · RM269 and RM270. Proves C7 and C8, answers B3, and does G10 for every app after the first.* Signup leads here from phase 3.
    - **The page** is `/setup/{app}` on the account's host, declared in Nebula's list of pages. The account's page draws it, with the picture upload, the `_About` save and the Profile save that `App.vue` already has.
+   - **The app in the path is read as one slug.** It is decoded and has to pass `isValidSlug`. Anything else gets "no such app" before any host is spelled, a broken escape such as `/setup/%` included. Without that, `/setup/example%2Fx.evil` would spell a link to another site.
+   - **Whether the app exists is asked of the Registry,** through `client.scopes.expand` and page by page, before any call to the app's mesh node. A call to a name nobody claimed would create that mesh node.
    - **Who sends people there:** "+ App", an app's row on the account's page, and Home. Each asks the app's host first, and goes straight to Studio when it answers.
    - **One function decides when a host is ready,** `waitUntilHostAnswers`, and `HostWait` uses it as this page does. It wants several answers in a row, with a short gap after an answer and today's two seconds after a miss, so an app that has been up for weeks opens in about a second. One miss starts the count again. `apps/nebula/harness/lib/wait-for-host.ts` follows the same rule, so a deployed scenario no longer leaves on one answer. After ten minutes it says so and keeps asking.
-   - **`nameNewApp` goes.** Every write of an `_About` starts from the version that is stored, as `saveAbout` does. The first write to a new app may arrive before its page has read one, so it reads first.
+   - **`nameNewApp` goes, and `saveAbout` takes the mesh node to write to.** That is the page's own for the account's parts. For the app's parts, and for "+ App", it is the app's Galaxy, through `client.at` as `nameNewApp` does today. Every write starts from the version that is stored. The first write to a new app may arrive before its page has read one, so it reads first.
    - **The one address to write to** when setup goes wrong is a constant beside the page's words (Q8).
    - **Success criteria (capable of failing):**
      - A new container-free scenario, `waiting-page`, with a real login and the app's host failing as the preamble says. The founder presses "+ App", gives a name, and lands on `/setup/{app}`. A logo and a description saved there are read back from the app's `_About`, beside the name. The record of each names the founder.
      - In it, the host starts to answer. With nothing typed, Studio opens by itself. With a description typed and not saved, the page stays for ten seconds and offers both buttons. "Save and open Studio" stores the text, and "Open Studio without saving" does not.
-     - In it, the host answers twice, fails once, and then answers. The page does not leave on the first two.
+     - In it, the host answers twice, fails once, and then answers. The page does not leave on the first two. Each limb that fails or holds a request asserts how many, as Q9's paragraph says.
      - In it, a picture that is still uploading keeps the page from leaving.
      - In it, a page loaded again offers only what is still empty. A second app's page does not offer the account's logo once there is one.
      - In it, `/setup/nothere` says that there is no such app and links to the account's page. A refused save keeps what was typed and says so beside its part.
      - In it, someone invited to the app alone presses its row on Home and gets the plain wait, on the platform host.
-     - The page tests move the clock past ten minutes. Both waits say that setup has gone wrong, go on asking, and wait for a press if the host then answers. This is a lane test because ten minutes have to pass.
+     - `host-wait.test.ts` in the page tests moves the clock past ten minutes, and holds when the wait has gone wrong and that a late answer waits for a press. Its two tests of today expect one answer to be enough, and `shared-app.test.ts` expects three probes, so all three change. This is a lane test because ten minutes have to pass.
+     - `apps/nebula/test/chromium/host-wait.test.ts` holds what both waits draw after ten minutes, with the clock moved. `npm test` does not run that project, so the phase runs `npx vitest --run --project chromium` in `apps/nebula`.
+     - `view-state.test.ts` refuses `/setup/example%2Fx.evil`, `/setup/crm.dev` and `/setup/%`. It is a lane test, since it asks about a parser.
+     - `studio-overlays-by-url` passes. It waits today for `HostWait` on the account's page after "Create", and that wait is now this page.
      - `home-logic.test.ts` holds where each kind of person is sent, since it is a table.
    - **Mutation note:** leaving on the first answer reds the limb with one failure. Writing `{ name }` as the whole `_About` erases the logo. Reading "nothing unsaved" from the text fields alone lets the page leave during an upload.
-   - **Standing guidance:** ADR-021's sentence on the wait for a new account's first app moves with phase 3, which is what moves that wait. Rows RM269 and RM270 leave the backlog, and RM272 names this page as its place.
+   - **Standing guidance:** `live-scenarios.md` gains Q9's paragraph, once Larry has said yes. The Galaxy bullet of `website/docs/nebula/auth-flows.md` says that the account's page counts the seconds, and now names this page. ADR-021's sentence on the wait for a new account's first app moves with phase 3, which is what moves that wait. Rows RM269 and RM270 leave the backlog, and RM272 names this page as its place.
 
-3. **One form founds an account, and submitting it is the acceptance.** *Builds DI3, DI4, DI5, DI6, DI8's first two and its tenant line, and DI18 · D2, D3, D5, D20, D21 and D22. Proves C2 and C6, and does G2, G3 and G4's first half. Removes B1.* A person gets to the form as they do today, by typing a new email on the login page. Phase 4 adds the other ways.
-   - **The stored shapes** all change here, in migrations 28 and up. `MagicLinks.purpose` admits `signup`, and a link's row records when it was reported. A ticket's row records the account it made.
-   - **The Registry's `claimUniverseWithTicket` does DI5's step 1 in one transaction:** the checks and the cap, the three scopes, the membership, its acceptance, the ticket's record of the account, and the cancelling of the email's other tickets and unused signup links. The acceptance is the same code `acceptMembership` runs, with `'signup-ticket'` as its credential, so there is still one writer. Every refusal is a typed result, and `SIGNUP_REFUSALS` holds its words.
-   - **The Worker then does steps 2 to 6 in order,** through `settleAcceptance` where it already does them. The clearing and the certificate order stay the hooks they are.
-   - **A held name** is a value in the own storage of the account's or the app's mesh node, with the `sub` of the person who typed it. A new hook in `ScopeLifecycleHooks` leaves it, through a `@rawRpc()`-decorated method on each class. A `@mesh()`-decorated method gives it back to that `sub` and to nobody else. When asked, the node reads its own `_About` first. If that has a name, it drops the held one and gives back nothing.
-   - **Who asks for a held name:** the waiting page, the account's page and Studio, each only when the `_About` it has loaded has no name. Each saves it with the person's own token. Their `?about` form opens by itself only when nothing is held.
+3. **One form founds an account, and submitting it is the acceptance.** *Builds DI3, DI4, DI5, DI6, DI8's first two and its tenant line, and DI18 · D2, D3, D5, D20, D21, D22, D25 and D26. Proves C2 and C6, and does G2, G3 and G4's first half. Removes B1.* A person gets to the form as they do today, by typing a new email on the login page. Phase 4 adds the other ways. The login page's "Create a new account" and `claim-universe` go on working beside it until phases 4 and 5 take them out.
+   - **The stored shapes** all change here, in migrations 28 and up. `MagicLinks.purpose` admits `signup`, which needs the table dropped and created again, since SQLite cannot change a `CHECK`. A link's row records when it was cancelled and when it was reported. A ticket's row records the membership, the account and the app it made.
+   - **`POST /auth/signup-ticket/read`** answers with the email and the nickname on file, and is the first of phase 4's routes. The ticket's cookie is hidden from the page, so without it the form could not show or send the email. `turnstile-by-credential.test.ts` lists it with its credential.
+   - **The Registry's `claimUniverseWithTicket` does DI5's step 1 in one transaction:** the checks and the cap, the three scopes, the membership, its acceptance, the ticket's record of what it made, and the cancelling of the email's other tickets and unused signup links.
+     - **The acceptance is the same code `acceptMembership` runs,** so there is still one writer. Its synchronous part becomes a private method that both call inside their own `transactionSync`. Its credential here is `'signup-ticket'`, and it marks the email as proved. `#convergePendingClaims` awaits, so both run it after that transaction, until phase 5 deletes it.
+     - **The cap is checked before the first write,** so it compares with `>=`, as `createGalaxy` does. `acceptMembership` compares with `>`, because it counts a claim's app already written. An email with no row owns nothing.
+     - **Every refusal is a typed result,** and `SIGNUP_REFUSALS` holds its words. `galaxy_cap` and a missing or wrong email are new. So is a blank name, which the Worker refuses before it calls.
+     - **A ticket whose account is gone is refused as expired.** Its owner deleted the account within the hour.
+   - **The Worker then does steps 2 to 5 in order,** through the half of `settleAcceptance` that carries out an acceptance's answer, which is split from the half that asks for one. The clearing and the certificate order stay the hooks they are. The scopes come from the Registry's answer and never from the form, so an app address edited since the first press changes nothing. The whole run is handed to `waitUntil`, imported from `cloudflare:workers` because the route table is built once and has no request's context.
+   - **The answer** names the account and the app, and the page spells the waiting page from them. It sets the account's refresh cookie and leaves the ticket's cookie, since a second press needs it.
+   - **A held name** is a value in the own storage of the account's or the app's mesh node, with the `sub` it was typed for. The Resources plane keeps it, since both classes compose one.
+     - **Left** by a new hook in `ScopeLifecycleHooks`, through a `@rawRpc()`-decorated method on each class. It holds nothing where the `_About` already has a name. A failure is logged as an error and never thrown, as the certificate's wake is. Three files implement those hooks: `scope-lifecycle-hooks.ts`, and `test-worker-and-dos.ts` and `test-auth.ts` in Mesh's tests.
+     - **Given back** by a member of the plane's `requests`, behind the `@mesh()`-decorated `resources` getter both classes have. It answers only the `sub` stored with the name, and tells everyone else, an admin too, that nothing is held. `galaxy-resource-surface.test.ts` gains it.
+     - **Dropped** as an `_About` with a name commits, in the plane's own commit path.
+   - **Who asks for a held name:** the waiting page, the account's page and Studio, each only when the `_About` it has loaded has no name. Each saves it with the person's own token. Their `?about` form opens by itself only once the answer is that nothing is held, or the question failed. That decision is in `about-form.ts`, with the ones it has. If someone else saved a name first, the held one's save is refused as a conflict and the page shows theirs.
+   - **Logging out** ends the ticket in this browser, whether or not a refresh cookie came with it. Today `handleLogout` asks the Registry for nothing without one.
    - **The form** is `SignupScreen.vue`, with the names, the addresses `slugFromName` makes from them, and DI8's words. DI8's words stand in one module beside the labels Account, App and Tenant.
    - **Success criteria (capable of failing):**
      - `signup-to-first-app` is rewritten around the new form, in a real browser with its real cookie. A new person types one email, presses the link's button, and fills in the one form. They land on the waiting page and then in Studio, and no other form or dialog is shown to them. The account's name, the app's name and the nickname are each read back where they show, and each name's record holds that person's own claims.
      - In it, "Northwind Traders" fills in `northwind-traders`. An address the person then edits does not follow the name again.
      - In it, the page is closed as the form's answer arrives. The person opens the account's page, and then Studio, and is asked for no name.
-     - In it, each refusal of DI18 leaves every field as it was. An address held by someone else is one of these, with the holder's invited member as the person refused.
-     - In the auth lane, the same ticket sent twice gives one account, a session each time, and one clearing. Another ticket for that email gets "You already have this account" and no `Set-Cookie`. The hooks are recorded, since a Worker that dies between two steps can't be made in a scenario.
+     - In it, these refusals leave every field as it was: an address someone else holds, an address that cannot be used, and a ticket for another email than the form shows. The person refused the first one is an invited member of that account.
+     - In it, the waiting page's socket is stalled before the save of a held name is answered, by the stall form of `holdFrames`. The app's host answers meanwhile, and the page stays until the save lands.
+     - In it, a second tab saves the account's held name while the waiting page's frames are held, so the page's own save is refused as a conflict. It shows the name and opens no form.
+     - A page test holds DI18's words for every refusal, the expired ticket and the cap included. It is a table, and the scenario would need an hour for one and twenty apps for the other.
+     - In the auth lane, the same ticket sent twice gives one account, a session each time, and one clearing. The second time it names another app, and the certificate and both names still go to the first one. With another address for the account it is refused, and no second account exists. The hooks are recorded, since a Worker that dies between two steps can't be made in a scenario.
+     - In the auth lane, two tickets were taken before the account was made. The one that was not used is refused as expired. A third, issued by the Registry afterwards, gets "You already have this account". Neither answer has a `Set-Cookie`. No route gives a founded email a ticket until phase 4, so this test calls `issueSignupTicket` itself.
      - In the auth lane, the Worker fails after each of steps 1 to 5 in turn. The same form sent again ends with the person signed in, the certificate ordered and both names held. It does no second clearing.
-     - In the auth lane, someone who owns as many apps as one person may is refused, and no row is written. So is a form whose email is not the ticket's.
+     - In the auth lane, the first press is held inside its clearing while a second one runs to its end. When the first is let go, both names are held and the certificate was ordered after the clearing.
+     - In the auth lane, the acceptance is made to fail inside the transaction, by a SQL trigger on `Memberships` that raises when `acceptedAt` is set. No scope or membership is left and the ticket still works, so the same form sent again founds the account.
+     - In the auth lane, someone who owns as many apps as one person may is refused, and someone one short of that is not. A form is refused when its email is not the ticket's, when it names no email, and when any of its three names is blank. No refusal leaves a row.
+     - In the auth lane, the email reads as proved once the account is made, and not before.
      - In the auth lane, a ticket works at 59 minutes and not at 61. Logging out ends the ticket this browser holds, with no refresh cookie sent. "Log out everywhere" ends a ticket held in another browser.
-     - In the baseline lane, a second admin of the account asks for the held name and gets nothing. After either of them saves a name, the first person gets nothing too. It is there because the second admin has to ask between the signup and the save.
+     - In the baseline lane, a second admin of the account asks for the held name and gets nothing. After either of them saves a name, the first person gets nothing too, even once a later save clears it. It is there because the second admin has to ask between the signup and the save.
+     - `pages-ask-for-names` passes, since this changes when the `?about` form opens by itself.
+     - These drove the old form, and are rewritten with their reason in the commit:
+       - `certificate-wake` limb 2 and `claim-lifecycle` limb 6, which send the ticket's form and then press Accept on Home. No Accept follows it now, so the first asserts the wake that the form itself caused.
+       - `signup-one-email` limb 5.
+       - In Mesh's tests, `signupClaim` in `test-helpers.ts`, the `claim` of `signup-ticket-and-coming-soon.test.ts`, and the cases that use them.
      - In the auth lane, the log's record of the acceptance names the email, the membership and the credential, and holds no `recordedClaims`.
-   - **Mutation note:** clearing after step 5 loses both names. Taking the email from the form founds an account for someone else's mailbox. Answering "resumed" for any membership at the address signs an invited member in. Giving a held name to anyone with dominion reds the baseline test. Removing the `transactionSync` leaves scopes behind when the acceptance throws.
-   - **Standing guidance:** D20's words go into ADR-012, `docs/vision/auth.md` and `security.md`. ADR-021's sentence says that the wait runs on the account's host. Row RM13 says where a founder's nickname comes from now.
+   - **Mutation note:** clearing after step 5 loses both names. Taking the email from the form founds an account for someone else's mailbox. Answering "resumed" for any membership at the address signs an invited member in. Giving a held name to anyone with dominion reds the baseline test. Removing the `transactionSync` reds the test with the trigger. Taking the app from the form reds the ticket sent twice. Leaving a held name out of what the page counts as unsaved reds the stalled save.
+   - **Standing guidance:** D20's words go into ADR-012, `docs/vision/auth.md` and `security.md`. ADR-021's sentence says that the wait runs on the account's host. `website/docs/nebula/auth-flows.md` says twice that a signup by ticket is accepted on Home, which stops being true. Row RM13 says where a founder's nickname comes from now.
 
-4. **Every way in leads to that form, and it always shows whose account it will be.** *Builds DI1, DI2, DI20, DI21, DI22, DI24, DI25 and DI26 · D4, D9, D16 and D17. Proves C4, and does G1 and G5.* The "Create a new account" half of `LoginScreen.vue` goes here. Its server half goes in phase 5.
-   - **New routes under `/auth/`,** each with one credential:
+4. **Every way in leads to that form, and it always shows whose account it will be.** *Builds DI1, DI2, DI20, DI21, DI22, DI24, DI25 and DI26 · D4, D9, D16 and D17. Proves C4, and does G1 and G5.* The "Create a new account" half of `LoginScreen.vue` goes here, and the login page's `create` value with it. Its server half goes in phase 5.
+   - **`signUpInBrowser` in `apps/nebula/harness/lib/browser.ts` moves first.** It presses the button this phase removes, and about a dozen scenarios sign up through it. It goes through the new form and ends in Studio, as today. Three of them pass `later` to get an account and an app with no name: `pages-ask-for-names`, `studio-shows-names` and `escape-closes-dialogs`. The form requires both names, so for them the helper saves each `_About` again without one, through the owner's own Client.
+   - **New routes under `/auth/`,** each with one credential. The rate limiter and the same-origin rule guard every one, as they guard today's:
 
      | Route | Credential | What it does |
      |---|---|---|
      | `POST /auth/email-signup-link` | none, so Turnstile | Mails a signup link, and answers the same for every email |
      | `POST /auth/signup-ticket/from-link` | the link's token | Gives a ticket, and refuses every kind of link but `signup` |
      | `POST /auth/signup-ticket/from-session` | one refresh cookie, named by its scope | Gives a ticket for that membership's email |
-     | `POST /auth/signup-ticket/read` | the ticket | Answers with the email, the nickname on file and the accounts it founded |
+     | `POST /auth/signup-ticket/read`, from phase 3 | the ticket | Gains the accounts the email founded, and whether the ticket has made its own |
      | `POST /auth/signup-ticket/drop` | the ticket | Ends it and expires the cookie |
 
    - **`from-session` refuses a session that someone else opened,** by the stored record's `actor`, and accepts one whose membership is still pending. It takes the cookie from `membershipCookie`, as Home's Accept does.
+   - **Each trade is one call to the Registry,** which checks the link or the session and writes the ticket with no `await` between. The Worker makes the ticket and sends its hash. Between two calls, a report or a "Log out everywhere" could cancel every ticket and then see one written.
+   - **No route takes another kind's link.** `lookupLink` and `consumeLink` refuse a `signup` link with a reason of its own and leave it unspent. So opening a signup link never makes the superuser's first membership either, as a sign-in link does.
+   - **The accounts an email founded** are the universes where it holds an accepted admin membership that nobody invited it to. The platform's own scope is not one, and neither is a tenant's Star.
+   - **Home's summary names an email beside each membership it lists.** Its groups are Profiles today, and a membership waiting to be accepted is only a scope, so neither says which email to found with. The Registry looks it up by `sub`.
    - **The page asks in DI21's order:** the link's token if the URL holds one, then the ticket, and then Home's summary, to learn which emails are signed in. A function works out which view to draw from those answers, and the template draws what it says.
-   - **"New account" on Home** makes the trade as it is pressed, for the group it stands in, and then goes to the page.
-   - **The email:** `EmailMessage` gains a `signup` kind, with a subject, a body and a message for a failed send of its own. Its link is `/auth/signup?token=…`. `extractMagicLink` in `tooling/email-test` finds that link as well as today's.
+   - **"New account" on Home** makes the trade as it is pressed and then goes to the page. With several emails signed in, it drops any ticket and lets the page ask.
+   - **The email:** `EmailMessage` gains a `signup` kind, with a subject, a body and a message for a failed send of its own. Its link is `/auth/signup?token=…`. `extractMagicLink` in `tooling/email-test` finds that link as well as today's. It is sent through `#deliverMagicLink`, which stays the one place that hands a link back in test mode, and it names `SCOPELESS_INSTANCE_TAG`.
    - **Success criteria (capable of failing):**
      - `signup-one-email` is rewritten. A new person gives an email and nothing else, gets one letter, and opens it straight onto the form. The token is out of the address bar and out of the browser's history. Loading the page again keeps the form. No second letter comes.
      - In it, opening the link three times leaves it working, and no account, membership or proved email exists until the form is sent. Afterwards the link opens DI26's line, with a link to the account for the browser that is signed in.
-     - A new scenario, `whose-account-it-will-be`, with two real mailboxes. Someone signed in presses "New account" on Home and founds a second account with no second letter. Their first tab is still signed in as before.
+     - A new scenario, `whose-account-it-will-be`, with two real mailboxes. Someone signed in presses "New account" on Home and founds a second account with no second letter. The tab on their first account then refreshes its token and gets the same `sub` as before.
      - In it, two emails are signed in and neither has a ticket. The page lists both, and picks neither.
      - In it, a signup link for the second email is opened in another tab. The first tab's form then says whose page it was, and founds nothing.
-     - In it, "Use a different email" goes to the email field, and every tab stays signed in.
+     - In it, "Use a different email" goes to the email field and drops the ticket. A tab on each account still refreshes to the `sub` it had.
      - In it, someone invited to an app presses "New account" and reads DI24's heading above the form.
      - In it, an email that is an account's admin gives a ticket from its signup link. The answer sets no refresh cookie, and the form names the account it founded.
      - In the auth lane, `from-link` refuses a sign-in link, an invitation and a claim's link, and the sign-in route refuses a signup link. None of them is used up by it.
-     - In the auth lane, `from-session` refuses a persona's session under any cookie name. `turnstile-by-credential.test.ts` lists each new route with its credential.
-     - In the auth lane, `email-signup-link` gives the same answer to a stranger, to a member and to the superuser.
+     - In the auth lane, `from-session` refuses a persona's session under any cookie name. It takes one whose membership is still pending, and leaves that membership pending. `turnstile-by-credential.test.ts` lists each new route with its credential.
+     - In the auth lane, each trade's Registry method is called with a link that was just cancelled, or a session that was just logged out. It refuses and writes no ticket.
+     - In the auth lane, `email-signup-link` gives the same answer to a stranger, to a member and to the superuser. Trading the superuser's signup link leaves no `_platform` membership.
+     - In the auth lane, `read` lists no account for the superuser or for a tenant's founder, one for an account's founder, and none for an admin that founder invited.
+     - In the auth lane, Home's summary gives the email of each membership, for two emails in one account and for a browser whose one membership is pending.
      - The page tests hold which view is drawn for each set of answers, since it is a table.
-     - `auth-pages-render`, `failed-send-says-try-again`, `links-sign-nobody-in` and `links-sign-in-once` pass.
-   - **Mutation note:** letting `from-link` take a sign-in link reds its lane test. Leaving out the email the form shows lets the second link's email found the first tab's account. Reading the session before the ticket reds the limb where the last press decides.
+     - `failed-send-says-try-again` gains a limb for the signup letter, whose failed send says so and whose second try works once mail does.
+     - `home-lists-every-profile` presses "New account" where it follows a link today, and its sign-in page control moves off the fields that go.
+     - `auth-pages-render` limbs 1 and 2 open the half of the login page that goes, and draw the signup page's two views instead.
+     - It passes, and so do `links-sign-nobody-in`, `links-sign-in-once` and every scenario that signs up through `signUpInBrowser`. `grep -rln signUpInBrowser apps/nebula/harness/scenarios` lists them.
+   - **Mutation note:** requiring an accepted membership in `from-session` reds its pending case. Letting `from-link` take a sign-in link reds its lane test. Leaving out the email the form shows lets the second link's email found the first tab's account. Reading the session before the ticket reds the limb where the last press decides.
 
 5. **Nobody can hold an address with an email that is not theirs.** *Finishes D4. Proves C1 and C3, and removes B2.* `POST /auth/claim-universe` goes, with everything that existed only for it.
-   - **The shared helpers move first,** each in one place: `requestUniverseClaim` in `apps/nebula/test/lib/email-login.ts`, and `claimUniverse` in `packages/mesh/test/auth/test-helpers.ts`. Each asks for a signup link, trades it and sends the form. Most callers then need no change. A run on one test file and one scenario comes before the rest.
-   - **What goes from the Registry:** `claimUniverse`, `#convergePendingClaims`, `#isUniverseAccepted`, the Universe's half of `#pendingFounderRefusal`, and the use of `#resumeClaimIfOwner` for a Universe. `claim-star` keeps all it uses.
-   - **A test that only ever described an account nobody had accepted goes too.** The builder lists each one in the commit, with the reason. A test that covered something more keeps that part.
+   - **The shared helpers move first.** Today each one posts the claim and hands back its link, for the caller to accept. Submitting the form is the acceptance, so there is no link to hand back. The new ones ask for a signup link, trade it, send the form, and hand back the session:
+     - In `apps/nebula/test/lib/email-login.ts`, a helper that founds an account takes the place of `requestUniverseClaim`. `provisionAndLogin` uses it, and so do nearly all scenarios through that.
+     - In Mesh's `test/auth/test-helpers.ts`, `foundUniverse` does it itself, so its many callers need no change. `claimUniverse` goes, and so do its namesakes in `apps/nebula/test/test-helpers.ts` and `scope-names.test.ts`.
+     - `packages/mesh/test/browser/auth-bootstrap.ts` posts the claim itself, and moves too.
+     - A run on one test file and one scenario comes before the rest.
+   - **What goes from the Registry:** `claimUniverse`, `#convergePendingClaims`, `#isUniverseAccepted`, the Universe's half of `#pendingFounderRefusal`, and the use of `#resumeClaimIfOwner` for a Universe. The cap check in `acceptMembership` goes with them, and the `refused` answer it gives, since only an account's pending claim could meet it. `claim-star` keeps all it uses.
+   - **What a pending claim was used for in a test:**
+     - A test that wanted a founded account uses the helper.
+     - A test that wanted a membership still waiting to be accepted gets one from an invitation, or from `claim-star` where it has to be a founder's.
+     - A test that only ever described an account nobody had accepted goes. The builder lists each one in the commit, with the reason.
+   - **The scenarios that ask for a claim's letter themselves** each need more than the helper:
+
+     | Scenario | What it did | What it does now |
+     |---|---|---|
+     | `galaxy-cap` limbs 3 and 4, `links-sign-in-once` limb 3 | Accepts a claim past the cap, on the link's page and on Home | The form is refused at the cap, writes nothing and wakes nothing |
+     | `auth-pages-render` limbs 3, 4, 5 and 7 | Opens the consent card from a claim's letter | The card from a `claim-star` letter, the one kind of claim left |
+     | `claim-lifecycle` limbs 1, 2, 6 and 7 | An account pending, then accepted, then superseded | The Star's half of each, and the form's own record. Limb 7 goes, since nothing is superseded |
+     | `logout-ends-every-host`, `hosts-and-frames` | The superuser claims an account, and that link also gives them their `_platform` cookie | They found it through the form in the browser. Where a limb needs the `_platform` cookie, they then sign in by a sign-in link |
+     | `signup-one-email`, `links-sign-nobody-in`, `display-names-reach-subscribers` | People with accounts of their own, by a letter tagged with the account | The helper, or the form where the limb is about the page. A signup letter is tagged `_scopeless` |
    - **Success criteria (capable of failing):**
-     - `claim-docs` and `claim-private` print nothing. `claim-code` prints one line, the test below that asks for the 404. The generated `platform-embed.ts` is generated again first.
-     - `POST /auth/claim-universe` answers 404 on the platform host, as an unknown path does. That is in the auth lane, since it asks about the route table.
+     - `claim-docs` and `claim-private` print nothing. `claim-code` prints one line, the test below that asks for the 404. `grep -rn requestUniverseClaim apps/nebula packages --include='*.ts'` prints nothing outside `node_modules`. The generated `platform-embed.ts` is generated again first.
+     - `POST /auth/claim-universe` answers 404 on the platform host, as an unknown path does. That is in the auth lane, since it asks about the route table. `turnstile-by-credential.test.ts`, `route-guards.test.ts` and `entrypoint-routing-contract.test.ts` use this route as the one they know must exist, and take `claim-star` in its place.
      - `npm test` passes in `packages/mesh` and in `apps/nebula`, and each prints its count of test files, set against the count before this phase.
-     - The scenarios that named the route pass: `signup-to-first-app`, `signup-one-email`, `claim-lifecycle`, `build-box`, `passage-not-dominion`, `failed-send-says-try-again` and `turnstile-canary`. So does one that uses the shared helper and Docker, `first-app-built`.
+     - `drive.ts all --fast` passes, since this changes how nearly every scenario gets its account. Two more pass by name, because they need Docker: `build-box`, which names the route, and `first-app-built`, which uses the helper.
+     - `failed-send-says-try-again` fails a `claim-star` letter where it failed a claim's.
+     - `galaxy-reset.test.ts` passes. A fresh claim now leaves the app's name held, and a reset one holds none. So the test saves the name on both sides, as the waiting page does after a claim and the lease does after a reset. It then compares with each owner's `sub` replaced by a placeholder, as it replaces the app's name today.
      - An account whose only admin is demoted takes an invitation and a new app from the platform admin. Today it refuses both (RM273). It is in the auth lane, since no page demotes anyone.
      - `claim-lifecycle` still founds a tenant's Star by `claim-star`, and a Star nobody has accepted still refuses an invitation.
    - **Mutation note:** leaving the route's row in the table reds the 404. Taking the Star's half of `#pendingFounderRefusal` with the Universe's reds `claim-lifecycle`.
-   - **Standing guidance and rows,** all named in § *Relationships*: `docs/vision/auth.md`'s route table and the credential each route takes, with phase 4's routes in it. ADR-016 § *In scope today*. `raw-comm.md`'s line on the claims the router forwards. `website/docs/nebula/auth-flows.md`, whose first diagram is drawn again. Rows RM267, RM273, RM283, RM300 and RM303, `on-hold/turnstile-on-in-prod.md`, and the first invites in `roadmap-pre-alpha.md`.
+   - **Standing guidance and rows,** most of them named in § *Relationships*. In `docs/vision/auth.md`: the example under R1 that shows two routes, R4's list of which credential each route takes, and § *What authenticates each route*, all with phase 4's routes in them. ADR-016 § *In scope today*. `raw-comm.md`'s line on the claims the router forwards, which becomes one claim. `security.md`'s line on what calls `#deliverMagicLink`, which gains the signup letter's route. `website/docs/nebula/auth-flows.md`, whose first diagram is drawn again. Rows RM267, RM273, RM283, RM300 and RM303, `on-hold/turnstile-on-in-prod.md`, and the first invites in `roadmap-pre-alpha.md`.
 
 6. **Someone who never asked for our email can tell us.** *Builds DI23 · D18 and D23. Does G11.*
    - **The page** is `/auth/report?token=…`, in the list of pages. It drops the token from the address bar, and does nothing until its one button is pressed.
-   - **The route** is `POST /auth/report`, whose credential is the link's token. It reads the link's row however old it is. That read is its own, and no other route uses it, since every other one treats an expired link as absent.
-   - **The hourly sweep** keeps a signup or sign-in link's row for a week after it was asked for. An invitation's row goes when it expires, as today.
-   - **The line in both emails,** and the link beside the email on the form while the page still holds the token. The report's link must not be the one `extractMagicLink` finds.
+   - **The route** is `POST /auth/report`, whose credential is the link's token. It reads the link's row after it has expired, for a week from when it was asked for. That is `expiresAt` less the link's thirty minutes, which every kind but an invitation shares. The read compares the time itself and does not count on the sweep. It is its own read, and no other route uses it, since every other one treats an expired link as absent.
+   - **One transaction does all a report does:** it marks the link, cancels the email's unused links and its tickets, and hands back what to log. A link already marked changes nothing and logs nothing, and gets the same words.
+   - **An invitation is the one exception.** Its token gets the words for a link we do not know, and changes nothing. Every other kind can be reported, a tenant's `claim-star` letter included, since a stranger can cause that one too.
+   - **The hourly sweep** keeps every link's row but an invitation's for that week. An invitation's row goes when it expires, as today. The JSDoc on `#sweepAndRearm` says that nothing live reads a row it deletes, and now says why that is still so.
+   - **The line in every letter but an invitation's,** and the link beside the email on the form while the page still holds the token. The report's link must be neither the one `extractMagicLink` finds nor the one in the letter's auth-link header.
    - **Success criteria (capable of failing):**
      - A new scenario, `someone-else-asked-for-it`. A stranger types someone's email into the signup page. The person follows the letter's report link. Opening the page logs nothing and leaves the signup link working. Pressing the button stops the link, and stops the ticket already traded for it in the stranger's browser.
      - In it, the Worker's log has one line at error level with the email, when the link was asked for, and whether it was used. Pressing again adds none. The line holds no token and no URL.
      - In it, a sign-in email carries the same line, and an invitation does not. A report leaves an invitation to that email working.
+     - In it, a link that was already used is reported, and the page says to sign in and log out everywhere.
+     - In the auth lane, a link is reported, a new sign-in link is asked for, and the first link is reported again. The new link still signs in.
+     - In the auth lane, a report of a `claim-star` letter cancels its link. A report with an invitation's token changes nothing and logs nothing.
      - In it, the form's own "I didn't ask for this" opens the same page, and is gone after a reload.
-     - In the auth lane, a report works at six days and not at eight, for a link that expired after thirty minutes. That link still gives no ticket and signs nobody in. After the sweep at eight days its row is gone.
+     - In the auth lane, a report works at six days and not at eight, for a link that expired after thirty minutes. That link still gives no ticket and signs nobody in. The test at eight days runs before any sweep, and after one the row is gone.
      - Every existing scenario that reads a letter still opens the right link: `links-sign-in-once` and `invite-consent`.
-   - **Mutation note:** reporting on the page's `GET` reds the first limb. Reading through `lookupLink` makes the six-day report unknown. Sweeping on `expiresAt` alone does the same. Dropping the mark on the row logs twice.
-   - **Standing guidance:** rows RM284 and RM307 gain a few reports as their trigger. `docs/vision/auth.md`'s route table and `auth-flows.md` gain the route.
+   - **Mutation note:** reporting on the page's `GET` reds the first limb. Reading through `lookupLink` makes the six-day report unknown. Sweeping on `expiresAt` alone does the same. Leaving the week to the sweep reds the eight-day report. Dropping the mark on the row logs twice and stops the new link.
+   - **Standing guidance:** rows RM284 and RM307 gain a few reports as their trigger. R4 and § *What authenticates each route* in `docs/vision/auth.md` gain the route, and so does `auth-flows.md`.
 
 7. **Nobody is sent to an empty page, and an invitation says who and which email.** *Builds DI7, DI8's tenant line in App settings, DI10, DI11, DI12 and DI27 · D1, D10 and D11. Proves C5, and does G4's second half, G6 and G8.*
-   - **An app's host** answers `HEAD /` with 200 or 404, as it does now. It adds `Access-Control-Allow-Origin` with the platform host's origin and nothing else, on both answers. No credentials are asked for or allowed.
+   - **An app's host** answers `HEAD /` with 200 or 404, as it does now. It adds `Access-Control-Allow-Origin` with the platform host's origin and nothing else, on both answers. The value is the same for every asker, so it needs no `Vary`. No credentials are asked for or allowed.
+   - **Local vite must not add its own.** Where an answer has no such header, vite adds one that lets any local origin read it. A Worker that forgot the header would then pass here and fail deployed. So `vite.config.ts` sets `server.cors` to `false`.
    - **Home** asks each `.dev` workspace and tenant the person is a member of, all at once, each with a few seconds to answer. `/` and the link's page both decide through one function, from the memberships and the answers.
-   - **`ConsentModal.vue`** splits into the card, which holds the words and the button, and a `Modal` around it for Home. The link's page and the login page draw the card alone. The email comes from the link's lookup, and on Home from the group the row is in.
+   - **`ConsentModal.vue`** splits into the card, which holds the words and the button, and a `Modal` around it for Home. The link's page and the login page draw the card alone. The email comes from the link's lookup, and on Home from the summary (phase 4). The login page gets it from `POST /auth/pending-membership`, whose answer has no email today and gains it.
    - **`AppSettings.vue`** moves onto `Modal` and gains the tenant's explanation beside the list of them.
    - **Success criteria (capable of failing):**
      - A new scenario, `home-asks-the-app`, with two real logins. Austen's one membership is a `.dev` workspace with no build, and signing in leaves her on Home, with the row's words. The same is so when she accepts its invitation.
-     - In it, a build has landed, and `/` then takes her straight in. This half needs an app with a build, so it leases a kept one and declares `needsContainer`.
-     - In it, the app's host gives no answer. Home shows within a few seconds, says that it could not check, and the row still opens.
-     - In it, a page on another app's host asks the same `HEAD`, and the browser refuses it the answer.
+     - `app-chats-open`, which already builds an app and invites people to its `.dev`, gains the other half. One of them signs in with no page to return to, and `/` takes them straight in. The new scenario then needs no container.
+     - In it, the page's request to the app's host is held and gets no answer. Home shows within a few seconds, says that it could not check, and the row still opens.
+     - In it, another account's page asks the same `HEAD`, and the browser refuses it the answer. That page's own content policy lets it ask, so only the header can refuse. An app's page could not show this, since its policy stops the request first.
      - In it, someone who signs in from the app's own address goes back there, build or none.
+     - `invites-land-on-their-host` meets an invitation on the login page, and reads there which email was invited.
      - `invite-consent` finds the invitation on the link's page with no dialog role and nothing behind it, and on Home as a dialog with a name. Both say which email was invited, and both still say "(supplied by the sender)".
      - In it, a browser with no session for a waiting invitation reads "Sign in to accept". Pressing it ends, by a real letter, with the invitation accepted.
      - `words` prints nothing, and `npm run audit:ui-copy` passes. The builder also reads each "account" on these pages, as DI7 says.
-     - `serve-app.test.ts` holds the header on a 200 and on each 404. `home-lists-every-profile`, `invites-land-on-their-host`, `studio-app-settings`, `superuser-front-door` and `escape-closes-dialogs` pass.
-   - **Mutation note:** answering `*` lets the other app's page read the answer. Asking about a Studio host sends an app's admin to wait on Home. Leaving the time limit out leaves the page empty while a host hangs.
+     - `serve-app.test.ts` holds the header's exact value on a 200 and on each 404. `home-lists-every-profile`, `invites-land-on-their-host`, `studio-app-settings`, `superuser-front-door` and `escape-closes-dialogs` pass.
+   - **Mutation note:** answering `*`, or with the asker's own origin, lets the other account's page read the answer. Leaving the header off reds the first limb, once vite no longer adds one. Asking about a Studio host sends an app's admin to wait on Home. Leaving the time limit out leaves the page empty while a host hangs.
    - **Standing guidance:** `docs/vision/auth.md` and `auth-flows.md` say where a login lands. Row RM199 keeps what DI10 does not settle, and RM419 loses its two dialogs.
 
 8. **It works deployed, and the roadmap says what it changed.** *Proves what no local run can: a real certificate's wait, the pages' strict policy, and Workers KV.*
    - **Success criteria (capable of failing):**
      - `npm test` and `npm run type-check` pass at the repo root. `drive.ts all` passes locally, and a scenario that fails and then passes with nothing changed is reported as a flake.
      - `deploy-test.sh` ends with `Test worker live and matches HEAD`. The scenarios that phases 1 to 7 wrote or changed then pass deployed, named in one `drive.ts` command so that `--rerun` works. Before it starts, the builder counts the ones that claim an app, since each orders a certificate, and reads the orders line of the last deployed run.
-     - `waiting-page` and `signup-to-first-app` run deployed with no request failed by the scenario. Each prints how long the wait was, and Studio loads with no certificate error.
+     - `waiting-page` and `signup-to-first-app` run deployed with no request failed by the scenario. Each prints how long the wait was, and Studio loads with no certificate error. A limb that fails or holds requests runs on a local stack alone, and prints that it was skipped here.
      - No page logs a refusal by its content policy. The new `HEAD` from the platform host to an app's host is the one to watch.
      - A scenario that fails is run on the commit before this build, before it is called this build's.
      - `node scripts/issues.mjs --worker test-nebula --since <the pass's start>` shows no new issue but the reports that `someone-else-asked-for-it` made on purpose, or each one is explained.
      - Each row and file that § *Relationships* names says what is true now, or is gone where this task did all of it. `npm run audit:roadmap-ids` passes, and RM422 moves to the roadmap's list of what is done.
-   - **Then Larry walks through it by hand** on `lumenize-test.dev`, as he was doing when this began.
+   - **Then Larry walks through it by hand** on `lumenize-test.dev`, as he was doing when this began. He does it in a browser with no superuser session, since one of those is asked for both names again (DI5).
 
 ## Non-goals
 
