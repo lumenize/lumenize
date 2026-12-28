@@ -293,7 +293,7 @@ describe('every post ends up in the answers of one agent\'s post, and nobody pos
     await back(c);
     using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     expect((await replyTo(c.j, j1)).value).toEqual({ content: 'Your wishlist is built.', answers: [j1] });
-    expect(await answeredBy(c.j, sub.resourceIds!)).toEqual([[j1]]);
+    await vi.waitFor(async () => expect(await answeredBy(c.j, sub.resourceIds!)).toEqual([[j1]])); // `sub` can hear a reply after `replyTo` has read it
     c.dispose();
   });
 
@@ -315,7 +315,7 @@ describe('every post ends up in the answers of one agent\'s post, and nobody pos
     using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
     expect(turnLines(scope, 'turn started')).toHaveLength(1);
     expect((await replyTo(c.j, a1)).value).toEqual({ content: 'Done, Austen.', answers: [a1] });
-    expect(await answeredBy(c.j, sub.resourceIds!)).toEqual([[j1], [a1]]);
+    await vi.waitFor(async () => expect(await answeredBy(c.j, sub.resourceIds!)).toEqual([[j1], [a1]])); // `sub` can hear a reply after `replyTo` has read it
     c.dispose();
   });
 
@@ -413,7 +413,7 @@ describe('a turn that runs past its deadline', () => {
 
     expect((await replyTo(c.j, a1)).value).toEqual({ content: 'Done, Austen.', answers: [a1] });
     expect(turnLines(scope, 'turn started').map((l) => l.posts)).toEqual([[j1], [a1]]);
-    expect(await answeredBy(c.j, sub.resourceIds!)).toEqual([[j1], [a1]]);
+    await vi.waitFor(async () => expect(await answeredBy(c.j, sub.resourceIds!)).toEqual([[j1], [a1]])); // `sub` can hear a reply after `replyTo` has read it
     c.dispose();
   });
 });
