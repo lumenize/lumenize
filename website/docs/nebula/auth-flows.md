@@ -133,7 +133,7 @@ sequenceDiagram
     end
 ```
 
-Home, at `https://platform.lumenize.dev/`, lists every membership of each person the browser's cookies name, whichever browser accepted it. It reads them by cookie through `POST /auth/home-summary`, never by token, and each row links to its scope's host. A row no cookie in this browser covers is marked "Sign in again", and goes through login on its way to that host. An account claimed from the signup page with a ticket is accepted here, and its Accept goes to the account's page, as a claim's emailed link does.
+Home, at `https://platform.lumenize.dev/home`, lists every membership of each person the browser's cookies name, whichever browser accepted it. It reads them by cookie through `POST /auth/home-summary`, never by token, and each row links to its scope's host. A row no cookie in this browser covers is marked "Sign in again", and goes through login on its way to that host. An account claimed from the signup page with a ticket is accepted here, and its Accept goes to the account's page, as a claim's emailed link does. A login with no page to return to lands on `https://platform.lumenize.dev/`, which shows Home too, except that it takes someone with only one place to go straight there.
 
 :::tip[Bookmarked URLs]
 

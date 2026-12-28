@@ -48,6 +48,8 @@ export interface ServeAppConfig {
    * also exactly the injected `<base href>` value. Must end with `/`.
    */
   base: string;
+  /** The platform host's origin, where the menu on the page for a missing app links. */
+  platformOrigin: string;
 }
 
 /** The store seam — Galaxy's `ws.fs.readFile` today, anything later. `null` = no file. */
@@ -145,43 +147,77 @@ function fileResponse(
 /** What a person reads on an app's page before its first build has landed. */
 export const NOTHING_BUILT_TEXT = 'Nothing is built here yet.';
 
+/** What a person reads on a tenant Star's page, which serves nothing until the app is published. */
+export const NOT_PUBLISHED_TEXT = "This app isn't published here yet.";
+
+/** Why a Star's host has no app to show, and what its page says. */
+const NO_APP = {
+  unbuilt: { title: 'Not built yet', heading: NOTHING_BUILT_TEXT, detail: "This app's first build will appear on this page once it finishes." },
+  unpublished: { title: 'Not published yet', heading: NOT_PUBLISHED_TEXT, detail: 'It will appear on this page once it is.' },
+};
+
+const NO_APP_STYLE = `
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 28rem; padding: 2rem; text-align: center; }
+h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+p { margin: 0; opacity: 0.7; }
+details { position: fixed; top: 1rem; right: 1.25rem; }
+summary { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border: 1px solid; border-radius: 50%; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+nav { position: absolute; right: 0; top: 2.25rem; display: grid; width: 13rem; padding: 0.25rem; border: 1px solid; border-radius: 0.5rem; background: Canvas; }
+a { padding: 0.375rem 0.75rem; color: inherit; text-decoration: none; }
+a:hover { text-decoration: underline; }
+`;
+
 /**
  * The `style-src` source that allows the one `<style>` block of the page below, the only inline
  * style this serve writes: the SHA-256 of the block's text, which a browser checks before it
  * applies the block. `serve-app.test.ts` fails when the block changes and this does not.
  */
-export const NOTHING_BUILT_STYLE_HASH = "'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE='";
+export const NO_APP_STYLE_HASH = "'sha256-khJfO8EQOCGANmtkxmLaSQHy8kYAJogCsvmPXbppKPA='";
 
-const NOTHING_BUILT_PAGE = `<!doctype html>
+/**
+ * The avatar menu as plain HTML, since this page runs no script: the links `AccountMenu.vue` holds
+ * on our own pages. Home is `/home`: the root would send someone with one place to go back here.
+ */
+const accountMenu = (platformOrigin: string) => `<details data-testid="account-menu">
+<summary title="Account" aria-label="Account"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></summary>
+<nav>
+<a href="${platformOrigin}/home" data-testid="menu-home">Home</a>
+<a href="${platformOrigin}/auth/emails" data-testid="menu-emails">Email addresses</a>
+<a href="${platformOrigin}/auth/logout" data-testid="menu-logout">Log out</a>
+</nav>
+</details>
+`;
+
+/**
+ * The answer on a Star's host with no app to serve: still a 404, with a page that says why and
+ * holds a way out. Studio's preview frames the same page, and Studio around it has a menu of its
+ * own, so a framed answer carries none: a browser marks that request `Sec-Fetch-Dest: iframe`. The
+ * page carries no colors of its own and follows the browser's light or dark scheme, since it is
+ * neither Studio's surface nor the app's.
+ */
+export function noAppResponse(request: Request, why: keyof typeof NO_APP, platformOrigin: string): Response {
+  const { title, heading, detail } = NO_APP[why];
+  const framed = request.headers.get('Sec-Fetch-Dest') === 'iframe';
+  const page = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Not built yet</title>
-<style>
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif; }
-main { max-width: 28rem; padding: 2rem; text-align: center; }
-h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
-p { margin: 0; opacity: 0.7; }
-</style>
+<title>${title}</title>
+<style>${NO_APP_STYLE}</style>
 </head>
 <body>
-<main>
-<h1>${NOTHING_BUILT_TEXT}</h1>
-<p>This app's first build will appear on this page once it finishes.</p>
+${framed ? '' : accountMenu(platformOrigin)}<main>
+<h1>${heading}</h1>
+<p>${detail}</p>
 </main>
 </body>
 </html>
 `;
-
-/**
- * The answer when the served directory holds no `index.html`: no build has landed. Still a 404,
- * since there is no app to serve, with a page that says why. It carries no colors of its own and
- * follows the browser's light or dark scheme, since it is neither Studio's surface nor the app's.
- */
-export function nothingBuiltResponse(head: boolean): Response {
-  return new Response(head ? null : NOTHING_BUILT_PAGE, {
+  return new Response(request.method === 'HEAD' ? null : page, {
     status: 404,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': NO_STORE },
   });
@@ -215,7 +251,7 @@ export async function serveApp(
   const serveIndex = async (): Promise<Response | null> => {
     const root = config.directory.replace(/\/+$/, '');
     const index = await getFile(`${root}/index.html`);
-    if (index === null) return nothingBuiltResponse(head);
+    if (index === null) return noAppResponse(request, 'unbuilt', config.platformOrigin);
     return injectBase(fileResponse(index, 'index.html', NO_STORE, head), config.base);
   };
 

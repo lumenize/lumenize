@@ -8,16 +8,17 @@
  * forever because a transient branch sat ahead of a terminal one. `screenForPath` is a named
  * function precisely so this file can exist.
  *
- * Every screen is a page on the platform host, and no path carries a scope: Home is the root, the
- * rest sit under `/auth/`. The property that matters is the fall-through — a route the Worker
+ * Every screen is a page on the platform host, and no path carries a scope: Home is `/home` and the
+ * root, the rest sit under `/auth/`. The property that matters is the fall-through — a route the Worker
  * answers with JSON, such as the refresh or a link's lookup, must never render a screen.
  */
 import { describe, it, expect } from 'vitest';
-import { screenForPath } from '../../../nebula-studio-ui/src/auth/routes';
+import { mayGoStraightIn, screenForPath } from '../../../nebula-studio-ui/src/auth/routes';
 
 describe('auth SPA screen routing', () => {
-  it('routes Home at the root and every screen under /auth/', () => {
+  it('routes Home at /home and the root, and every screen under /auth/', () => {
     expect(screenForPath('/')).toEqual({ screen: 'home' });
+    expect(screenForPath('/home')).toEqual({ screen: 'home' });
     expect(screenForPath('/auth/login')).toEqual({ screen: 'login' });
     expect(screenForPath('/auth/signup')).toEqual({ screen: 'signup' });
     expect(screenForPath('/auth/emails')).toEqual({ screen: 'emails' });
@@ -35,6 +36,12 @@ describe('auth SPA screen routing', () => {
     expect(screenForPath('/auth/acme/home').screen).toBe('unknown');
     expect(screenForPath('/auth').screen).toBe('unknown');
     expect(screenForPath('/acme').screen).toBe('unknown');
+  });
+
+  it('only the root takes someone straight in; Home stays where it was opened', () => {
+    expect(mayGoStraightIn('/')).toBe(true);
+    expect(mayGoStraightIn('/home')).toBe(false);
+    expect(mayGoStraightIn('/home/')).toBe(false);
   });
 
   it('a trailing slash still routes', () => {

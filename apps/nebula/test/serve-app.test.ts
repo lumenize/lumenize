@@ -6,13 +6,14 @@
  * cannot be a Node unit test.
  */
 import { describe, it, expect } from 'vitest';
-import { serveApp, NOTHING_BUILT_TEXT, NOTHING_BUILT_STYLE_HASH, type ServeAppConfig, type GetFile } from '../src/serve';
+import { serveApp, NOTHING_BUILT_TEXT, NO_APP_STYLE_HASH, type ServeAppConfig, type GetFile } from '../src/serve';
 
 const BASE = '/app/acme.crm.dev/';
 const CONFIG: ServeAppConfig = {
   directory: '/dist',
   not_found_handling: 'single-page-application',
   base: BASE,
+  platformOrigin: 'https://platform.lumenize.dev',
 };
 
 const FILES: Record<string, string> = {
@@ -108,11 +109,17 @@ describe('serveApp — match-first + SPA fallback', () => {
       expect(res!.headers.get('Cache-Control')).toBe('no-store');
       const page = await res!.text();
       expect(page).toContain(NOTHING_BUILT_TEXT);
+      expect(page).toContain('href="https://platform.lumenize.dev/home"');
       // The page's one inline block is allowed by its hash in the policy, so the two must agree.
       const style = /<style>([\s\S]*?)<\/style>/.exec(page)![1];
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(style));
-      expect(NOTHING_BUILT_STYLE_HASH).toBe(`'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`);
+      expect(NO_APP_STYLE_HASH).toBe(`'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`);
     }
+    // Studio's preview frames this page, and Studio holds the menu around it.
+    const framed = await serveApp(new Request(req(BASE), { headers: { 'Sec-Fetch-Dest': 'iframe' } }), CONFIG, empty);
+    const inFrame = await framed!.text();
+    expect(inFrame).toContain(NOTHING_BUILT_TEXT);
+    expect(inFrame).not.toContain('<nav>');
     const head = await serveApp(new Request(req(BASE), { method: 'HEAD' }), CONFIG, empty);
     expect(head!.status).toBe(404);
     expect(await head!.text()).toBe('');

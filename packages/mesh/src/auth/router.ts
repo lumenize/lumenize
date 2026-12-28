@@ -17,6 +17,7 @@ import { pageContentSecurityPolicy } from './page-policy';
 import type { ScopeLifecycleHooks } from './types';
 import { verifyAccessToken } from './verify';
 import {
+  ARRIVAL_PATH,
   HOME_PATH,
   handleEmailMagicLink,
   handleMagicLinkLookup,
@@ -193,11 +194,12 @@ export function buildAuthRouteTable(env: Env, hooks: ScopeLifecycleHooks): Route
   {
     const P = AUTH_PREFIX;
     return [
-      // ── The auth SPA's navigations — one HTML entry, six addresses ──────────────────────────
+      // ── The auth SPA's navigations — one HTML entry, several addresses ──────────────────────────
       // GETs that render a page and change nothing, so a page that sends the tab here causes
       // nothing, and an emailed link's `GET` consumes nothing. They present no credential and carry
       // no `turnstileGuard`: serving static HTML mints nothing, sends nothing and touches no
       // singleton (the assets layer answers, not the Registry).
+      { path: ARRIVAL_PATH, method: 'GET', steps: [serveAuthApp] },
       { path: HOME_PATH, method: 'GET', steps: [serveAuthApp] },
       { path: `${P}/login`, method: 'GET', steps: [serveAuthApp] },
       { path: `${P}/signup`, method: 'GET', steps: [serveAuthApp] },
@@ -308,9 +310,9 @@ export async function routeAuthRequest(
 ): Promise<Response | undefined> {
   const url = new URL(request.url);
 
-  // Home at the root, or a path under the prefix (not the bare prefix itself); anything else is not
+  // The root, Home, or a path under the prefix (not the bare prefix itself); anything else is not
   // ours, and the caller's chain composes with `||`, so `undefined` means "try the next one".
-  const ours = url.pathname === HOME_PATH
+  const ours = url.pathname === ARRIVAL_PATH || url.pathname === HOME_PATH
     || (url.pathname.startsWith(AUTH_PREFIX + '/') && url.pathname.length > AUTH_PREFIX.length + 1);
   if (!ours) return undefined;
 

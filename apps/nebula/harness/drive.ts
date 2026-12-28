@@ -94,6 +94,7 @@ import * as superuserFrontDoor from './scenarios/superuser-front-door';
 import * as superuserJoin from './scenarios/superuser-join';
 import * as authPagesRender from './scenarios/auth-pages-render';
 import * as studioSignedOutLanding from './scenarios/studio-signed-out-landing';
+import * as everyPageHasAWayOut from './scenarios/every-page-has-a-way-out';
 import * as studioOverlaysByUrl from './scenarios/studio-overlays-by-url';
 import * as signupToFirstApp from './scenarios/signup-to-first-app';
 import * as firstAppBuilt from './scenarios/first-app-built';
@@ -286,6 +287,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'superuser-join': superuserJoin,              // a coaching session: front door → Home → a user's app → working there as the user
   'auth-pages-render': authPagesRender,         // the auth screens RENDER — content, never a status code (browser)
   'studio-signed-out-landing': studioSignedOutLanding, // signed out, Studio is ONE landing — no chat rail; Sign in is the auth SPA's door (browser)
+  'every-page-has-a-way-out': everyPageHasAWayOut,     // a Star's page with no app, /auth/emails, /auth/logout and Studio each lead to Home, which stays (browser)
   'studio-overlays-by-url': studioOverlaysByUrl,       // the profile editor, manage panel and create form open ONLY by URL; Back closes (browser)
   // ── the browser lane for a stranger's first hour: signup → first app → first build ──────────
   'signup-to-first-app': signupToFirstApp,       // the whole clean signup, driven by CLICKING — the app is created through the UI, never by API (no Docker)

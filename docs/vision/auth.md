@@ -370,13 +370,13 @@ The last row is the point, not a gap.
 
 ## Home
 
-**Home, at `platform.lumenize.dev`, is where a person decides which scope to work in.** That deciding is called "discovery". It can happen whenever we are uncertain where to send someone, like after a fresh login. It can also be chosen by hand, when someone wants to change the scope they are working in, and the people who do that most are admins and coaches.
+**Home, at `platform.lumenize.dev/home`, is where a person decides which scope to work in.** That deciding is called "discovery". It can happen whenever we are uncertain where to send someone, like after a fresh login. It can also be chosen by hand, when someone wants to change the scope they are working in, and the people who do that most are admins and coaches.
 
 Not every type of scope is a place to work and thus not a reasonable active scope, but for those that are, choosing a scope in discovery takes you to the page for that type of active scope. Galaxy active scopes take you to Nebula Studio. Star active scopes serve up that app. Someone working in `u.g1` who wants to do some work in `u.g2` picks it from the list, and the tab goes to that scope's host, because the scope you are working in is view state ([ADR-017](../adr/017-the-url-is-the-view-state.md)).
 
 The list is over memberships rather than over what the current token covers, so it can span sessions. Because one person can hold memberships at several addresses, it is keyed on the **person** — their `profileId` — rather than on any one address (§ *Identity and membership*). Home reads it by the refresh cookies the browser holds, since a page on the platform host gets no token, and when those cookies belong to more than one Profile it shows each as a group of its own.
 
-**Home is a picker.** Every action it offers is a link to the host whose token can perform it: an account's "+ App" opens the universe's page, and an app's Delete opens that app's Studio. Someone who can work in only one place skips the list and lands there. Every session's cookie lives there too, so whichever membership the destination needs, the new page's refresh finds it. Those cookies are long-lived and coexist, so an already-open session just works, and only an expired or absent one puts a login in front of the user's desire to work somewhere else.
+**Home is a picker.** Every action it offers is a link to the host whose token can perform it: an account's "+ App" opens the universe's page, and an app's Delete opens that app's Studio. Someone who logs in and can work in only one place skips Home and lands there; opening `/home` always shows it. Every session's cookie lives there too, so whichever membership the destination needs, the new page's refresh finds it. Those cookies are long-lived and coexist, so an already-open session just works, and only an expired or absent one puts a login in front of the user's desire to work somewhere else.
 
 The login itself names no scope, only an email address. Once someone is authenticated, discovery lists where they can work and they pick.
 

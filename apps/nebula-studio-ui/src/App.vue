@@ -4,11 +4,7 @@ import { ref, shallowRef, shallowReactive, computed, watch, watchEffect, onMount
 import Send from "~icons/lucide/send";
 import RotateCw from "~icons/lucide/rotate-cw";
 import Loader2 from "~icons/lucide/loader-2";
-import User from "~icons/lucide/user";
 import UserRound from "~icons/lucide/user-round";
-import LogOut from "~icons/lucide/log-out";
-import Home from "~icons/lucide/home";
-import Mail from "~icons/lucide/mail";
 import Settings from "~icons/lucide/settings";
 import Info from "~icons/lucide/info";
 import X from "~icons/lucide/x";
@@ -23,6 +19,7 @@ import UniverseView from "./UniverseView.vue";
 import AppSettings from "./AppSettings.vue";
 import ConfirmDelete from "./ConfirmDelete.vue";
 import HostWait from "./HostWait.vue";
+import AccountMenu from "./AccountMenu.vue";
 import AboutForm from "./AboutForm.vue";
 import ProfileForm from "./ProfileForm.vue";
 import type { ProfilePatch } from "./ProfileForm.vue";
@@ -340,7 +337,6 @@ function openThought(id: string, summary: TurnSummary) {
  *  from the reply's text. */
 const markedFor = (mark: ToolCallMark) => mark.parties[mark.parties.length - 1]!;
 // account / hierarchy
-const menuOpen = ref(false);
 
 // ── My profile — the ONE place to change how I appear, reached from the avatar menu ──
 // The nickname is first collected at the consent modal every arrival passes through; this is where
@@ -430,7 +426,6 @@ const myProfile = computed<{ name?: string; nickname?: string; picture?: string 
 const myPicture = computed(() => picturePath(myProfile.value?.picture));
 
 function openProfile() {
-  menuOpen.value = false;
   navigate({ profile: true });
 }
 function closeProfile() { navigate({ profile: false }); }
@@ -681,12 +676,6 @@ function reloadPersonaFrames() {
 // ARRIVES authenticated: with no session, the client sends this page to log in, naming it in
 // `return_to`, and the login brings the person back.
 
-/** Back to Home to pick a different Account, App or Tenant. */
-function goHome() {
-  menuOpen.value = false;
-  leaveTo(platformUrl("/"));
-}
-
 /**
  * What a frame inside this Studio says about its session. A frame's client posts when it has no
  * token for its host, or when someone logs out inside it; either way Studio's own session is
@@ -871,7 +860,6 @@ function onOpenApp(scope: string) {
 /** Log out: the client sends this page to the platform host's logout page, which ends every
  *  session this browser holds, with ending them on every device already chosen when `everywhere`. */
 async function logout(options: { everywhere?: boolean } = {}) {
-  menuOpen.value = false;
   const client = nebula.value?.client;
   if (client) await client.logout(options);
   else leaveTo(platformUrl(options.everywhere ? "/auth/logout?everywhere=1" : "/auth/logout"));
@@ -1013,24 +1001,14 @@ const confirmingAccount = ref(false);
         <span v-if="busy && stageMode !== 'preview'" class="mr-auto flex items-center gap-1.5 text-xs opacity-70">
           <Loader2 class="size-3.5 animate-spin" /> Working…
         </span>
-        <button class="btn btn-sm btn-ghost gap-2" title="Account" @click="menuOpen = !menuOpen">
-          <img v-if="myPicture" :src="myPicture" :alt="myProfile?.name ?? ''" :title="myProfile?.name" class="size-7 rounded-full object-cover" data-testid="account-picture" />
-          <span v-else class="inline-flex items-center justify-center size-7 rounded-full bg-primary text-primary-content"><User class="size-4" /></span>
-        </button>
-        <div v-if="menuOpen" class="absolute right-0 top-10 z-20 w-60 p-1 rounded-box border border-base-300 bg-base-200 shadow-lg flex flex-col">
-          <button class="btn btn-sm btn-ghost justify-start" data-testid="menu-home" @click="goHome"><Home class="size-4" /> Home</button>
+        <AccountMenu :picture="myPicture" :name="myProfile?.name" @logout="logout()">
           <button class="btn btn-sm btn-ghost justify-start" data-testid="menu-profile" @click="openProfile"><UserRound class="size-4" /> Profile</button>
           <button v-if="canWriteAbout" class="btn btn-sm btn-ghost justify-start" data-testid="menu-about"
-            @click="menuOpen = false; navigate({ about: true })"><Info class="size-4" /> {{ isWorkspace(activeScope) ? "About this app" : "About this account" }}</button>
+            @click="navigate({ about: true })"><Info class="size-4" /> {{ isWorkspace(activeScope) ? "About this app" : "About this account" }}</button>
           <div v-else-if="aboutPermission === undefined" class="skeleton h-8 w-full" data-testid="menu-about-loading"></div>
           <button v-if="isWorkspace(activeScope)" class="btn btn-sm btn-ghost justify-start" data-testid="menu-app"
-            @click="menuOpen = false; navigate({ app: true })"><Settings class="size-4" /> App settings</button>
-          <a class="btn btn-sm btn-ghost justify-start" :href="platformUrl('/auth/emails')"><Mail class="size-4" /> Email addresses</a>
-          <div class="divider my-0"></div>
-          <!-- One logout: it ends every session this browser holds, on the platform host's logout
-               page, which also offers ending them on every device. -->
-          <button class="btn btn-sm btn-ghost justify-start" data-testid="menu-logout" @click="logout()"><LogOut class="size-4" /> Log out</button>
-        </div>
+            @click="navigate({ app: true })"><Settings class="size-4" /> App settings</button>
+        </AccountMenu>
       </div>
 
       <div class="flex-1 min-h-0 overflow-auto">

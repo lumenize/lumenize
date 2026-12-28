@@ -61,6 +61,7 @@ const CLASSIFICATION: Record<string, Credential> = {
   // layer answers. A challenge before a page can render would gate the login form itself, and an
   // emailed link's page.
   'GET /': 'none-exempt',
+  'GET /home': 'none-exempt',
   'GET /auth/login': 'none-exempt',
   'GET /auth/signup': 'none-exempt',
   'GET /auth/emails': 'none-exempt',
@@ -144,6 +145,7 @@ describe('Turnstile placement is derived from the credential, not from neighbour
       'POST /auth/email-magic-link': 'sends',
       'POST /auth/coming-soon': 'logs',
       'GET /': 'serves',
+      'GET /home': 'serves',
       'GET /auth/login': 'serves',
       'GET /auth/signup': 'serves',
       'GET /auth/emails': 'serves',
@@ -162,7 +164,7 @@ describe('Turnstile placement is derived from the credential, not from neighbour
     expect(unCredentialed.length).toBeGreaterThan(0); // not vacuous
   });
 
-  it('the un-gated exemptions are the SEVEN we argued for, and no others', () => {
+  it('the un-gated exemptions are the ones we argued for, and no others', () => {
     // A count is a weak check, but the point here is that `none-exempt` is the one value someone can
     // reach for to silence this file. Growing the set should require editing this line and saying so.
     const exempt = Object.entries(CLASSIFICATION).filter(([, v]) => v === 'none-exempt').map(([k]) => k);
@@ -173,6 +175,7 @@ describe('Turnstile placement is derived from the credential, not from neighbour
       'GET /auth/logout',
       'GET /auth/magic-link',
       'GET /auth/signup',
+      'GET /home',
       'POST /auth/coming-soon',
     ]);
   });

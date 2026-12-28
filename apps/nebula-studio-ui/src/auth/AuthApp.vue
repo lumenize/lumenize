@@ -2,7 +2,7 @@
 /**
  * The auth SPA's shell — one bundle serving every session-lifecycle screen.
  *
- * Every page on the platform host — Home at `/`, and `/auth/login`, `/auth/signup`, `/auth/emails`,
+ * Every page on the platform host — Home at `/home` and at `/`, and `/auth/login`, `/auth/signup`, `/auth/emails`,
  * `/auth/magic-link` and `/auth/logout` — is served the same HTML, and this decides which screen that
  * is. The decision itself lives in `screenForPath` rather than in the template below, so it is
  * assertable.
@@ -12,9 +12,10 @@
  * front-end to see a login form — and meant the login form could only exist where Studio was
  * served. Home has to serve every tier, including a Star tenant who never sees Studio.
  */
-import { viewState } from '../view-state';
+import { viewState, leaveTo, platformUrl } from '../view-state';
 import { computed } from 'vue';
-import { screenForPath } from './routes';
+import { screenForPath, showsAccountMenu } from './routes';
+import AccountMenu from '../AccountMenu.vue';
 import LoginScreen from './LoginScreen.vue';
 import SignupScreen from './SignupScreen.vue';
 import ComingSoon from '../ComingSoon.vue';
@@ -27,6 +28,9 @@ const route = computed(() => screenForPath(viewState.value.pathname));
 
 <template>
   <main class="min-h-screen bg-base-100 flex items-center justify-center p-6" data-testid="auth-app">
+    <div v-if="showsAccountMenu(route)" class="fixed right-5 top-4 z-20">
+      <AccountMenu @logout="leaveTo(platformUrl('/auth/logout'))" />
+    </div>
     <LoginScreen v-if="route.screen === 'login'" />
     <SignupScreen v-else-if="route.screen === 'signup'" />
     <HomeScreen v-else-if="route.screen === 'home'" />

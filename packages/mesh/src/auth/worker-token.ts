@@ -233,8 +233,14 @@ export function refreshCookies(cookieHeader: string): Array<{ scope: string; tok
   return out.sort((a, b) => depth(a.scope) - depth(b.scope));
 }
 
-/** Where a person with nowhere else to go lands: Home, at the platform host's root. */
-export const HOME_PATH = '/';
+/** Home, on the platform host, which shows whoever opens it everything they can enter. */
+export const HOME_PATH = '/home';
+
+/**
+ * Where a login with nowhere else to go lands: the platform host's root. It serves the page Home
+ * does, which from here takes someone with one place to go straight to it.
+ */
+export const ARRIVAL_PATH = '/';
 
 /** Where a proved address with no memberships lands: the signup page, on the platform host. */
 export const SIGNUP_PATH = `${AUTH_PREFIX}/signup`;
@@ -521,7 +527,7 @@ export async function handleMagicLinkConsume(
       });
     }
   }
-  return new Response(JSON.stringify({ redirect: plan.returnTo ?? HOME_PATH }), { status: 200, headers });
+  return new Response(JSON.stringify({ redirect: plan.returnTo ?? ARRIVAL_PATH }), { status: 200, headers });
 }
 
 /**
@@ -854,7 +860,7 @@ export async function handleSignupClaim(request: Request, env: Env): Promise<Res
   headers.append('Set-Cookie', expiredSignupTicketCookie());
   headers.set('Content-Type', 'application/json');
   return new Response(
-    JSON.stringify({ scope: claimed.universeGalaxyStarId, redirect: HOME_PATH }),
+    JSON.stringify({ scope: claimed.universeGalaxyStarId, redirect: ARRIVAL_PATH }),
     { status: 200, headers },
   );
 }

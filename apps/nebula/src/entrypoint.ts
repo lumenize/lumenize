@@ -29,7 +29,7 @@ import { scopeLifecycleHooks } from './scope-lifecycle-hooks';
 import { defineRoutes } from '@lumenize/mesh';
 import { createRouter } from './route-pipeline';
 import { deploymentOrigin, hostOrigin, parseHost, pageContentSecurityPolicy, type HostTarget, type PolicyPage } from '@lumenize/mesh/client';
-import { NOTHING_BUILT_STYLE_HASH } from './serve';
+import { NO_APP_STYLE_HASH } from './serve';
 import { handlePictureUpload, servePicture } from './profile-pictures';
 import { serveFile, storeFile } from './files';
 import { forwardPage } from './page-forward';
@@ -137,7 +137,7 @@ async function servePage(request: Request, url: URL, target: HostTarget | null, 
       const galaxy = `${parsed.universe}.${parsed.galaxy}`;
       const res = await forwardPage(request, env.GALAXY, { binding: 'GALAXY', instanceName: galaxy, scope: target.scope });
       const framedBy = hostOrigin({ kind: 'scope', scope: galaxy }, deployment, url.origin);
-      return withPolicy(res, { kind: 'app', framedBy, inlineStyleHashes: [NOTHING_BUILT_STYLE_HASH] }, url, deployment);
+      return withPolicy(res, { kind: 'app', framedBy, inlineStyleHashes: [NO_APP_STYLE_HASH] }, url, deployment);
     }
   }
 }
@@ -179,7 +179,7 @@ export default {
     const url = new URL(request.url);
     const deployment = deploymentOrigin(env);
     const target = parseHost(url.host, deployment);
-    if (target?.kind === 'platform' && (url.pathname === '/' || url.pathname.startsWith('/auth/'))) {
+    if (target?.kind === 'platform' && (url.pathname === '/' || url.pathname === '/home' || url.pathname.startsWith('/auth/'))) {
       // ⚠️ The body crosses the binding READ, never as this request's stream. A route that answers
       // without reading its body — Home's summary, a refusal before the parse — would otherwise
       // leave the binding pulling this stream after the answer went out, which throws "Can't read

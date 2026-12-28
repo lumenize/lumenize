@@ -191,7 +191,8 @@ export function fastForwardTarget(summary: ScopeSummary, urlFor: (scope: string)
 
 /**
  * Where Home sends a browser with no choice to make: its cookies resolve to one Profile, nothing is
- * pending, and that summary fast-forwards ({@link fastForwardTarget}).
+ * pending, and that summary fast-forwards ({@link fastForwardTarget}). The root alone asks this
+ * (`mayGoStraightIn`): forwarding someone who opened `/home` returns them to the page they left.
  */
 export function homeFastForward(home: HomeSummary, urlFor: (scope: string) => string): string | undefined {
   const only = home.groups.length === 1 && home.pending.length === 0 ? home.groups[0].summary : undefined;

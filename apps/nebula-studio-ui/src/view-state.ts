@@ -165,6 +165,14 @@ export function platformUrl(path: string): string {
   return `${hostOrigin({ kind: 'platform' }, deployment ?? '', hasWindow ? location.origin : undefined)}${path}`;
 }
 
+/**
+ * Home. A link that says "Home" goes here and not to the platform host's root, which sends someone
+ * with one place to go straight there.
+ */
+export function homeUrl(): string {
+  return platformUrl('/home');
+}
+
 /** This page's whole URL, fragment included — what a login is asked to return to. */
 export function currentUrl(): string {
   return hasWindow ? location.href : '';

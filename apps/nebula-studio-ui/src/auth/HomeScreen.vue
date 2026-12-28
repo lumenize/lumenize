@@ -27,12 +27,13 @@
  * so patching the row in place would leave the screen showing a tree the server no longer agrees
  * with.
  */
-import { leaveTo, scopeUrl, platformUrl } from '../view-state';
+import { viewState, leaveTo, scopeUrl, platformUrl } from '../view-state';
 import { ref, onMounted, computed } from 'vue';
 import LogOut from '~icons/lucide/log-out';
 import Plus from '~icons/lucide/plus';
 import Trash2 from '~icons/lucide/trash-2';
 import ConsentModal from './ConsentModal.vue';
+import { mayGoStraightIn } from './routes';
 import HostWait from '../HostWait.vue';
 import {
   modalFlavorFor, surfaceFor, rendersExpanded, homeFastForward, needsFreshLogin, offersAccountActions, offersAppDelete,
@@ -158,7 +159,7 @@ onMounted(async () => {
     home.value = loaded;
 
     // One accepted place to work and nothing else: they came to use it, not to choose between one option.
-    const straightIn = homeFastForward(loaded, (s) => scopeUrl(s));
+    const straightIn = mayGoStraightIn(viewState.value.pathname) ? homeFastForward(loaded, (s) => scopeUrl(s)) : undefined;
     if (straightIn) { waitingFor.value = straightIn; return; }
 
     // A lone pending membership and nothing else — a signup's, typically — opens its consent at

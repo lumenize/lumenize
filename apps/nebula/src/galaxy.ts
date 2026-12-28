@@ -77,7 +77,7 @@ import { NO_PREVIEW_ERROR } from './studio-client';
 import type { StudioClient } from './studio-client';
 import type { Star } from './star';
 import type { RunAnswer } from '@lumenize/resources/frontend';
-import { serveApp } from './serve';
+import { serveApp, noAppResponse } from './serve';
 import { afterCall, cloudflareCertificateApi, isFinalStatus, nextCall, onWake, packHosts, packNamesGalaxy, teardownSteps } from './certificate';
 import type { CertificateAuthority } from './certificate';
 import type { CertificateApi, CertificateState } from './certificate';
@@ -901,11 +901,13 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost, ProfileNamesN
     if (segs.length !== 3 || segs.some((s) => s.length === 0) || `${segs[0]}.${segs[1]}` !== galaxy) {
       return new Response('Not Found', { status: 404 });
     }
+    const platformOrigin = hostOrigin({ kind: 'platform' }, deploymentOrigin(this.env), url.origin);
     if (segs[2] !== 'dev') {
       // The published tier (dist-prod/, one copy for every tenant star) is the
       // fast-follow's; answering 404 rather than serving the dev tree is the pin
-      // that keeps "same homogeneous path" from meaning one-dist-for-all.
-      return new Response('Not Found', { status: 404 });
+      // that keeps "same homogeneous path" from meaning one-dist-for-all. Home links
+      // here, so the answer is a page with a way back.
+      return noAppResponse(request, 'unpublished', platformOrigin);
     }
     // The page's own path, served at the root of its host.
     const pagePath = url.pathname.slice(PUBLIC_PREFIX.length) || '/';
@@ -914,7 +916,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost, ProfileNamesN
     let indexBytes = null as Uint8Array<ArrayBuffer> | null;
     const res = await serveApp(
       page,
-      { directory: DEV_SERVED_DIR, not_found_handling: 'single-page-application', base: '/' },
+      { directory: DEV_SERVED_DIR, not_found_handling: 'single-page-application', base: '/', platformOrigin },
       async (path) => {
         const bytes = await this.#readBytes(path); // an absolute VFS path, outside `/workspace`
         if (path === `${DEV_SERVED_DIR}/index.html`) indexBytes = bytes;

@@ -100,14 +100,14 @@ const appSpaFallback = {
   },
 };
 
-// The auth app's pages on the platform host — Home at `/`, and the screens under `/auth/` — served by
+// The auth app's pages on the platform host — `/`, `/home`, and the screens under `/auth/` — served by
 // vite in dev as the Worker serves them in prod, the link page among them, so a link a local stack
 // mails is served by vite as sent.
 //
 // ⚠️ **A PRE middleware, which is why it is not written like `appSpaFallback`.** `/auth` is proxied
 // to the Worker for the API, so a post-hook would never see these paths. Only GET, and only these
 // paths: `/auth/magic-link` is a page on GET and the consume on POST.
-const AUTH_SCREEN_PATHS = /^\/$|^\/auth\/(login|signup|emails|magic-link|logout)$/;
+const AUTH_SCREEN_PATHS = /^\/(home)?$|^\/auth\/(login|signup|emails|magic-link|logout)$/;
 const authAppRoutes = {
   name: "auth-app-routes",
   configureServer(server: import("vite").ViteDevServer) {
