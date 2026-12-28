@@ -10,6 +10,7 @@
  * reading of stored posts, and only a scripted model hands its requests back.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { setDebugSink } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, type Galaxy } from '@lumenize/nebula';
 import { HISTORY_HEADER } from '../../../src/codegen-loop';
@@ -268,6 +269,37 @@ describe('the chat history in the prompt', () => {
       .toEqual(['"Jennifer"', NAMELESS, JSON.stringify(forged.replace('\n', ' ')), '"Austen"']);
     expect(writers(second!.at(-1)!.content)).toEqual(['"Austen" (person 2)']);
     for (const { client } of [austen, namesake, quiet, forger]) client[Symbol.dispose]();
+    app.dispose();
+  });
+
+  // Four long posts and a short one to answer. The limit is past what a running system's chat comes to in a
+  // test's time, so `/live` has no scene for it.
+  // MUTATIONS: send every post → the oldest is in the prompt. Put the note ahead of the header → the call to
+  // the Messages API no longer finds where the chat begins. Leave `allowScan` out of the note's call → it is refused. Log it at `warn` → no Workers Issue.
+  it('a chat too long to send whole leaves out its oldest posts, says how to read them, and logs an error', async () => {
+    const app = await scriptedApp();
+    const logged: Array<{ level: string; namespace: string; message: string; data?: unknown }> = [];
+    const long = (name: string) => `${name} ${'x'.repeat(450_000)}`;
+    const ids: string[] = [];
+    for (const name of ['First', 'Second', 'Third', 'Fourth']) ids.push(await postAndWaitWith(app.client, app.scope, [say('Noted.')], long(name)));
+    setDebugSink((entry) => logged.push(entry as never));
+    await postAndWaitWith(app.client, app.scope, [say('Yes.')], 'Still there?');
+    const { system, request } = await lastTurnPrompt(app.client, app.scope);
+    const history = historyOf(system)!;
+    expect(history.startsWith(`${HISTORY_HEADER}\nThe chat is long, so its oldest posts are left out: 1 of them`)).toBe(true);
+    expect(history).not.toContain(`(post ${ids[0]})`);
+    expect(postsIn(history).filter(({ who }) => who !== 'agent' && !who.startsWith('agent ')).map(({ text }) => text.split(' ')[0])).toEqual(['Second', 'Third', 'Fourth']);
+    expect(postsIn(request).map(({ text }) => text)).toEqual(['Still there?']);
+    expect(logged.filter(({ level }) => level === 'error')).toEqual([expect.objectContaining({
+      namespace: 'nebula.Galaxy.turn', message: 'the chat is too long to send whole', data: { leftOut: 1, posts: 9 },
+    })]);
+
+    // The call that the note describes, made as it says.
+    const [, query] = /call query_resources with (\{.*\}), or with/.exec(history)!;
+    const [asked] = await app.turn([['query_resources', JSON.parse(query!)]]);
+    expect(asked!.error).toBeUndefined();
+    expect(JSON.stringify(asked!.result)).toContain(ids[0]);
+    expect(JSON.stringify(asked!.result)).not.toContain(ids[1]);
     app.dispose();
   });
 

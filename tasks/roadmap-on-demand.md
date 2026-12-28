@@ -24,7 +24,7 @@ The order below is by subject. Only a *needs* says that one item comes before an
 | Chat, and the agents in it | RM396 An app's agent speaks at a time it chose | An app has a reason to, such as Gigi Kaizen's seasons |
 | | RM402 Studio's agent speaks first in its own chat | Nothing holds it back |
 | | RM405 The chat draws charts and richer layouts of data | People ask for a view the agent can only describe, after RM397 of fast-follow |
-| | RM26 A long chat is compacted | A chat nears the model's context |
+| | RM26 A long chat is compacted | The Workers Issue `the chat is too long to send whole` |
 | Checking an app | RM25 The build checks templates | A preview breaks on a template mistake |
 | | RM427 A user-developer works on their app's code with their own agent | A user-developer wants to, Jennifer being the likely first |
 | | RM403 An app's own code has unit and component tests | A change breaks something that worked, and a person finds it |
@@ -246,14 +246,16 @@ Studio has an agent, and so does every app a user-developer builds (RM29). Each 
 
 **Goal:** older posts of a chat become a summary the model reads in their place, so a chat of any length fits the model's context and the Galaxy's memory. Split out of [nebula-query-upgrade.md](archive/nebula-query-upgrade.md) on 2026-11-24, whose D8 and D10 wait on it.
 
-**Trigger:** a chat nears the model's context. GLM-5.3's 1,048,576 tokens, shared with the guidance, the source and the tool results, fill at about 4 MB of English, roughly two thousand posts of 2 KB.
+**Trigger:** the Workers Issue `the chat is too long to send whole`, which a Galaxy raises once a turn leaves posts out.
 
-**What it builds on.** After the query upgrade the whole chat reaches the agent, where today a chat past 1,000 messages stops reaching it. The Galaxy's `#thread()` then reads the whole chat into memory, the query upgrade's one named exception to its bound on what a host holds, and Studio's tab holds the whole chat too.
+**What holds until then** (Larry, 2026-12-28). A turn of Studio's agent sends the newest 1.5 MB of the posts ahead of the first one to answer, about half of the model's 1,048,576 tokens. That is roughly 700 posts of 2 KB. It leaves out the older ones, says so in the prompt, and gives the model the `query_resources` call that reads them (`leftOutOf` in `apps/nebula/src/studio-agent.ts`). Before that, a chat past the window would have been stuck: the model service refuses a prompt that long with a 400, no turn retries one, and each later turn would have sent the same posts again. An app's agent already had a limit of its own, 60,000 characters.
+
+**What it builds on.** A turn still reads the whole chat into the Galaxy's memory before it leaves posts out (`postsIn` in `apps/nebula/src/agent-turn.ts`). That is the query upgrade's one named exception to its bound on what a host holds. Studio's tab holds the whole chat too.
 
 **What it has to answer:**
 
-- **What a turn does today when the thread passes the model's context.** `studioMessages` in `studio-agent.ts` has no history budget, and what the model call answers then has not been checked (2026-11-24).
-- **What it retires.** `#thread()` reads a page at a time once the summary stands in for older posts, and the exception goes.
+- **What the agent forgets under the limit above.** It has an early decision only if someone wrote it into the app's files, or if the model thinks to query for it.
+- **What it retires.** A turn reads only the newer posts once the summary stands in for the older ones, and the exception goes.
 - **Whether Studio's thread still holds every post,** or shows the summary with older posts read on request.
 
 ## RM25: The build checks templates

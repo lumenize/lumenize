@@ -12,7 +12,7 @@ import { attachmentLabel, promptAttachments, withPictures, type AttachmentRead, 
 import { labelsOf, type ProfileNames } from './profile-names';
 import { fenced, oneLine, setIn } from './prompt-text';
 import { buildIsClean, buildNeverRan, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed, stepOk, type BuildReport } from './build-report';
-import type { TurnSummary } from './chat-constants';
+import { MESSAGES_NODE_ID, type TurnSummary } from './chat-constants';
 import { CODEGEN_TOOLS, HISTORY_HEADER, TOOL_CONTRACT } from './codegen-loop';
 import type { FileListing, GrepAnswer, GrepOptions, PictureRead } from './file-tools';
 import { gitSubcommand, gitWroteWorkspace, type GitResult } from './git-tool';
@@ -339,6 +339,36 @@ export const GALAXY_LAYER_PREFACE = "The Workspace's AGENTS.md, on how this app 
 /** The line ahead of the first post that a turn is to answer, and of what was written after it. */
 const NEWEST_HEADER = 'The newest posts in the chat, oldest first:';
 
+/**
+ * The most a turn is sent of the posts ahead of the first one to answer, in bytes: about half of the
+ * model's 1,048,576 tokens. A line of the chat came to between 2.1 bytes a token, for posts of 20
+ * characters, and 4.2, for posts of 2,000 (measured 2026-12-28 on DeepSeek V4.1 Flash 1214). The rest of
+ * the window is for the guidance, the app's source and what the tools answer.
+ */
+export const EARLIER_POSTS_BYTES = 1_500_000;
+/** How much is left out at a time. Leaving out one more post at every turn would change the start of the
+ *  chat each time, and the model's provider keeps what it has read only while the start stays the same. */
+const LEFT_OUT_STEP_BYTES = 150_000;
+
+/** How many of `lines`, from the oldest, a turn leaves out so that the others fit in {@link EARLIER_POSTS_BYTES}. */
+export function leftOutOf(lines: readonly string[]): number {
+  const encoder = new TextEncoder();
+  const sizes = lines.map((line) => encoder.encode(line).length);
+  const over = sizes.reduce((sum, size) => sum + size, 0) - EARLIER_POSTS_BYTES;
+  if (over <= 0) return 0;
+  let toLeave = Math.ceil(over / LEFT_OUT_STEP_BYTES) * LEFT_OUT_STEP_BYTES;
+  return sizes.findIndex((size) => (toLeave -= size) <= 0) + 1;
+}
+
+/** What the model is told of the posts left out, with the call that reads them. No index holds when a post
+ *  was written, so the call has to allow a scan. */
+function leftOutNote(leftOut: readonly Post[]): string {
+  const [from, to] = [leftOut[0]!.validFrom, leftOut.at(-1)!.validFrom];
+  const query = { typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, filter: { 'meta.validFrom': { $gte: from, $lte: to } }, allowScan: true } satisfies QueryResourcesArgs;
+  return `The chat is long, so its oldest posts are left out: ${leftOut.length} of them, written from ${from} to ${to}. ` +
+    `To look for something in them, call query_resources with ${JSON.stringify(query)}, or with a shorter span of time. It answers the oldest first.`;
+}
+
 /** A turn, with what its messages are made from. */
 export interface StudioTurn extends TurnAt {
   plane: Resources;
@@ -412,8 +442,9 @@ async function whatToAnswer(turn: StudioTurn, { nameOf, lead, shownBytes }: { na
 /**
  * What the model is sent as a turn starts. The system message holds the guidance and then the chat up to
  * the first post to answer. It only grows from one turn to the next, until the guidance or someone's name
- * changes, so the model's provider can keep what it has read of it. The user message holds what changes:
- * the app's types and root component, the rest of the chat, and on its last line, the posts to answer.
+ * changes, or more of a long chat is left out ({@link leftOutOf}), so the model's provider can keep what it
+ * has read of it. The user message holds what changes: the app's types and root component, the rest of the
+ * chat, and on its last line, the posts to answer.
  */
 export async function studioMessages(turn: StudioTurn, { agentsFile, ontologyTypes, rootComponent }: AppSource): Promise<ChatMessage[]> {
   const posters = postersOf(turn.thread);
@@ -421,6 +452,9 @@ export async function studioMessages(turn: StudioTurn, { agentsFile, ontologyTyp
   const nameOf = speakers(posters, turn.names);
   const lines = linesOf(turn, nameOf);
   const first = turn.thread.findIndex(({ id }) => id === turn.posts[0]!.id);
+  const leftOut = turn.thread.slice(0, leftOutOf(lines.slice(0, first)));
+  // An error, though the turn goes on: only an error-level line becomes a Workers Issue, and someone should see this one.
+  if (leftOut.length > 0) debug('nebula.Galaxy.turn').error('the chat is too long to send whole', { leftOut: leftOut.length, posts: turn.thread.length });
   const { parts, pictures } = await whatToAnswer(turn, { nameOf, lead: 'Answer these posts:', shownBytes: 0 });
   return [
     {
@@ -428,7 +462,7 @@ export async function studioMessages(turn: StudioTurn, { agentsFile, ontologyTyp
       content: [
         TOOL_CONTRACT, PLATFORM_AGENTS_MD,
         ...(agentsFile !== undefined ? [`${GALAXY_LAYER_PREFACE}\n\n${agentsFile}`] : []),
-        ...(first > 0 ? [`${HISTORY_HEADER}\n${lines.slice(0, first).join('\n')}`] : []),
+        ...(first > 0 ? [[HISTORY_HEADER, ...(leftOut.length > 0 ? [leftOutNote(leftOut)] : []), ...lines.slice(leftOut.length, first)].join('\n')] : []),
       ].join('\n\n'),
     },
     {
