@@ -230,17 +230,13 @@ export class Profile extends UnscopedMeshDO<Env> {
     const clientAddress = addressOf(origin);
 
     const subscribedAt = new Date().toISOString();
-    if (!this.#written()) {
-      this.lmz.call(origin.bindingName, origin.instanceName,
-        this.ctn<ProfileUpdateReceiver>().handleProfileUpdate(this.#profileId(), this.#publicSnapshot()),
-        this.ctn().onProfileBroadcastResult(subscribedAt), { onErrorOnly: true });
-      return;
+    if (this.#written()) {
+      this.ctx.storage.sql.exec(
+        `INSERT OR REPLACE INTO Subscribers (clientAddress, subscribedAt) VALUES (?, ?)`,
+        clientAddress, subscribedAt,
+      );
+      debug('nebula-auth.Profile.subscribe').debug('subscriber stored', { profileId: this.#profileId(), clientAddress });
     }
-    this.ctx.storage.sql.exec(
-      `INSERT OR REPLACE INTO Subscribers (clientAddress, subscribedAt) VALUES (?, ?)`,
-      clientAddress, subscribedAt,
-    );
-    debug('nebula-auth.Profile.subscribe').debug('subscriber stored', { profileId: this.#profileId(), clientAddress });
     // Initial-snapshot delivery on the DEDICATED profile channel, reaped as a broadcast is: a tab
     // whose server-side half reports it gone loses the row this call just wrote.
     this.lmz.call(origin.bindingName, origin.instanceName,
