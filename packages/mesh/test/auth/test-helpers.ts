@@ -413,6 +413,13 @@ export async function proveNewAddress(self: Fetcher, email: string): Promise<{ e
   return { email, ticket: ticket!, location: (await resp.json() as { redirect: string }).redirect };
 }
 
+/** The sign-in link mailed to `email`, as test mode hands it back. */
+export async function signInLinkFor(self: Fetcher, email: string): Promise<string> {
+  const resp = await requestMagicLink(self, email);
+  expect(resp.status).toBe(200);
+  return (await resp.json() as { magicLinkUrl: string }).magicLinkUrl;
+}
+
 /** The signup link mailed to `email`, as test mode hands it back. */
 export async function signupLinkFor(self: Fetcher, email: string): Promise<string> {
   const resp = await self.fetch(new Request(authUrl('email-signup-link'), {

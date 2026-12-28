@@ -6,6 +6,7 @@
  *  - `magic-link/lookup` and `magic-link` (the link's page) → a lookup that writes nothing, then the
  *    page's `POST`, which proves the mailbox, records the sessions, sets one refresh cookie per
  *    membership and accepts the link's pending membership through the one acceptance helper.
+ *  - `report` → the person a link was sent to never asked for it, by that link's token.
  *  - `refresh-token` → the one route a page on a scope host calls: `Origin` names the host's scope,
  *    the cookies at or above it are read broadest first, and the JWT is minted here.
  *  - `home-summary`, `pending-membership`, `accept-membership` → Home, by cookie.
@@ -36,7 +37,7 @@ import {
 } from './types';
 import type {
   AcceptanceCredential, AcceptanceOutcome, ComingSoonTag, ConsumeMembership, ConsumePlan, LinkLookup,
-  LinkRefusal, AuthClaims, CurrentSession, RefreshPut, RefreshTokenKV, ScopeLifecycleHooks, SessionCookie, SignupTicketView, TicketRefusal,
+  LinkRefusal, LinkReport, AuthClaims, CurrentSession, RefreshPut, RefreshTokenKV, ReportRefusal, ScopeLifecycleHooks, SessionCookie, SignupTicketView, TicketRefusal,
 } from './types';
 import { PLATFORM_PAGES } from './platform-pages';
 import type { AuthRegistry, StandingAcceptance, FoundingResult } from './auth-registry';
@@ -473,8 +474,10 @@ async function linkTokenHash({ token }: Record<string, unknown>): Promise<string
   return hashString(token);
 }
 
+type ProofRefusal = LinkRefusal | TicketRefusal | ReportRefusal;
+
 /** What is said of a link or a session that buys nothing where it was shown. */
-const PROOF_REFUSALS: Record<(LinkRefusal | TicketRefusal)['refused'], { status: number; words: string }> = {
+const PROOF_REFUSALS: Record<ProofRefusal['refused'], { status: number; words: string }> = {
   invalid_token: { status: 400, words: 'This link is invalid or has expired' },
   signup_link: { status: 400, words: 'This link is for signing up. Open it from your email.' },
   link_used: { status: 409, words: 'This link was already used. Sign in again for a new one.' },
@@ -482,10 +485,27 @@ const PROOF_REFUSALS: Record<(LinkRefusal | TicketRefusal)['refused'], { status:
   not_a_signup_link: { status: 400, words: 'This link is not for signing up' },
   no_session: { status: 401, words: 'Invalid refresh token' },
   opened_by_another: { status: 403, words: 'Someone else opened this session, so it cannot found an account' },
+  not_reportable: { status: 400, words: 'That link is too old to report. It no longer works.' },
 };
 
-function proofRefused({ refused }: LinkRefusal | TicketRefusal): Response {
+function proofRefused({ refused }: ProofRefusal): Response {
   return errorResponse(PROOF_REFUSALS[refused].status, refused, PROOF_REFUSALS[refused].words);
+}
+
+/**
+ * `POST /auth/report` — "I didn't ask for this", by the token of the link. The Registry stops what that
+ * email's links and tickets could still do, and this logs who reported what.
+ *
+ * It answers only whether the link had been `used`, which decides what its page tells the person to do.
+ */
+export async function handleReportLink(request: Request, env: Env): Promise<Response> {
+  const tokenHash = await linkTokenHash(await readJsonBody(request));
+  if (tokenHash instanceof Response) return tokenHash;
+  const report = await registry(env).reportLink(tokenHash) as LinkReport | ReportRefusal;
+  if ('refused' in report) return proofRefused(report);
+  // An error, so it shows in Workers Issues beside ours: someone is using other people's emails.
+  if (report.first) debug('nebula-auth.worker.report').error('link reported', report.first);
+  return Response.json({ used: report.used });
 }
 
 /**

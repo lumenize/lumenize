@@ -15,7 +15,7 @@
  * above the button. The server words every refusal and names the field.
  */
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue';
-import { forgetQuery, leaveTo, pageQuery, platformUrl, scopeUrl } from '../view-state';
+import { leaveTo, platformUrl, scopeUrl, takeToken } from '../view-state';
 import { WORDS } from '../words';
 import DataUseNotice from '../DataUseNotice.vue';
 import NameAndAddress from '../NameAndAddress.vue';
@@ -23,7 +23,7 @@ import AccountLinks from './AccountLinks.vue';
 import { answerTo, type Refusal } from './post';
 import { signupStep, type SignupAnswers, type SignupTicket } from './signup-logic';
 
-const known = reactive<SignupAnswers>({ token: pageQuery('signup', 'token') });
+const known = reactive<SignupAnswers>({ token: takeToken('signup') });
 const step = computed(() => signupStep(known));
 /** Whose account the form founds, once the page shows the form. */
 const ticket = computed(() => ('ticket' in step.value ? step.value.ticket : undefined));
@@ -62,17 +62,13 @@ async function ask() {
     const { answer, refused } = await answerTo<unknown>(route, body);
     if (refused && !isNo(refused)) { refusal.value = refused; return; }
     if (route === '/auth/home-summary') known.home = (answer as SignupAnswers['home']) ?? { held: [], pending: [] };
-    else if (answer) take(answer as SignupTicket);
+    else if (answer) take({ ...answer as SignupTicket, link: known.token });
     else if (route === '/auth/signup-ticket/from-link') Object.assign(known, { token: undefined, dead: true, ticket: null } satisfies SignupAnswers);
     else if (route === '/auth/signup-ticket/read') known.ticket = null;
     else known.asksForEmail = true;
   }
 }
-onMounted(() => {
-  // Before anything else, so neither the history nor a shared screen carries the token.
-  forgetQuery(['token']);
-  void ask();
-});
+onMounted(ask);
 
 const busy = ref(false);
 /** Whom a link was just sent to. */
@@ -177,7 +173,10 @@ async function submit() {
       <form v-else-if="ticket" class="space-y-6" @submit.prevent="submit">
         <div>
           <p class="text-base-content/70">For <span class="font-medium" data-testid="signup-email">{{ ticket.email }}</span></p>
-          <button type="button" class="link text-sm" :disabled="busy" data-testid="signup-another-email" @click="useAnotherEmail">Use a different email</button>
+          <div class="flex flex-wrap gap-x-4 text-sm">
+            <button type="button" class="link" :disabled="busy" data-testid="signup-another-email" @click="useAnotherEmail">Use a different email</button>
+            <a v-if="ticket.link" class="link" :href="platformUrl('report', { token: ticket.link })" data-testid="signup-report">I didn't ask for this</a>
+          </div>
           <p v-if="ticket.accounts.length" class="pt-2" data-testid="signup-has-account">
             You already have <AccountLinks :accounts="ticket.accounts" />.
           </p>

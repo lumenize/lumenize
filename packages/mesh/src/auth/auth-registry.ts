@@ -35,14 +35,14 @@ import { generateRandomString, hashString } from '@lumenize/crypto';
 import { REGISTRY_MIGRATIONS } from './schemas';
 import {
   PLATFORM_SCOPE, RESERVED_STAR_SLUGS, RESERVED_UNIVERSE_SLUGS,
-  SCOPELESS_INSTANCE_TAG, MAGIC_LINK_TTL, INVITE_TTL, SWEEP_INTERVAL_SECONDS,
+  SCOPELESS_INSTANCE_TAG, MAGIC_LINK_TTL, REPORT_TTL, INVITE_TTL, SWEEP_INTERVAL_SECONDS,
   SCOPE_TREE_NODE_BUDGET, SIGNUP_TICKET_TTL, MAX_GALAXIES_PER_OWNER, GALAXY_CAP_MESSAGE, sameRefreshRecord,
   kvTtlSeconds,
 } from './types';
 import type {
   EmailMessage, InviteMintResult, InviteeError, InviteeMintResult,
-  ConsumeMembership, ConsumePlan, EmailScopes, InviteeRequest, InvitedByStamp, MagicLinkPurpose, LinkLookup, LinkRefusal,
-  SignupTicketView, TicketRefusal,
+  ConsumeMembership, ConsumePlan, EmailScopes, InviteeRequest, InvitedByStamp, MagicLinkPurpose, LinkLookup, LinkRefusal, LinkReport,
+  ReportRefusal, SignupTicketView, TicketRefusal,
   ScopeNode, ScopeSummary, Tier,
   AuthClaims, CurrentSession, RefreshTokenKV, SessionCookie, SessionRecord,
   AcceptanceCredential, AcceptanceOutcome, RefreshPut, ScopeTarget,
@@ -185,7 +185,9 @@ export class AuthRegistry extends DurableObject {
   /**
    * Storage hygiene for the three expiry-bearing token tables, plus the re-arm. **Never correctness:**
    * every row it deletes is already inert on lookup, because the consume/verify paths gate on
-   * `expiresAt` regardless — so a missed tick costs disk, never behaviour.
+   * `expiresAt` regardless — so a missed tick costs disk, never behaviour. {@link reportLink} is the one
+   * read of an expired link. So a link that can be reported is kept until it can no longer be, and that
+   * read compares the time itself as well.
    *
    * ⚠️ **Exactly three tables, and the omissions are deliberate. `Scopes`, `Emails` and `Memberships`
    * MUST NOT be swept**, and in particular not by the obvious predicate "no live activation path",
@@ -215,15 +217,23 @@ export class AuthRegistry extends DurableObject {
    */
   #sweepAndRearm(): void {
     const nowIso = new Date().toISOString();
-    // No index on `expiresAt`: reads are ~1/1000th the cost of a write, so on these small tables a
-    // periodic scan is far cheaper than an index write on every insert.
-    this.ctx.storage.sql.exec('DELETE FROM MagicLinks WHERE expiresAt < ?', nowIso);
+    // No index on `expiresAt`: a row read costs about a thousandth of a row written, and an hourly
+    // scan reads a link's row 168 times in the week it is kept.
+    this.ctx.storage.sql.exec(
+      "DELETE FROM MagicLinks WHERE expiresAt < CASE purpose WHEN 'invite' THEN ? ELSE ? END", nowIso, this.#reportableSince(),
+    );
     this.ctx.storage.sql.exec('DELETE FROM SignupTickets WHERE expiresAt < ?', nowIso);
     this.ctx.storage.sql.exec('DELETE FROM RefreshTokenIndex WHERE expiresAt < ?', nowIso);
     // Un-awaited on purpose: a DO storage write needs no await (the output gate orders it), and this
     // is called from a synchronous constructor. Re-armed unconditionally so the chain cannot lapse —
     // `setAlarm` overwrites, and a DO has exactly one alarm slot, so this is idempotent.
     void this.ctx.storage.setAlarm(Date.now() + SWEEP_INTERVAL_SECONDS * 1000);
+  }
+
+  /** The `expiresAt` of the oldest link that can still be reported: {@link REPORT_TTL} runs from when a
+   *  link was asked for, which was its own lifetime before that. */
+  #reportableSince(): string {
+    return new Date(Date.now() - (REPORT_TTL - MAGIC_LINK_TTL) * 1000).toISOString();
   }
 
   /** The recurring hygiene tick. Re-arms itself via `#sweepAndRearm`, so one alarm slot carries the
@@ -615,14 +625,14 @@ export class AuthRegistry extends DurableObject {
   /**
    * Trade a signup link for a ticket, whatever the email already holds. It takes no other kind of
    * link, so a sign-in link or an invitation is never spent on founding an account. The link stays
-   * live, because some mail systems open a link to check it; it ends with its thirty minutes, or when
-   * an account is founded for its email. Nothing but the ticket is written: the email counts as proved
-   * once its account is founded, and nobody is signed in.
+   * live, because some mail systems open a link to check it. It ends with its thirty minutes, when an
+   * account is founded for its email, or when its reader reports it. Nothing but the ticket is written:
+   * the email counts as proved once its account is founded, and nobody is signed in.
    */
   tradeLinkForTicket(tokenHash: string, ticketHash: string): SignupTicketView | TicketRefusal {
     const link = this.#linkFor('signup', tokenHash);
-    if (!link) return { refused: 'invalid_token' };
     if (link === 'elsewhere') return { refused: 'not_a_signup_link' };
+    if (!link || link.spent) return { refused: 'invalid_token' };
     this.#writeTicket(link.email, ticketHash, 'signup-link');
     return this.#ticketView(link.email);
   }
@@ -685,6 +695,45 @@ export class AuthRegistry extends DurableObject {
       ORDER BY m.createdAt, m.universeGalaxyStarId`.map((r) => r.scope as string);
   }
 
+  /**
+   * "I didn't ask for this", from the person a letter was sent to. In one transaction it marks the
+   * link, cancels the email's unused links and ends its signup tickets, so whoever asked can do nothing
+   * more with that email. It leaves invitations working, since a signed-in member sent those. Someone
+   * already signed in stays so, which is why the answer says whether the link was `used`.
+   *
+   * **It works once for each link.** A second report of one gets the same answer and changes nothing.
+   * Otherwise whoever holds an old letter could keep stopping its owner's new sign-in links.
+   *
+   * It refuses a token it does not know, one asked for longer ago than {@link REPORT_TTL}, and an
+   * invitation's. It logs nothing itself: `first` is what the Worker logs, once this has committed.
+   */
+  reportLink(tokenHash: string): LinkReport | ReportRefusal {
+    const rows = this.#sql`
+      SELECT email, purpose, spentAt, reportedAt, expiresAt FROM MagicLinks
+      WHERE tokenHash = ${tokenHash} AND purpose <> 'invite' AND expiresAt >= ${this.#reportableSince()}`;
+    if (rows.length === 0) return { refused: 'not_reportable' };
+    const { email, purpose, spentAt, reportedAt, expiresAt } = rows[0];
+    const used = spentAt !== null;
+    if (reportedAt !== null) return { used };
+    const nowIso = new Date().toISOString();
+    this.ctx.storage.transactionSync(() => {
+      const { sql } = this.ctx.storage;
+      sql.exec('UPDATE MagicLinks SET reportedAt = ? WHERE tokenHash = ?', nowIso, tokenHash);
+      sql.exec(
+        `UPDATE MagicLinks SET cancelledAt = ?
+         WHERE email = ? AND purpose <> 'invite' AND spentAt IS NULL AND cancelledAt IS NULL`, nowIso, email,
+      );
+      sql.exec('DELETE FROM SignupTickets WHERE email = ?', email);
+    });
+    return {
+      used,
+      first: {
+        email, purpose, state: used ? 'used' : expiresAt < nowIso ? 'expired' : 'unused',
+        askedAt: new Date(Date.parse(expiresAt) - MAGIC_LINK_TTL * 1000).toISOString(),
+      },
+    };
+  }
+
   /** End the ticket a browser holds, for a person who wants to sign up with another email. */
   endSignupTicket(ticketHash: string): void {
     this.ctx.storage.sql.exec('DELETE FROM SignupTickets WHERE ticketHash = ?', ticketHash);
@@ -702,7 +751,7 @@ export class AuthRegistry extends DurableObject {
    *
    * **A ticket founds one account.** It keeps a record of what it made, so the same form sent again
    * after a lost answer gets the same account and app back, whatever app address it now carries, and
-   * founds nothing more. Founding also ends the email's other tickets and its unused signup links.
+   * founds nothing more. Founding also ends the email's other tickets and spends its unused signup links.
    *
    * ⚠️ **Refusals are RETURNED, never thrown.** Each reason is in the return type, so the Worker
    * maps every one — its `SIGNUP_REFUSALS` table does not compile without words for each. A thrown
@@ -757,8 +806,7 @@ export class AuthRegistry extends DurableObject {
       );
       this.ctx.storage.sql.exec('DELETE FROM SignupTickets WHERE email = ? AND ticketHash != ?', lc, ticketHash);
       this.ctx.storage.sql.exec(
-        `UPDATE MagicLinks SET cancelledAt = ?
-         WHERE email = ? AND purpose = 'signup' AND spentAt IS NULL AND cancelledAt IS NULL`,
+        "UPDATE MagicLinks SET spentAt = ? WHERE email = ? AND purpose = 'signup' AND spentAt IS NULL",
         new Date().toISOString(), lc,
       );
       // Last, since it writes the acceptance's record, which must not outlive a rolled-back write.
@@ -1627,13 +1675,13 @@ export class AuthRegistry extends DurableObject {
   }
 
   /**
-   * The link a `rawToken` resolves to: a page on the platform host, on the port of the request that
-   * minted it, so a local stack's link lands where its caller is. {@link LINKS} says which page. Every
-   * link that signs someone in opens the link page, which changes nothing until its `POST`.
+   * A page a letter opens with its link's token, on the platform host and on the port of the request
+   * that asked for the letter, so a local stack's link lands where its caller is. {@link LINKS} says
+   * which page takes the link. The other is the page for reporting it.
    */
-  #magicLinkUrl(rawToken: string, origin: string, purpose: MagicLinkPurpose): string {
+  #pageUrl(page: LinkPage | 'report', rawToken: string, origin: string): string {
     const platform = hostOrigin({ kind: 'platform' }, deploymentOrigin(this.env), origin);
-    return platformPageUrl(platform, LINKS[purpose].page, { token: rawToken });
+    return platformPageUrl(platform, page, { token: rawToken });
   }
 
   /** A scope's own host, `/`-terminated, on the minting request's port — where a claim or invite returns. */
@@ -1647,7 +1695,7 @@ export class AuthRegistry extends DurableObject {
     purpose: Exclude<MagicLinkPurpose, 'invite'>,
   ): Promise<{ message: string; magicLinkUrl?: string }> {
     const { letter: type, failed } = LINKS[purpose];
-    const magicLinkUrl = this.#magicLinkUrl(rawToken, origin, purpose);
+    const magicLinkUrl = this.#pageUrl(LINKS[purpose].page, rawToken, origin);
     if (this.#isTestMode) {
       return { message: 'Magic link generated (test mode)', magicLinkUrl };
     }
@@ -1655,7 +1703,9 @@ export class AuthRegistry extends DurableObject {
     // scope-less link reports the one thing that IS true of it — it belongs to no instance.
     const instanceName = universeGalaxyStarId ?? SCOPELESS_INSTANCE_TAG;
     try {
-      await this.#sendEmail({ type, to: lcEmail, instanceName, magicLinkUrl });
+      await this.#sendEmail({
+        type, to: lcEmail, instanceName, magicLinkUrl, reportUrl: this.#pageUrl('report', rawToken, origin),
+      });
     } catch (err) {
       // The provider refused or never answered, so no mail is coming. The link row is already
       // committed, and every caller's retry writes a fresh one and sends again, so the person is told
@@ -1813,7 +1863,7 @@ export class AuthRegistry extends DurableObject {
         this.#insertMagicLinkRow(
           tokenHash, email, universeGalaxyStarId, 'invite', expiresAt, this.#scopeHome(universeGalaxyStarId, origin),
         );
-        const inviteUrl = this.#magicLinkUrl(rawToken, origin, 'invite');
+        const inviteUrl = this.#pageUrl(LINKS.invite.page, rawToken, origin);
 
         // ADR-016-adjacent issuance attribution: an `invited` outcome MINTS a membership (an
         // authority change), and every outcome mints a login-channel token and sends mail on

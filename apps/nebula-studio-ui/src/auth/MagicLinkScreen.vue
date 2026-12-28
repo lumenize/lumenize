@@ -13,7 +13,7 @@
  * whose app has its certificate already.
  */
 import { onMounted, ref } from 'vue';
-import { pageQuery, forgetQuery, leaveTo, platformUrl } from '../view-state';
+import { leaveTo, platformUrl, takeToken } from '../view-state';
 import ConsentModal from './ConsentModal.vue';
 import HostWait from '../HostWait.vue';
 import { drain, post, UNREACHABLE } from './post';
@@ -26,7 +26,7 @@ interface Lookup {
   name?: string;
 }
 
-const token = pageQuery('magicLink', 'token') ?? '';
+const token = takeToken('magicLink') ?? '';
 const lookup = ref<Lookup | undefined>();
 const loading = ref(true);
 const busy = ref(false);
@@ -55,9 +55,6 @@ async function consume(names: { nickname?: string; name?: string } = {}) {
 }
 
 onMounted(async () => {
-  // The token leaves the address bar before anything else, so neither history nor a shared screen
-  // carries it.
-  forgetQuery(['token']);
   try {
     if (!token) { invalid.value = true; return; }
     const resp = await post('/auth/magic-link/lookup', { token });

@@ -38,7 +38,7 @@ describe('every POST but the refresh answers only its own origin', () => {
       '/auth/home-summary', '/auth/pending-membership', '/auth/accept-membership', '/auth/logout',
       '/auth/magic-link', '/auth/magic-link/lookup', '/auth/email-magic-link', '/auth/signup',
       '/auth/email-signup-link', '/auth/signup-ticket/read', '/auth/signup-ticket/from-link',
-      '/auth/signup-ticket/from-session', '/auth/signup-ticket/drop',
+      '/auth/signup-ticket/from-session', '/auth/signup-ticket/drop', '/auth/report',
     ]));
   });
 

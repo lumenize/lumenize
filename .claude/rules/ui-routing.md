@@ -19,8 +19,9 @@ so that there is one way.
   `popstate` listener covers the browser's own moves — two paths in, one reactive source out.
 - **`pageQuery(page, name)`** — a value this page's own URL carries, by the name the page declares for
   it: `pageQuery('login', 'return_to')`.
-- **`forgetQuery(names)`** — drops a parameter the URL must not keep once read, such as a link's
-  `token`, in place and with no history entry.
+- **`takeToken(page)`** — the token of the emailed link a page was opened with, `takeToken('signup')`.
+  Reading it drops it from the URL in place, with no history entry, so no page can read one and leave it
+  there. `pageQuery` does not take that name.
 - **`leaveTo(url, { replace })`** — the only cross-document move (into an app, to login, to Home). A
   full load on purpose: a different scope is a different socket and token, and the auth screens are a
   different bundle. It exists so those moves stay visible and countable. `replace` drops the page being

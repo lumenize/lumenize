@@ -16,7 +16,7 @@ import { REGISTRY_INSTANCE_NAME, SIGNUP_TICKET_COOKIE } from '../../src/auth/typ
 import { recordingHooks } from './test-worker-and-dos';
 import {
   consumeLink, consumeRequest, cookieValue, foundUniverse, lookupLink, refreshCookiesSet,
-  requestMagicLink,
+  signInLinkFor,
 } from './test-helpers';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
@@ -24,15 +24,11 @@ const addr = () => `spend-${crypto.randomUUID().slice(0, 8)}@example.com`;
 const registry = (): any => (env as any).AUTH_REGISTRY.getByName(REGISTRY_INSTANCE_NAME);
 const USED = { error: 'link_used', error_description: 'This link was already used. Sign in again for a new one.' };
 
-async function loginLink(email: string): Promise<string> {
-  return (await (await requestMagicLink(SELF, email)).json() as { magicLinkUrl: string }).magicLinkUrl;
-}
-
 describe('a link signs in once', () => {
   it('a login link\'s replay is refused with the used-link message, sets no cookie, and its lookup says spent', async () => {
     const email = addr();
     await foundUniverse(SELF, uni(), email);
-    const link = await loginLink(email);
+    const link = await signInLinkFor(SELF, email);
     expect((await (await lookupLink(SELF, link)).json() as { spent: boolean }).spent).toBe(false);
 
     expect((await consumeLink(SELF, link)).status).toBe(200);
@@ -44,7 +40,7 @@ describe('a link signs in once', () => {
   });
 
   it('a link for an address with no memberships is spent with its ticket: the replay gets no new one', async () => {
-    const link = await loginLink(addr());
+    const link = await signInLinkFor(SELF, addr());
     const first = await consumeLink(SELF, link);
     expect(cookieValue(first, SIGNUP_TICKET_COOKIE)).toBeDefined();
     const replay = await consumeLink(SELF, link);
@@ -55,7 +51,7 @@ describe('a link signs in once', () => {
   it('a consume that fails before its sessions are recorded leaves the link live for a retry', async () => {
     const email = addr();
     await foundUniverse(SELF, uni(), email);
-    const link = await loginLink(email);
+    const link = await signInLinkFor(SELF, email);
 
     // The Registry stub with `recordSessions` failing — the only way to make it fail, since no
     // running system does. Every other method is forwarded as a call: a stub's method is an RPC
@@ -91,7 +87,7 @@ describe('a link signs in once', () => {
   it('the spend is recorded on the row, so a reader can tell a used link from an unused one', async () => {
     const email = addr();
     await foundUniverse(SELF, uni(), email);
-    const link = await loginLink(email);
+    const link = await signInLinkFor(SELF, email);
     await consumeLink(SELF, link);
     const spent = await (runInDurableObject as any)(registry(), (_i: any, c: any) =>
       [...c.storage.sql.exec("SELECT spentAt FROM MagicLinks WHERE email = ? AND purpose = 'login' AND spentAt IS NOT NULL", email)]);

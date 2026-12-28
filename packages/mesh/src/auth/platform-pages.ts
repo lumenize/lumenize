@@ -25,6 +25,8 @@ export const PLATFORM_PAGES = {
   emails: `${AUTH_PREFIX}/emails`,
   /** The page an emailed link opens. The `POST` on the same path is its consume. */
   magicLink: `${AUTH_PREFIX}/magic-link`,
+  /** "I didn't ask for this", which every letter with a link but an invitation's also links to. */
+  report: `${AUTH_PREFIX}/report`,
   logout: `${AUTH_PREFIX}/logout`,
 } as const;
 
@@ -38,6 +40,8 @@ export interface PlatformPageQuery {
   signup: { token?: string };
   /** The emailed link's token. */
   magicLink: { token: string };
+  /** The token of the link the person never asked for. */
+  report: { token: string };
   /** `everywhere` arrives with ending the session on every device already chosen. */
   logout: { everywhere?: boolean };
 }

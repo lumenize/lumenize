@@ -24,7 +24,7 @@ import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { hashString } from '@lumenize/crypto';
 import {
-  foundUniverse, issueInvitesAs, refreshAndParse, acceptMembership, createGalaxy, requestMagicLink,
+  foundUniverse, issueInvitesAs, refreshAndParse, acceptMembership, createGalaxy, signInLinkFor,
   pendingStar, consumeLink, plainLogin, authUrl, refresh, refreshCookie, refreshCookiesSet,
   SUPERUSER_PAGE_SCOPE,
 } from './test-helpers';
@@ -39,10 +39,6 @@ const getRegistry = (): any => env.AUTH_REGISTRY.getByName('registry');
 /** The scopes a consume set cookies for, read off each cookie's name. */
 function cookieScopes(resp: Response): string[] {
   return [...refreshCookiesSet(resp).keys()].sort();
-}
-
-async function scopelessLink(email: string): Promise<string> {
-  return (await (await requestMagicLink(SELF, email)).json() as { magicLinkUrl: string }).magicLinkUrl;
 }
 
 /** The stored acceptance for one (address, scope) — the row, not a derived copy. */
@@ -68,7 +64,7 @@ describe('one click, a session per membership', () => {
     // Three universes, each founded by the same address — three memberships, three scopes.
     for (const u of [a, b, c]) await foundUniverse(SELF, u, person);
 
-    const resp = await consumeLink(SELF, await scopelessLink(person));
+    const resp = await consumeLink(SELF, await signInLinkFor(SELF, person));
     expect(resp.status).toBe(200);
     // ⚠️ The SET, never a count: minting three cookies for the wrong three scopes would pass a
     // length check. Reds against minting only the link's scope (the pre-mint-all behaviour).
@@ -80,7 +76,7 @@ describe('one click, a session per membership', () => {
     // the platform cookie unless the consumed link NAMED that scope — but the scope-less login is the
     // only front door now, so that rule left a superuser able to see their platform row on Home and
     // unable to accept it: the accept endpoint authenticates by the very cookie the rule withheld.
-    const link = await scopelessLink(BOOTSTRAP);
+    const link = await signInLinkFor(SELF, BOOTSTRAP);
     const resp = await consumeLink(SELF, link);
     expect(cookieScopes(resp)).toContain(PLATFORM_SCOPE);
   });
@@ -89,7 +85,7 @@ describe('one click, a session per membership', () => {
     // The safety story the carve-out used to carry, asserted where it now lives. An ambient platform
     // cookie grants NOTHING: it mints no token until its membership is accepted, and accepting means
     // clicking through a modal that says "Only accept if you initiated this signup."
-    const link = await scopelessLink(BOOTSTRAP);
+    const link = await signInLinkFor(SELF, BOOTSTRAP);
     const resp = await consumeLink(SELF, link);
     const token = refreshCookiesSet(resp).get(PLATFORM_SCOPE)!;
 
@@ -123,7 +119,7 @@ describe('one click, a session per membership', () => {
     const entries: any[] = [];
     setDebugSink((e) => entries.push(e));
     try {
-      await consumeLink(SELF, await scopelessLink(person));
+      await consumeLink(SELF, await signInLinkFor(SELF, person));
     } finally {
       clearDebugSink();
     }

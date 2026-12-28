@@ -38,7 +38,7 @@ import type { Page } from 'playwright';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, inviteViaMesh, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, fillSignupForm, letterLink, openSignupForm, shows } from '../lib/browser';
+import { launchChromium, bootStudioVite, fillSignupForm, freshPage, letterLink, openSignupForm, shows } from '../lib/browser';
 import {
   provisionAndLogin, refreshAccessToken, requestMagicLink, consumeLink, setCookieHeaders,
 } from '../../test/lib/email-login';
@@ -56,12 +56,10 @@ export async function run(stack: DevStack): Promise<void> {
   const origin = vite.viteBaseUrl;
   try {
     const linkTo = (to: string, send: () => Promise<unknown>) => letterLink(testToken, to, send);
-    const freshPage = async (): Promise<Page> => (await browser.newContext()).newPage();
     const jar = async (page: Page) => (await page.context().cookies()).map((c) => c.name);
     /** The link in a fresh browser: the used page, and nothing in its jar. */
     const replayIsRefused = async (link: string, what: string) => {
-      const replay = await freshPage();
-      await replay.goto(link, { waitUntil: 'domcontentloaded' });
+      const replay = await freshPage(browser, link);
       await replay.getByTestId('link-used').waitFor({ state: 'visible', timeout: 30_000 });
       assert.deepEqual(await jar(replay), [], `${what}'s replay must sign nobody in`);
       await replay.context().close();
@@ -75,8 +73,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 1: an invite is a magic link, its Accept signs in, its replay is refused ───────────
     const inviteLink = await invite(uniqueTestEmail());
     assert.match(new URL(inviteLink).pathname, /^\/auth\/magic-link$/, 'an invite must link to the magic-link page');
-    const first = await freshPage();
-    await first.goto(inviteLink, { waitUntil: 'domcontentloaded' });
+    const first = await freshPage(browser, inviteLink);
     await first.getByTestId('consent-checkbox').waitFor({ state: 'visible', timeout: 30_000 });
     assert.equal(new URL(first.url()).searchParams.has('token'), false, 'once the page has loaded, its address carries no token');
     await first.getByTestId('consent-checkbox').check();
@@ -90,8 +87,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 2: a magic link's Continue signs in, and its replay is refused ────────────────────
     const magic = await linkTo(ownerEmail, () => requestMagicLink({ baseUrl: origin, email: ownerEmail }));
-    const second = await freshPage();
-    await second.goto(magic, { waitUntil: 'domcontentloaded' });
+    const second = await freshPage(browser, magic);
     await second.getByTestId('link-continue').click();
     await second.waitForURL((u) => u.origin !== origin || u.pathname === '/', { timeout: 30_000 });
     assert.ok((await jar(second)).length > 0, "the magic link's Continue must sign the browser in");
@@ -106,15 +102,14 @@ export async function run(stack: DevStack): Promise<void> {
     } finally {
       driver.dispose();
     }
-    const capped = await freshPage();
+    const capped = await (await browser.newContext()).newPage();
     const signupLink = await openSignupForm(capped, origin, { email: ownerEmail, testToken });
     await fillSignupForm(capped, { nickname: 'Olive', accountName: 'Another account', slug: `${universe}b`, appName: 'Web' });
     await capped.getByTestId('signup-submit').click();
     await shows(capped, 'signup-refusal', GALAXY_CAP_MESSAGE);
     assert.deepEqual(await jar(capped), [SIGNUP_TICKET_COOKIE], 'a refused form must sign the browser in nowhere');
     await capped.context().close();
-    const later = await freshPage();
-    await later.goto(signupLink, { waitUntil: 'domcontentloaded' });
+    const later = await freshPage(browser, signupLink);
     await shows(later, 'signup-email', ownerEmail);
     await later.context().close();
     console.error('  ✓ limb 3 — the cap refused the form by message, nobody was signed in, and its link still opened the form');
@@ -122,8 +117,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 4: a link for an address with no memberships is spent with its ticket ─────────────
     const newcomer = uniqueTestEmail();
     const ticketLink = await linkTo(newcomer, () => requestMagicLink({ baseUrl: origin, email: newcomer }));
-    const signup = await freshPage();
-    await signup.goto(ticketLink, { waitUntil: 'domcontentloaded' });
+    const signup = await freshPage(browser, ticketLink);
     await signup.getByTestId('link-continue').click();
     await signup.waitForURL((u) => u.pathname === '/auth/signup', { timeout: 30_000 });
     assert.ok((await jar(signup)).includes(SIGNUP_TICKET_COOKIE), 'the first Continue must hand a ticket — the positive control');

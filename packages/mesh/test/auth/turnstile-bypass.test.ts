@@ -89,7 +89,7 @@ describe('Turnstile gating (behavioural, per-test env spread)', () => {
     const posts = [
       'coming-soon', 'signup', 'refresh-token', 'logout', 'home-summary', 'pending-membership',
       'accept-membership', 'magic-link', 'magic-link/lookup', 'signup-ticket/read', 'signup-ticket/from-link',
-      'signup-ticket/from-session', 'signup-ticket/drop',
+      'signup-ticket/from-session', 'signup-ticket/drop', 'report',
     ];
     for (const path of posts) {
       const resp = await post(path);

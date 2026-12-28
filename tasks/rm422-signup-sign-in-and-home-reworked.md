@@ -127,7 +127,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 - **DI4. Submitting is the acceptance.** The person opened their own mail and wrote every line of the form, so nothing asks them to confirm it again. The server takes the membership up through `acceptMembership`, the one Registry method every acceptance uses, with the ticket as its credential.
 - **DI5. The names are saved with the person's own token, and the server holds them until then.** A name's record says who typed it, so only Robin's token may write one, and the signup page has none. The form sends the names with the addresses. The work goes in this order, and the server does all but the last step:
-  1. It writes the account, the app and the membership in the Registry, and accepts the membership, all in one call. The same call cancels the email's unused signup links and its other tickets.
+  1. It writes the account, the app and the membership in the Registry, and accepts the membership, all in one call. The same call spends the email's unused signup links and ends its other tickets.
   2. It signs Robin in at the new account.
   3. It clears the new account's and app's mesh nodes, as a claim's acceptance does today. That first call also places them near Robin.
   4. It orders the app's certificate.
@@ -164,7 +164,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
   - **It cancels** every unused link and every ticket for that email, and leaves invitations alone.
   - **It logs** the email, when the link was asked for, and whether it was unused, used or expired. The line is at error level, so it shows in Workers Issues beside our other errors.
   - **It works once for each link.** Pressing again shows the same words, and logs and cancels nothing. Otherwise anyone holding one old letter could keep killing Robin's new sign-in links for a week.
-  - **It says:** "That link no longer works, and nobody can use it to get into Lumenize as you. If you did want an account, sign up here." For a link that was used, it says instead: "That link was already used. If that wasn't you, sign in and choose Log out everywhere." For one it does not know, it says: "That link is too old to report. It no longer works."
+  - **It says:** "That link no longer works, and nobody can use it to get into Lumenize as you. If you did want an account, sign up here." For a link that was used, it says instead: "That link was already used. If that wasn't you, sign in, then log out on every device." For one it does not know, it says: "That link is too old to report. It no longer works."
 
   A report works for a week, though the link signs nobody in after thirty minutes. Someone who never asked for an email often reads it the next morning.
 
@@ -386,7 +386,7 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
 3. **One form founds an account, and submitting it is the acceptance.** *Builds DI3, DI4, DI5, DI6, DI8's first two and its tenant line, and DI18 · D2, D3, D5, D20, D21, D22, D25 and D26. Proves C2 and C6, and does G2, G3 and G4's first half. Removes B1.* A person gets to the form as they do today, by typing a new email on the login page. Phase 4 adds the other ways. The login page's "Create a new account" and `claim-universe` go on working beside it until phases 4 and 5 take them out.
    - **The stored shapes** all change here, in migrations 28 and up. `MagicLinks.purpose` admits `signup`, which needs the table dropped and created again, since SQLite cannot change a `CHECK`. A link's row records when it was cancelled and when it was reported. A ticket's row records the membership, the account and the app it made.
    - **`POST /auth/signup-ticket/read`** answers with the email and the nickname on file, and is the first of phase 4's routes. The ticket's cookie is hidden from the page, so without it the form could not show or send the email. `turnstile-by-credential.test.ts` lists it with its credential.
-   - **The Registry's `claimUniverseWithTicket` does DI5's step 1 in one transaction:** the checks and the cap, the three scopes, the membership, its acceptance, the ticket's record of what it made, and the cancelling of the email's other tickets and unused signup links.
+   - **The Registry's `claimUniverseWithTicket` does DI5's step 1 in one transaction:** the checks and the cap, the three scopes, the accepted membership, and the ticket's record of what it made. It also ends the email's other tickets and spends its unused signup links.
      - **The acceptance is the same code `acceptMembership` runs,** so there is still one writer. Its synchronous part becomes a private method that both call inside their own `transactionSync`. Its credential here is `'signup-ticket'`, and it marks the email as proved. `#convergePendingClaims` awaits, so both run it after that transaction, until phase 5 deletes it.
      - **The cap is checked before the first write,** so it compares with `>=`, as `createGalaxy` does. `acceptMembership` compares with `>`, because it counts a claim's app already written. An email with no row owns nothing.
      - **Every refusal is a typed result,** and `SIGNUP_REFUSALS` holds its words. `galaxy_cap` and a missing or wrong email are new. So is a blank name, which the Worker refuses before it calls.
@@ -823,3 +823,51 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 | `galaxy-cap` | `g3` · `g3w` · `g4w` · `g4t` · `g4f` · `g5` |
 | `links-sign-in-once` and `failed-send-says-try-again` | `l3` · `l3j` · `l3s` · `f1` · `f2n` · `f2w` · `f2s` · `f3` · `f4c` |
 | `auth-pages-render`, `certificate-wake` and `dev-star-follows-the-build` | `a3d` · `a3t` · `a3c` · `a4` · `a5` · `a5w` · `a7` · `w1` · `w5` · `w5d` · `d1` · `d2` |
+
+### Phase 6: someone who never asked for our email can tell us
+
+**What was built beyond the phase's words**
+
+- **`takeToken(page)` replaces `forgetQuery`.** Every page an emailed link opens read the token with one function and dropped it from the address with another. One call now does both, so no page can read a token and leave it there. `pageQuery` no longer takes that name.
+- **The ticket on the signup page holds the token it came from.** So "I didn't ask for this" is drawn from the ticket on the screen, and goes when that ticket does.
+- **A report refuses in its own words.** An invitation's token, an unknown one and one older than a week all read "That link is too old to report. It no longer works."
+
+**Where the phase's words and the build differ**
+
+- **Founding an account now spends the email's unused signup links, where DI5 said it cancels them.** A cancelled link reads as expired. Someone who reports a letter whose email has since been used to found an account has to be told to sign in and log out, and only a spent link leads there.
+- **The page says "log out on every device" where DI23 said "choose Log out everywhere".** No button has that name. The sign-in link goes on to the logout page with every device already chosen.
+
+**For the human**
+
+- Both differences above are Claude's calls, made to keep what DI5 and DI23 are for.
+- `docs/vision/auth.md` was at its size budget, so some filler sentences left it to make room for the new route.
+
+**Retro notes**
+
+- **The first count of the log lines was wrong.** The harness reads the Worker's output from more than one place, so one line can be seen twice. The scenario now counts distinct times.
+- **A lane test repeated a limb of the scenario** and was deleted.
+
+**Close-out notes**
+
+- **Things `/simplify` proposed and this phase left alone,** each a candidate row:
+  - One mark on a link's row in place of `cancelledAt` and `reportedAt`. The phase names both.
+  - An index for the scans of `MagicLinks`, whose rows now stay a week. The hourly sweep and the deletion of a scope each read the whole table, which is cheap at our volume.
+- The random file for `/simplify` was `packages/mesh/src/auth/profile.ts`. `subscribe` pushed its first snapshot from two places, and now does so from one. Its five mutations were caught first.
+- Rows RM284 and RM307 have reports as their trigger.
+
+**Runs**
+
+- The whole of `packages/mesh` (1222 passed) and `tooling/email-test` (41 passed).
+- In `apps/nebula`, the `unit`, `offline` and `frontend` projects (966 passed) and `signup-form.test.ts` in `chromium` (39 passed).
+- The three Profile files of `baseline` (39 passed). The rest of it waits for the next phase, since this one changed no other file it runs.
+- These scenarios passed, each by name: `someone-else-asked-for-it` · `links-sign-in-once` · `links-sign-nobody-in` · `invite-consent` · `invites-land-on-their-host` · `signup-one-email` · `whose-account-it-will-be` · `auth-pages-render` · `failed-send-says-try-again` · `every-page-has-a-way-out` · `signup-to-first-app`.
+
+**Mutations, all caught**
+
+| What it guards | Mutations |
+|---|---|
+| What a report changes, and what it leaves | `r_nocancel` · `r_cancelall` · `r_cancelinvite` · `r_tickets` · `r_alltickets` · `r_mark` · `r_invitetoken` |
+| The week, and the sweep | `r_lookup` · `r_noweek` · `r_sweepexpiry` · `r_sweepnever` · `r_sweepinvite` |
+| What is logged, and a link a founding spent | `r_askedat` · `r_state` · `r_spend` · `r_spentlink` |
+| `someone-else-asked-for-it`, limb by limb | `s1` · `s2t` · `s2l` · `s3m` · `s3w` · `s3t` · `s3a` · `s4r` · `s4o` · `s4h` · `s4p` · `s5s` · `s5i` · `s5c` · `s6u` · `s6r` · `s6e` |
+| `profile.ts`, before the tidy | `p_unwritten` · `p_norow` · `p_unwrittenrow` · `p_firstpush` · `p_reapfirst` |

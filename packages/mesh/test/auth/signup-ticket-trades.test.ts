@@ -21,7 +21,7 @@ import { hashString } from '@lumenize/crypto';
 import {
   authUrl, claimStar, clickLink, pendingStar, consumeLink, cookieValue, expectNoSession, foundUniverse,
   issueInvitesAs, logoutRequest, lookupLink, membershipsOf, plainLogin, platformLogin, postAs, proveNewAddress, refresh,
-  refreshAndParse, refreshCookie, refreshCookiesSet, registrySql, registryStub, requestMagicLink, scopeOrigin, signupLinkFor,
+  refreshAndParse, refreshCookie, refreshCookiesSet, registrySql, registryStub, signInLinkFor, scopeOrigin, signupLinkFor,
   submitSignup, ticketCookie, ticketFor, tradeLink, verifiedClaims, BOOTSTRAP_EMAIL, SECOND_BOOTSTRAP_EMAIL,
 } from './test-helpers';
 import { PLATFORM_SCOPE, SIGNUP_TICKET_COOKIE } from '../../src/auth/types';
@@ -70,7 +70,7 @@ describe('a signup link buys a ticket, and only a signup link does', () => {
     const u = uni();
     const owner = await foundUniverse(SELF, u, addr());
     const [member, invited, claimant] = [addr(), addr(), addr()];
-    const { magicLinkUrl: signIn } = await (await requestMagicLink(SELF, member)).json() as { magicLinkUrl: string };
+    const signIn = await signInLinkFor(SELF, member);
     const invite = (await issueInvitesAs(owner.access_token, u, [{ email: invited }])).results[0]!.inviteUrl;
     const { link: claim } = await pendingStar(SELF, claimant);
     for (const [email, link] of [[member, signIn], [invited, invite], [claimant, claim]]) {
@@ -169,10 +169,10 @@ describe('a session buys a ticket for its own email', () => {
 
 describe('a proof that was just withdrawn writes no ticket', () => {
   // The Registry is called directly, because the Worker's own check would refuse these before it.
-  it('a cancelled signup link', async () => {
+  it('a signup link whose email has founded an account', async () => {
     const email = addr();
     const link = await signupLinkFor(SELF, email);
-    await submitSignup(SELF, await proveNewAddress(SELF, email), { slug: uni() }); // founding cancels it
+    await submitSignup(SELF, await proveNewAddress(SELF, email), { slug: uni() }); // founding spends it
     const left = await ticketsFor(email);
     const ticketHash = await hashString('a-ticket-nobody-got');
     expect(await registryStub().tradeLinkForTicket(await hashString(tokenOf(link)), ticketHash)).toEqual({ refused: 'invalid_token' });

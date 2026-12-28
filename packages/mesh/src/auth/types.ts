@@ -30,7 +30,8 @@ type EmailMessageBase = {
  * soon, and each would otherwise be an override fighting a shared default, or Nebula vocabulary
  * pushed into the MIT package.
  *
- * `magic-link` carries a sign-in link and `signup` a signup link. The invite entry picks between
+ * `magic-link` carries a sign-in link and `signup` a signup link. Anyone can have either sent to an
+ * email that is not theirs, so each also carries `reportUrl`, the page to say so on. The invite entry picks between
  * `invite-new` and `invite-existing` by acceptance (`invite-entry.ts`).
  *
  * Subject lines are controlled by `AuthEmailSender` via overridable methods — not part of this type.
@@ -46,7 +47,7 @@ type EmailMessageBase = {
  * nothing pointing at the sender.)
  */
 export type EmailMessage =
-  | (EmailMessageBase & { type: 'magic-link' | 'signup'; magicLinkUrl: string })
+  | (EmailMessageBase & { type: 'magic-link' | 'signup'; magicLinkUrl: string; reportUrl: string })
   | (EmailMessageBase & { type: 'invite-existing'; redirectUrl: string })
   | (EmailMessageBase & { type: 'invite-new'; inviteUrl: string });
 
@@ -423,9 +424,9 @@ export const NEVER_WRITTEN_ETAG = '00000000000000000000000000';
  * What a `MagicLinks` row was issued FOR — a sign-in, a claim, an invite, or signing up. Explicit
  * rather than inferred from the scope column, which is NULL for the common case. It decides which
  * routes take the link: `signup` gives a signup ticket and signs nobody in, and the other three sign
- * someone in and give no ticket. Among those three it is recorded for the activity log alone, and
- * where the consume sends the person is the row's `returnTo`. An account founded with an email cancels
- * that email's unused `signup` links.
+ * someone in and give no ticket. It also decides whether the person a letter was sent to can report the
+ * link: an `invite` they cannot, since a signed-in member sent it. Where the consume sends the person
+ * is the row's `returnTo`. An account founded with an email spends that email's unused `signup` links.
  */
 export type MagicLinkPurpose = 'login' | 'claim' | 'invite' | 'signup';
 
@@ -484,6 +485,23 @@ export interface LinkLookup {
  * rather than a refusal.
  */
 export interface LinkRefusal { refused: 'invalid_token' | 'signup_link' | 'link_used' }
+
+/**
+ * What the Registry did with a report that nobody asked for a link: whether the link had been used,
+ * and, for the first report of it, what to log.
+ */
+export interface LinkReport {
+  used: boolean;
+  first?: {
+    email: string; purpose: MagicLinkPurpose; askedAt: string;
+    /** What the link was when it was reported. `unused` counts one an earlier report cancelled. */
+    state: 'unused' | 'used' | 'expired';
+  };
+}
+
+/** Why nobody can report a link: its token is unknown, it was asked for over a week ago, or it is an
+ *  invitation. */
+export interface ReportRefusal { refused: 'not_reportable' }
 
 /**
  * Why a proof of an email buys no signup ticket. `not_a_signup_link` leaves a sign-in link or an
@@ -721,6 +739,12 @@ export const PERSONA_SESSION_TTL = 86400;
 
 /** Magic link lifetime in seconds (30 minutes) */
 export const MAGIC_LINK_TTL = 1800;
+
+/**
+ * How long after asking for a link its recipient can still report it, in seconds (7 days). Far longer
+ * than the link works, since someone who never asked for a letter often reads it the next morning.
+ */
+export const REPORT_TTL = 604800;
 
 /** Invite token lifetime in seconds (7 days) */
 export const INVITE_TTL = 604800;

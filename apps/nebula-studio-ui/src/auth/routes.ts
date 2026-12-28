@@ -17,6 +17,7 @@ export type AuthScreen =
   | { screen: 'signup' }
   | { screen: 'emails' }
   | { screen: 'magic-link' }
+  | { screen: 'report' }
   | { screen: 'logout' }
   | { screen: 'unknown' };
 
@@ -30,6 +31,7 @@ const SCREENS: ScreenTable = {
   signup: { screen: 'signup' },
   emails: { screen: 'emails' },
   magicLink: { screen: 'magic-link' },
+  report: { screen: 'report' },
   logout: { screen: 'logout' },
 };
 

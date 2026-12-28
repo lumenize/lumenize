@@ -60,7 +60,7 @@ export type PreviewSize = typeof PREVIEW_SIZES[number];
 /** The URL as view state. Derive from it with `computed`; never read `location` directly. */
 export interface ViewState {
   pathname: string;
-  /** The whole query, for a page that reads a parameter no overlay carries (`token`, `return_to`). */
+  /** The whole query, for a page that reads a parameter no overlay carries (`return_to`). */
   search: string;
   overlay: Overlay;
   tabs: PreviewTabs;
@@ -213,10 +213,28 @@ export const viewState = readonly(state);
 /**
  * A value this page's URL carries, by the name `_page` declares for it, so a link and the page it
  * opens cannot come to spell one differently: `pageQuery('login', 'return_to')`. A flag that is on
- * reads as a string, and one that is off as `undefined`.
+ * reads as a string, and one that is off as `undefined`. A link's `token` is read by {@link takeToken}.
  */
-export function pageQuery<P extends keyof PlatformPageQuery>(_page: P, name: keyof PlatformPageQuery[P] & string): string | undefined {
+export function pageQuery<P extends keyof PlatformPageQuery>(_page: P, name: Exclude<keyof PlatformPageQuery[P] & string, 'token'>): string | undefined {
   return new URLSearchParams(state.value.search).get(name) ?? undefined;
+}
+
+/** The pages an emailed link opens. */
+type LinkPage = { [P in keyof PlatformPageQuery]: 'token' extends keyof PlatformPageQuery[P] ? P : never }[keyof PlatformPageQuery];
+
+/**
+ * The token of the emailed link this page was opened with, or `undefined` for a page opened without
+ * one. Reading it drops it from the URL in place, so neither the history, a reload nor a shared screen
+ * carries it. The caller holds the only copy.
+ */
+export function takeToken(_page: LinkPage): string | undefined {
+  const q = new URLSearchParams(location.search);
+  const token = q.get('token') ?? undefined;
+  q.delete('token');
+  const s = q.toString();
+  history.replaceState(null, '', location.pathname + (s ? `?${s}` : '') + location.hash);
+  state.value = read();
+  return token;
 }
 
 /** Entries this page pushed above the URL it arrived on — what `navigate` may `back()` over. */
@@ -246,18 +264,6 @@ export function navigate(patch: ViewPatch, opts: { replace?: boolean } = {}): vo
   } else {
     history.replaceState(null, '', url);
   }
-  state.value = read();
-}
-
-/**
- * Drop query parameters in place, with no history entry — for a value the URL must not keep once
- * read, such as a link's token, so neither a replay nor browser history carries it.
- */
-export function forgetQuery(names: string[]): void {
-  const q = new URLSearchParams(location.search);
-  for (const n of names) q.delete(n);
-  const s = q.toString();
-  history.replaceState(null, '', location.pathname + (s ? `?${s}` : '') + location.hash);
   state.value = read();
 }
 

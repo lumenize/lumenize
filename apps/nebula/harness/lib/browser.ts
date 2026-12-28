@@ -499,14 +499,28 @@ export async function openConnected(page: Page, url: string): Promise<Page> {
   return page;
 }
 
+/** A page at `url` in a browser context of its own, which holds none of our cookies. */
+export async function freshPage(browser: Browser, url: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  return page;
+}
+
+/** Fail when `page`'s address or an entry of its history holds `token`, a link's. */
+export async function assertTokenGone(page: Page, token: string): Promise<void> {
+  assert.ok(!page.url().includes(token), 'the token must leave the address bar');
+  const { entries } = await (await page.context().newCDPSession(page)).send('Page.getNavigationHistory');
+  assert.ok(entries.length > 1, 'the history must hold the pages the person came through');
+  assert.deepEqual(entries.filter((e) => e.url.includes(token)).map((e) => new URL(e.url).pathname), [], 'no entry in the history may hold the token');
+}
+
 /**
  * Follow an emailed invite as sent, in a browser context of its own, and accept it on the consent
  * card as `nickname`, as an invitee does. Resolves with the page once it has landed on the invite's
  * scope at `scopeOrigin`.
  */
 export async function acceptInviteInBrowser(browser: Browser, invite: string, nickname: string, scopeOrigin: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto(invite, { waitUntil: 'domcontentloaded' });
+  const page = await freshPage(browser, invite);
   await acceptConsent(page, nickname);
   await page.waitForURL((u) => u.origin === scopeOrigin, { timeout: 60_000 });
   return page;

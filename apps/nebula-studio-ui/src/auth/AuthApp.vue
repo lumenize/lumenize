@@ -20,6 +20,7 @@ import SignupScreen from './SignupScreen.vue';
 import ComingSoon from '../ComingSoon.vue';
 import HomeScreen from './HomeScreen.vue';
 import MagicLinkScreen from './MagicLinkScreen.vue';
+import ReportScreen from './ReportScreen.vue';
 import LogoutScreen from './LogoutScreen.vue';
 
 const route = computed(() => screenForPath(viewState.value.pathname));
@@ -34,6 +35,7 @@ const route = computed(() => screenForPath(viewState.value.pathname));
     <SignupScreen v-else-if="route.screen === 'signup'" />
     <HomeScreen v-else-if="route.screen === 'home'" />
     <MagicLinkScreen v-else-if="route.screen === 'magic-link'" />
+    <ReportScreen v-else-if="route.screen === 'report'" />
     <LogoutScreen v-else-if="route.screen === 'logout'" />
     <ComingSoon
       v-else-if="route.screen === 'emails'"

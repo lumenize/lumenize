@@ -7,6 +7,7 @@
  *   Memberships       — one row per (address, scope): the join table, keyed by surrogate `sub`.
  *   RefreshTokenIndex — live-token index (tokenHash → sub) for reliable KV invalidation.
  *   MagicLinks        — login channel, invites included, hashed token, single-use; 30m TTL, 7d for an invite.
+ *                       Any other link's row is kept 7d too, since it can be reported for that long.
  *   SignupTickets     — a proved address's pass to the form that founds an account, hashed, 1h TTL.
  *
  * **Why `Emails` and `Memberships` are separate, since one table would be simpler:** a person's
@@ -211,9 +212,11 @@ CREATE TABLE IF NOT EXISTS MagicLinks (
 /** The rebuild signup's own link needs (migration 29; 28 drops the shape above).
  *
  *  - **`purpose` admits `'signup'`**, a link that gives a signup ticket and signs nobody in.
- *  - **`cancelledAt` is set when the link stops working before its time**: an account made with its
- *    email cancels that email's unused signup links. A cancelled link reads as an expired one does.
- *  - **`reportedAt` is set when the person it was sent to says they never asked for it.**
+ *  - **`spentAt` is set on a signup link when an account is founded for its email**, on every one of
+ *    that email's that is still unused.
+ *  - **`reportedAt` is set when the person it was sent to says they never asked for it**, and
+ *    **`cancelledAt`** on every unused link of that email's then. A cancelled link reads as an expired
+ *    one does. A reported link that had been used has the first and not the second.
  *
  *  ⚠️ A DROP + CREATE like 23 and 24, since SQLite cannot change a `CHECK`: every row is an
  *  ephemeron. */

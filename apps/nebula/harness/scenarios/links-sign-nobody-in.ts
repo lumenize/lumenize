@@ -44,7 +44,7 @@ import type { DevStack } from '../lib/harness';
 import { inviteViaMesh, readDevVar, waitForHost } from '../lib/harness';
 import { deleteAsOwner } from '../lib/kept-apps';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, letterLink } from '../lib/browser';
+import { launchChromium, bootStudioVite, freshPage, letterLink } from '../lib/browser';
 import { waitForDebugLines, type DebugLine } from '../lib/stdio';
 import {
   foundAccount, provisionAndLogin, refreshAccessToken, requestMagicLink,
@@ -89,15 +89,12 @@ export async function run(stack: DevStack): Promise<void> {
     const cInvite = await invite(c);
     const aMagic = await linkTo(a, () => requestMagicLink({ baseUrl: origin, email: a }));
 
-    /** A page in a browser holding none of our cookies. */
-    const freshPage = async (): Promise<Page> => (await browser.newContext()).newPage();
     const platformCookies = async (page: Page) =>
       (await page.context().cookies()).filter((ck) => origin.includes(ck.domain));
 
     // ── LIMB 1: an invite's page shows its sender, and pre-fills only for an accepted someone ──
     const opened = async (link: string) => {
-      const page = await freshPage();
-      await page.goto(link, { waitUntil: 'domcontentloaded' });
+      const page = await freshPage(browser, link);
       try {
         await page.getByTestId('consent-checkbox').waitFor({ state: 'visible', timeout: 30_000 });
       } catch (e) {
@@ -116,7 +113,7 @@ export async function run(stack: DevStack): Promise<void> {
     console.error("  ✓ limb 1 — B's page pre-filled Bee; A's named Olive and pre-filled nothing; C's pre-filled nothing");
 
     // ── LIMB 2: loading a link as an image signs nobody in ─────────────────────────────────────
-    const page = await freshPage();
+    const page = await (await browser.newContext()).newPage();
     await waitForHost(vite.scopeUrl(`${galaxy}.dev`)); // its galaxy is new, so on a deployed target its certificate is too
     await page.goto(`${vite.scopeUrl(`${galaxy}.dev`)}/`, { waitUntil: 'domcontentloaded' });
     // Each image request's own end, finished or failed: Chromium blocks an HTML answer to an <img>

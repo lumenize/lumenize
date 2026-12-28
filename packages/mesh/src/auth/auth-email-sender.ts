@@ -59,20 +59,21 @@ function letterHtml({ heading, text, url, button, closing }: { heading: string; 
 ${closing ? `<p style="color:#666;font-size:14px">${closing}</p>\n` : ''}</div>`;
 }
 
-/** How a letter somebody may not have asked for ends. */
-const NOT_YOU = "If you didn't request this link, you can safely ignore this email.";
+/** How a letter that anyone can have sent to someone else's email ends. */
+const notYou = ({ reportUrl }: MagicLinkMessage) =>
+  `If you didn't ask for this, you can ignore it, or <a href="${reportUrl}" style="color:#666">tell us</a>.`;
 
 export function defaultMagicLinkHtml(message: MagicLinkMessage, appName: string): string {
   return letterHtml({
     heading: `Sign in to ${appName}`, text: 'Click the link below to sign in. This link expires in 30 minutes.',
-    url: message.magicLinkUrl, button: 'Sign in', closing: NOT_YOU,
+    url: message.magicLinkUrl, button: 'Sign in', closing: notYou(message),
   });
 }
 
 export function defaultSignupHtml(message: MagicLinkMessage, appName: string): string {
   return letterHtml({
     heading: `Sign up for ${appName}`, text: 'Click the link below to name your account and your first app. This link expires in 30 minutes.',
-    url: message.magicLinkUrl, button: 'Sign up', closing: NOT_YOU,
+    url: message.magicLinkUrl, button: 'Sign up', closing: notYou(message),
   });
 }
 

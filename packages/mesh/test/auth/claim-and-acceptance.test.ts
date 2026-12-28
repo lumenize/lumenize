@@ -27,7 +27,7 @@ import { wakeCertificates } from '../../src/auth/worker-token';
 import {
   clickLink, foundUniverse, issueInvitesAs, pendingStar, refreshAndParse, authUrl, submitSignup, proveNewAddress,
   verifiedClaims, platformLogin, acceptMembership, plainLogin, consumeLink, consumeRequest,
-  refreshCookie, refreshCookiesSet, registrySql, scopeOrigin, requestMagicLink, BOOTSTRAP_EMAIL,
+  refreshCookie, refreshCookiesSet, registrySql, scopeOrigin, signInLinkFor, BOOTSTRAP_EMAIL,
 } from './test-helpers';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
@@ -221,9 +221,6 @@ describe('a refresh record put after its row changed is reaped', () => {
     if (!token) throw new Error(`no cookie for ${scope}`);
     return token;
   };
-  /** A plain login link for `email`, which places cookies and accepts nothing. */
-  const loginLink = async (email: string): Promise<string> =>
-    ((await (await requestMagicLink(SELF, email)).json()) as { magicLinkUrl: string }).magicLinkUrl;
   const kvHas = async (refreshToken: string) => (await kv().get(`refresh:${await hashString(refreshToken)}`)) !== null;
 
   for (const [label, before] of [['its index row deleted', dropIndexRow], ['its scopeAdmin flipped', flipScopeAdmin]] as const) {
@@ -231,7 +228,7 @@ describe('a refresh record put after its row changed is reaped', () => {
     it(`the consume's put, with ${label} in the gap, leaves no record`, async () => {
       const email = addr();
       const { star } = await pendingStar(SELF, email);
-      const resp = await routeWith(consumeRequest(await loginLink(email)), hooked(before));
+      const resp = await routeWith(consumeRequest(await signInLinkFor(SELF, email)), hooked(before));
       expect(await kvHas(cookieOf(resp!, star))).toBe(false);
       expect(reaped().map((e) => e.data.sub)).toEqual([(await membershipAt(email, star))!.sub]);
     });
@@ -334,7 +331,7 @@ describe('a revoke strands no record a concurrent writer put', () => {
     const u = uni();
     const email = addr();
     await foundUniverse(SELF, u, email);
-    const link = ((await (await requestMagicLink(SELF, email)).json()) as { magicLinkUrl: string }).magicLinkUrl;
+    const link = await signInLinkFor(SELF, email);
     const cookie = refreshCookiesSet((await consumeLink(SELF, link))!).get(u)!;
     const key = `refresh:${await hashString(cookie)}`;
     const record = await kv().get(key);

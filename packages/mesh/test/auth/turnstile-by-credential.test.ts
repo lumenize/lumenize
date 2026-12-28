@@ -62,6 +62,8 @@ const CLASSIFICATION: Record<string, Credential> = {
   'POST /auth/magic-link/lookup': 'one-time',
   'POST /auth/magic-link': 'one-time',
   'POST /auth/signup-ticket/from-link': 'one-time',
+  // The token of a link nobody asked for, which is still taken for a week after it expires.
+  'POST /auth/report': 'one-time',
 
   // ── Presents nothing, deliberately un-gated ────────────────────────────────────────────────────
   // Serving static HTML mints nothing, sends nothing, and never reaches the singleton — the assets

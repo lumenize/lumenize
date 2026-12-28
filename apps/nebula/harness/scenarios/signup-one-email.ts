@@ -49,7 +49,7 @@ import { readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { loggedAfter, newestLogged, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import {
-  launchChromium, bootStudioVite, askForLink, fillSignupForm, submitSignupForm, letterTo, linkIn, noLetterDuring, shows, textOf, type Letter,
+  launchChromium, bootStudioVite, askForLink, assertTokenGone, fillSignupForm, submitSignupForm, letterTo, linkIn, noLetterDuring, shows, textOf, type Letter,
 } from '../lib/browser';
 import {
   refreshTokenForScope, requestMagicLink, setCookieHeaders, consumeLink, submitSignup, refreshFromPage, refreshCookie,
@@ -97,11 +97,7 @@ export async function run(stack: DevStack): Promise<void> {
 
       // ── LIMB 8: straight onto the form, and the token stays nowhere ──────────────────────────────
       await opensOnForm(page);
-      const { entries } = await (await page.context().newCDPSession(page)).send('Page.getNavigationHistory');
-      assert.ok(entries.length > 1, 'the history must hold the pages the person came through');
-      assert.deepEqual(entries.filter((e) => e.url.includes(token)).map((e) => new URL(e.url).pathname), [],
-        'no entry in the history may hold the token');
-      assert.equal(page.url(), `${origin}/auth/signup`, 'the token must leave the address bar');
+      await assertTokenGone(page, token);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await shows(page, 'signup-email', person);
       console.error('  ✓ limb 8 — one letter opened on the form, whose token is in neither the address bar nor the history; a reload kept it');

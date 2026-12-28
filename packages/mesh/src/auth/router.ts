@@ -27,7 +27,7 @@ import {
   handleLogout,
   handleEmailSignupLink,
   handleSignup,
-  handleSignupTicketDrop, handleSignupTicketFromLink, handleSignupTicketFromSession, handleSignupTicketRead,
+  handleReportLink, handleSignupTicketDrop, handleSignupTicketFromLink, handleSignupTicketFromSession, handleSignupTicketRead,
   handlePendingMembership,
   handleComingSoon,
 } from './worker-token';
@@ -178,6 +178,7 @@ export function buildAuthRouteTable(
   const emailMagicLinkStep: Step = (request) => handleEmailMagicLink(request, env);
   const magicLinkLookupStep: Step = (request) => handleMagicLinkLookup(request, env);
   const magicLinkConsumeStep: Step = (request) => handleMagicLinkConsume(request, env, hooks);
+  const reportLinkStep: Step = (request) => handleReportLink(request, env);
   const refreshTokenStep: Step = (request) => handleRefreshToken(request, env);
   const homeSummaryStep: Step = (request) => handleHomeSummary(request, env);
   const pendingMembershipStep: Step = (request) => handlePendingMembership(request, env);
@@ -222,6 +223,8 @@ export function buildAuthRouteTable(
       // same faucet as a forged cookie, hence the limiter.
       { path: `${P}/magic-link/lookup`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, magicLinkLookupStep] },
       { path: `${P}/magic-link`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, magicLinkConsumeStep] },
+      // Its recipient never asked for it. The token is read for a week, long after it signs anyone in.
+      { path: `${P}/report`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, reportLinkStep] },
       // ── Cookie routes ─────────────────────────────────────────────────────────────────────────
       // The refresh is the one route a page on another host calls, so it alone skips the
       // same-origin rule; it decides by `Origin` itself and answers CORS for that origin alone.

@@ -9,7 +9,7 @@ Nebula's authentication is passwordless, through Mesh's auth layer, `@lumenize/m
 
 :::info[Where the pieces live]
 
-There is **no per-scope auth DO**. Identity and all durable auth state live in one **singleton Registry DO** (the identity authority + single writer). The session routes run in the Worker's **`PlatformHost` entrypoint** (`routeAuthRequest`), which answers on the platform host alone: `email-magic-link`, the link page's `magic-link/lookup` and `magic-link`, the signup page's `email-signup-link`, `signup-ticket/*` and `signup`, `refresh-token`, `home-summary`, `pending-membership`, `accept-membership` and `logout`. What a session does — inviting, creating and deleting scopes, impersonating — is a mesh call to **`NebulaAuthFacade`**. The refresh record lives in **Workers KV** (`refresh:{tokenHash}`), read at the edge on refresh, with **one Registry read only when KV's answer would refuse**: a miss, or a membership still pending. A persona's host reads the Registry once more, on the refresh that opens its session (§ *A persona's page*). Identity is keyed by a registry-minted surrogate **`sub`** (never the email). Diagrams reference `NebulaClient`, the client-side class that manages connections.
+There is **no per-scope auth DO**. Identity and all durable auth state live in one **singleton Registry DO** (the identity authority + single writer). The session routes run in the Worker's **`PlatformHost` entrypoint** (`routeAuthRequest`), which answers on the platform host alone: `email-magic-link`, the link page's `magic-link/lookup` and `magic-link`, the signup page's `email-signup-link`, `signup-ticket/*` and `signup`, the report page's `report`, `refresh-token`, `home-summary`, `pending-membership`, `accept-membership` and `logout`. What a session does — inviting, creating and deleting scopes, impersonating — is a mesh call to **`NebulaAuthFacade`**. The refresh record lives in **Workers KV** (`refresh:{tokenHash}`), read at the edge on refresh, with **one Registry read only when KV's answer would refuse**: a miss, or a membership still pending. A persona's host reads the Registry once more, on the refresh that opens its session (§ *A persona's page*). Identity is keyed by a registry-minted surrogate **`sub`** (never the email). Diagrams reference `NebulaClient`, the client-side class that manages connections.
 
 :::
 
@@ -38,7 +38,7 @@ Someone new types their email on the signup page, `https://platform.lumenize.dev
 
 **What the form needs is a signup ticket**, a cookie that proves one email for an hour. It founds one account and opens none. A browser gets one in a few ways:
 
-- **From a signup link.** Opening the link does not use it up, and signs nobody in, so a mail system that opens links changes nothing. It works for half an hour, or until an account is founded with that email.
+- **From a signup link.** Opening the link does not use it up, and signs nobody in, so a mail system that opens links changes nothing. It works for half an hour, or until an account is founded with that email or its reader reports it.
 - **From a session.** "New account" on Home trades the browser's session for a ticket, so someone already signed in founds a second account with no letter.
 - **From a sign-in link,** when the email has nothing to sign in to. So someone new who starts on the login page also reaches the form, and also gets one letter.
 
@@ -74,7 +74,7 @@ sequenceDiagram
         Note over P,N: 3. Submit the form — found the account, and sign its founder in
         P->>W: POST /auth/signup { email, nickname, account and app names and addresses }
         W->>R: foundAccount(ticketHash, form)
-        Note over R: refuse a ticket for another email than the form shows<br/>write the universe, its first app and that app's .dev Star<br/>write the founder's admin membership, taken up<br/>prove the mailbox, and cancel the email's other signup links
+        Note over R: refuse a ticket for another email than the form shows<br/>write the universe, its first app and that app's .dev Star<br/>write the founder's admin membership, taken up<br/>prove the mailbox, and use up the email's signup links
         R-->>W: the founder's sub
         W->>R: recordSessions
         W->>KV: put refresh:{tokenHash}
@@ -98,6 +98,12 @@ sequenceDiagram
         Note over S,N: save both names as the founder, and count up<br/>until https://crm.acme.lumenize.dev/ answers.<br/>Studio then connects there the same way
     end
 ```
+
+:::note[An email nobody asked for]
+
+Anyone can type someone else's email, so every such letter but an invitation links to `https://platform.lumenize.dev/auth/report?token=…`. Its one button sends `POST /auth/report`. The Registry then cancels that email's unused links and ends its signup tickets, and the Worker logs the report as an error. It works for a week from when the link was asked for. An invitation still works, since a member sent it.
+
+:::
 
 :::note[Joining an existing scope]
 

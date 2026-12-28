@@ -90,6 +90,7 @@ import * as agentInvites from './scenarios/agent-invites';
 import * as loginTwoMemberships from './scenarios/login-two-memberships';
 import * as signupOneEmail from './scenarios/signup-one-email';
 import * as whoseAccountItWillBe from './scenarios/whose-account-it-will-be';
+import * as someoneElseAskedForIt from './scenarios/someone-else-asked-for-it';
 import * as inviteConsent from './scenarios/invite-consent';
 import * as superuserFrontDoor from './scenarios/superuser-front-door';
 import * as superuserJoin from './scenarios/superuser-join';
@@ -286,6 +287,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'login-two-memberships': loginTwoMemberships, // one email → a session per membership; the multi-membership dead end is gone
   'signup-one-email': signupOneEmail,           // signing up costs exactly ONE email, whichever page it starts on — asserted by counting real mail
   'whose-account-it-will-be': whoseAccountItWillBe, // the signup form shows whose account it will be, and founds it for no one else
+  'someone-else-asked-for-it': someoneElseAskedForIt, // the person a stranger's letter went to reports it: the link and the stranger's proof stop, and it is logged once (no Docker)
   'invite-consent': inviteConsent,              // an invitation is an OFFER: Home, modal, consent — pre-accept + decline limbs
   'superuser-front-door': superuserFrontDoor,   // the superuser logs in like anyone else and consents to the platform root
   'superuser-join': superuserJoin,              // a coaching session: front door → Home → a user's app → working there as the user

@@ -20,7 +20,7 @@ import type { ScopeLifecycleHooks } from '../../src/auth/types';
 import { recordingHooks, recordedNames, recordedOrders, recordedTeardowns } from './test-worker-and-dos';
 import {
   claimStar, clickLink, createGalaxy, foundUniverse, inviteAndLogin, issueInvitesAs, membershipsOf, platformLogin, proveNewAddress, refresh, refreshCookie, refreshCookiesSet, registrySql, registryStub,
-  requestMagicLink, lookupLink, signupLinkFor, signupRequest, submitSignup, ticketFor, tradeLink, verifiedClaims,
+  signInLinkFor, lookupLink, signupLinkFor, signupRequest, submitSignup, ticketFor, tradeLink, verifiedClaims,
 } from './test-helpers';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
@@ -233,13 +233,11 @@ describe('founding ends what else could found with the same email', () => {
     expect((await submitSignup(SELF, stranger, { slug: uni() })).status).toBe(200); // another email's stands
   });
 
-  it('its unused signup links are cancelled, and its other links and other people\'s are not', async () => {
-    const loginLinkFor = async (email: string) =>
-      (await (await requestMagicLink(SELF, email)).json() as { magicLinkUrl: string }).magicLinkUrl;
+  it('its unused signup links are spent, and its other links and other people\'s are not', async () => {
     const person = addr();
     const proved = await proveNewAddress(SELF, person);
     const signupLink = await signupLinkFor(SELF, person);
-    const loginLink = await loginLinkFor(person);
+    const loginLink = await signInLinkFor(SELF, person);
     const strangers = await signupLinkFor(SELF, addr());
     await submitSignup(SELF, proved, { slug: uni() });
     expect((await tradeLink(SELF, signupLink)).status).toBe(400);

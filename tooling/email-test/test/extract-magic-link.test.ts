@@ -18,6 +18,13 @@ describe('extractMagicLink', () => {
     expect(extractMagicLink(letter('https://platform.lumenize.dev/auth/login', link))).toBe(link);
   });
 
+  it('takes the link the letter is for, never the one that reports it, though both carry the token', () => {
+    const report = 'https://platform.lumenize.dev/auth/report?token=abc';
+    const link = 'https://platform.lumenize.dev/auth/signup?token=abc';
+    expect(extractMagicLink(letter(report, link))).toBe(link);
+    expect(() => extractMagicLink(letter(report))).toThrow('No magic link found in email HTML.');
+  });
+
   it('takes no link to the signup page that carries no token', () => {
     expect(() => extractMagicLink(letter('https://platform.lumenize.dev/auth/signup'))).toThrow('No magic link found in email HTML. Subject: "A letter"');
   });

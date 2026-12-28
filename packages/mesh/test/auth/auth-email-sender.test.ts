@@ -42,6 +42,7 @@ async function headersFor(message: EmailMessage): Promise<Record<string, string>
 const SCOPE = 'acme.app.tenant-a';
 const TAG = { 'X-Lumenize-Auth-Instance': SCOPE };
 const MAGIC = `http://localhost/auth/${SCOPE}/magic-link?one_time_token=abc`;
+const REPORT = 'http://localhost/auth/report?token=abc';
 const INVITE = `http://localhost/auth/${SCOPE}/accept-invite?invite_token=abc`;
 
 describe('the instance tag is stamped from the field, for every message variant', () => {
@@ -49,7 +50,7 @@ describe('the instance tag is stamped from the field, for every message variant'
   // can be missed and no per-type decision exists to get wrong. If a new variant is ever added
   // without a tag, it will not compile.
   it.each([
-    ['magic-link', { type: 'magic-link', to: 'a@lumenize-test.dev', instanceName: SCOPE, magicLinkUrl: MAGIC }],
+    ['magic-link', { type: 'magic-link', to: 'a@lumenize-test.dev', instanceName: SCOPE, magicLinkUrl: MAGIC, reportUrl: REPORT }],
     ['invite-new', { type: 'invite-new', to: 'a@lumenize-test.dev', instanceName: SCOPE, inviteUrl: INVITE }],
     // ⚠️ THE CASE THE CHANGE EXISTS FOR. Its URL (`/app`) carries no instance segment, so under
     // URL derivation this shipped UNTAGGED even though its instance was known — and
@@ -67,7 +68,7 @@ describe('the instance tag is stamped from the field, for every message variant'
 describe('the link a message asks its reader to follow rides a header', () => {
   // The Worker's mail handler reads a persona's invite from this header, so it parses no body.
   it('carries a login link and an invite link, each beside the instance tag', async () => {
-    expect(await headersFor({ type: 'magic-link', to: 'a@lumenize-test.dev', instanceName: SCOPE, magicLinkUrl: MAGIC }))
+    expect(await headersFor({ type: 'magic-link', to: 'a@lumenize-test.dev', instanceName: SCOPE, magicLinkUrl: MAGIC, reportUrl: REPORT }))
       .toEqual({ ...TAG, 'X-Lumenize-Auth-Link': MAGIC });
     expect(await headersFor({ type: 'invite-new', to: 'a@lumenize-test.dev', instanceName: SCOPE, inviteUrl: INVITE }))
       .toEqual({ ...TAG, 'X-Lumenize-Auth-Link': INVITE });
@@ -91,6 +92,7 @@ describe('the correctness gap this closed', () => {
       to: 'a@lumenize-test.dev',
       instanceName: SCOPE,
       magicLinkUrl: 'http://localhost/auth/some.other.scope/magic-link?one_time_token=abc',
+      reportUrl: REPORT,
     })).toMatchObject(TAG);
   });
 });

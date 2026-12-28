@@ -7,7 +7,7 @@
  */
 import { accountsHeld, signedInEmails, type HomeSummary, type Session } from './home-logic';
 
-/** What the server says of the browser's signup ticket: whose it is, and what that person has. */
+/** The browser's signup ticket, as the server tells of it: whose it is, and what that person has. */
 export interface SignupTicket {
   email: string;
   /** The accounts this email founded, such as `acme`. */
@@ -15,6 +15,8 @@ export interface SignupTicket {
   /** The ticket has founded its account, so it founds no other. */
   made?: true;
   nickname?: string;
+  /** The token of the link the page traded for it, which the page adds: what a report needs. */
+  link?: string;
 }
 
 /** What the page has learned. A field is absent until its question has been answered. */
