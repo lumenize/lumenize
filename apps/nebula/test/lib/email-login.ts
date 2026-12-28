@@ -19,7 +19,7 @@
  * enough that speed is never a reason to drop to a lower rung.
  */
 import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
-import { MeshClient } from '@lumenize/mesh/client';
+import { MeshClient, SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
 import { NebulaClient, ABOUT_ID } from '@lumenize/resources/client';
 import { hostOrigin } from '@lumenize/mesh/client';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
@@ -212,7 +212,26 @@ export async function consumeLink(
   return fetchImpl(`${origin}/auth/magic-link`, { method: 'POST', headers: FROM_THE_PAGE, body: JSON.stringify({ token, ...body }) });
 }
 
-/** The nickname a caller of {@link acceptMembership} sends when it names none. */
+/**
+ * Submit the signup form as its page does, holding the ticket `proved` handed over: the answer to
+ * the pressed button of a link whose address has no account ({@link consumeLink}). A name left out
+ * is its slug made into words. The harness deletes the account it founds.
+ */
+export async function submitSignup(
+  baseUrl: string, proved: Response,
+  form: { email: string; slug: string; appSlug: string; nickname?: string; accountName?: string; appName?: string },
+): Promise<Response> {
+  const ticket = setCookieHeaders(proved).map((c) => c.split(';')[0]!).find((c) => c.startsWith(`${SIGNUP_TICKET_COOKIE}=`));
+  if (!ticket) throw new Error(`the link's button set no signup ticket (${proved.status})`);
+  const res = await fetch(`${baseUrl.replace(/\/$/, '')}/auth/signup`, {
+    method: 'POST', headers: { ...FROM_THE_PAGE, Cookie: ticket },
+    body: JSON.stringify({ nickname: HARNESS_NICKNAME, accountName: nameOfSlug(form.slug), appName: nameOfSlug(form.appSlug), ...form }),
+  });
+  if (res.ok) claimedUniverses.push({ universe: form.slug, email: form.email });
+  return res;
+}
+
+/** The nickname a caller of {@link acceptMembership} or {@link submitSignup} sends when it names none. */
 const HARNESS_NICKNAME = 'Harness';
 
 /**
@@ -340,8 +359,8 @@ export function setCookieHeaders(res: Response): string[] {
 
 
 /**
- * Every universe a claim through {@link requestUniverseClaim} wrote in this process, with the address
- * that claimed it. The `/live` harness deletes the accepted ones when a scenario ends, which hands
+ * Every universe {@link requestUniverseClaim} or {@link submitSignup} wrote in this process, with the
+ * address that claimed it. The `/live` harness deletes the accepted ones when a scenario ends, which hands
  * back the certificate pack each claim's first app ordered (`harness/lib/shared-app.ts`); nothing
  * else reads it.
  */

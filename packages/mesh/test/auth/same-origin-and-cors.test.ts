@@ -37,6 +37,7 @@ describe('every POST but the refresh answers only its own origin', () => {
     expect(SAME_ORIGIN_POSTS).toEqual(expect.arrayContaining([
       '/auth/home-summary', '/auth/pending-membership', '/auth/accept-membership', '/auth/logout',
       '/auth/magic-link', '/auth/magic-link/lookup', '/auth/email-magic-link', '/auth/signup',
+      '/auth/signup-ticket/read',
     ]));
   });
 

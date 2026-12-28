@@ -9,6 +9,7 @@
  */
 import { ref } from 'vue';
 import { pageQuery, leaveTo, platformUrl } from '../view-state';
+import { post, UNREACHABLE } from './post';
 
 const everywhere = ref(pageQuery('logout', 'everywhere') !== undefined);
 const busy = ref(false);
@@ -18,15 +19,12 @@ async function logout() {
   busy.value = true;
   error.value = '';
   try {
-    const resp = await fetch('/auth/logout', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ everywhere: everywhere.value }),
-    });
+    const resp = await post('/auth/logout', { everywhere: everywhere.value });
     await resp.text().catch(() => { /* drained, see HomeScreen */ });
     if (!resp.ok) { error.value = 'Could not log you out. Try again.'; return; }
     leaveTo(platformUrl('login'));
   } catch {
-    error.value = 'Could not reach the server. Try again.';
+    error.value = UNREACHABLE;
   } finally {
     busy.value = false;
   }

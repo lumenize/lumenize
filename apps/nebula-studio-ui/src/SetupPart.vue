@@ -5,7 +5,7 @@
  */
 import Loader2 from '~icons/lucide/loader-2';
 import PicturePicker from './PicturePicker.vue';
-import type { PartOf, SetupPart } from './setup-part';
+import type { PartField, PartOf, SetupPart } from './setup-part';
 
 defineProps<{
   part: SetupPart;
@@ -14,6 +14,8 @@ defineProps<{
 const emit = defineEmits<{ save: [] }>();
 
 const TITLES: Record<PartOf, string> = { app: 'Your app', account: 'Your account', person: 'You' };
+const LABELS = { nickname: 'Nickname', name: 'Name', description: 'Description' } as const satisfies Partial<Record<PartField, string>>;
+const isText = (field: PartField): field is keyof typeof LABELS => field !== 'picture';
 </script>
 
 <template>
@@ -24,13 +26,10 @@ const TITLES: Record<PartOf, string> = { app: 'Your app', account: 'Your account
         <PicturePicker v-if="part.fields.includes('picture')" :of="of" :picture="part.typed.picture"
           :uploading="part.uploading" :disabled="part.saving" :test-id="`setup-${of}-picture`" @choose="part.choosePicture" />
         <div class="flex-1 space-y-2">
-          <fieldset v-if="part.fields.includes('name')" class="fieldset">
-            <legend class="fieldset-legend">{{ of === 'person' ? 'Full name' : 'Name' }}</legend>
-            <input v-model="part.typed.name" type="text" class="input w-full" :disabled="part.saving" :data-testid="`setup-${of}-name`" />
-          </fieldset>
-          <fieldset v-if="part.fields.includes('description')" class="fieldset">
-            <legend class="fieldset-legend">Description</legend>
-            <textarea v-model="part.typed.description" class="textarea w-full" rows="2" :disabled="part.saving" :data-testid="`setup-${of}-description`"></textarea>
+          <fieldset v-for="field in part.fields.filter(isText)" :key="field" class="fieldset">
+            <legend class="fieldset-legend">{{ field === 'name' && of === 'person' ? 'Full name' : LABELS[field] }}</legend>
+            <textarea v-if="field === 'description'" v-model="part.typed[field]" class="textarea w-full" rows="2" :disabled="part.saving" :data-testid="`setup-${of}-${field}`"></textarea>
+            <input v-else v-model="part.typed[field]" type="text" class="input w-full" :disabled="part.saving" :data-testid="`setup-${of}-${field}`" />
           </fieldset>
         </div>
       </div>

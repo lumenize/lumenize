@@ -292,18 +292,18 @@ export class Profile extends UnscopedMeshDO<Env> {
    * accept-membership seam. {@link reset} is the one other non-`@mesh` door onto a public field.
    *
    * ⚠️ **Trust boundary, named (security.md § trust-boundary crossings).** This pair cannot
-   * re-validate its caller: the proof is a `refresh-token` cookie, which lives in the Worker's hands
-   * and never reaches a DO, so there is nothing here for `#requireOwnerOrAdmin` to read. What stands
-   * in its place is ADR-023's `@rawRpc()` bridge: only code holding the `PROFILE` binding reaches it,
-   * which is our own Worker, and the Worker resolves `profileId` from the cookie it JUST verified —
-   * the identical shape to `registry.acceptMembership(sub)`, which likewise acts on an identity the
-   * Worker proved. No `@mesh()`, which would let any caller with a token write anyone's names.
+   * re-validate its caller: the proof is a cookie, a refresh token or a signup ticket, which lives in
+   * the Worker's hands and never reaches a DO, so there is nothing here for `#requireOwnerOrAdmin` to
+   * read. What stands in its place is ADR-023's `@rawRpc()` bridge: only code holding the `PROFILE`
+   * binding reaches it, which is our own Worker, and the Worker resolves `profileId` from the cookie
+   * it JUST verified — the identical shape to `registry.acceptMembership(sub)`, which likewise acts on
+   * an identity the Worker proved. No `@mesh()`, which would let any caller with a token write anyone's names.
    *
    * ⚠️ **Deliberately narrow: the two display NAMES, never `picture` and never the notes.**
-   * Acceptance is the one caller, from the consent screen, which collects only these, or from the
-   * mail handler, which passes a persona's slug as its nickname. So a mistake at this seam
-   * cannot widen into a disclosure or a takeover. `picture` is excluded because nothing writes one
-   * yet — the consent screen's avatar is a coming-soon affordance — and adding it here would be a
+   * Acceptance is the one caller: from a consent screen or the signup form, which collect no other
+   * field of a Profile, or from the mail handler, which passes a persona's slug as its nickname. So a
+   * mistake at this seam cannot widen into a disclosure or a takeover. `picture` is excluded because
+   * nothing writes one yet — the consent screen's avatar is a coming-soon affordance — and adding it here would be a
    * security decision rather than a refactor.
    */
   @rawRpc()

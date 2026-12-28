@@ -11,8 +11,8 @@
  *    page.
  *  - **The FALLBACK arm.** Someone who does not — who just types their address into the login form —
  *    proves their mailbox and turns out to have nothing to enter. The link page's Continue issues a
- *    **signup ticket** and lands on the slug screen, whose claim spends that ticket and logs them
- *    straight in.
+ *    **signup ticket** and lands on the signup form, which founds the account with that ticket and
+ *    signs them straight in.
  *    No second link, because the mailbox was proved seconds ago by the click that issued the ticket.
  *
  * ⚠️ **"One email" is asserted by COUNTING REAL MAIL, which only a real run can do.** In-lane there
@@ -32,8 +32,9 @@
  *     mail scanner accept on its owner's behalf.*
  *  4. **Fallback: a proved address with nothing to enter is sent to `/auth/signup` with a ticket.**
  *     *Reds against the ticket never being issued — the browser would arrive unable to claim.*
- *  5. **Fallback: the ticket claims in ONE step and returns a live session, with no second letter.*
- *     *Reds against the claim sending a link instead of logging them in.*
+ *  5. **Fallback: the form founds the account in ONE step and signs its founder in, with no second
+ *     letter and no Accept.** *Reds against the form sending a link, or leaving the membership to be
+ *     accepted afterwards.*
  *  6. **The letter says Lumenize.** Limb 1's real magic-link email names Lumenize in its subject and
  *     body and Nebula nowhere, since Nebula is a code name. *Reds if the sender's `appName` goes
  *     back to the code name.*
@@ -50,7 +51,7 @@ import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import {
-  requestUniverseClaim, refreshTokenForScope, setCookieHeaders, consumeLink, lookupLink, refreshFromPage, refreshCookie,
+  requestUniverseClaim, refreshTokenForScope, setCookieHeaders, consumeLink, submitSignup, lookupLink, refreshFromPage, refreshCookie,
   scopeOriginFrom,
 } from '../../test/lib/email-login';
 import { SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
@@ -162,17 +163,12 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 4 — fallback: /auth/signup with a signup ticket');
 
     // ── LIMB 5: the ticket claims in one step, and no second letter is sent ─────────────────────
-    const claimed = await fetch(`${origin}/auth/signup`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin',
-        Cookie: `${SIGNUP_TICKET_COOKIE}=${ticket}`,
-      },
-      body: JSON.stringify({ slug: universe, appSlug: 'first' }),
-    });
-    assert.equal(claimed.status, 200, `the ticket claim failed (${claimed.status}): ${await claimed.text()}`);
+    const claimed = await submitSignup(origin, clicked, { email: person, slug: universe, appSlug: 'first' });
+    assert.equal(claimed.status, 200, `the signup form was refused (${claimed.status}): ${await claimed.clone().text()}`);
     const session = refreshTokenForScope(setCookieHeaders(claimed), universe);
-    assert.ok(session, 'the ticket claim returned no session — the whole point is that it logs you in');
+    assert.ok(session, 'the form set no session — the whole point is that it signs you in');
+    const entered = await refreshFromPage(origin, universe, refreshCookie(universe, session));
+    assert.equal(entered.status, 200, `the form's cookie must mint at once, with no Accept after it (${entered.status}): ${await entered.text()}`);
 
     await assertNoSecondLetter(testToken, person, 'fallback arm');
     console.error('  ✓ limb 5 — fallback: claimed and signed in on one email, no second letter');

@@ -74,7 +74,8 @@ describe('HostWait.vue', () => {
  *  a prop that is a function to get its value, so each function here is handed over by one. */
 const setupProps = {
   account: 'acme', app: 'crm', apps: [{ scope: 'acme.crm' }], dominion: false, formOpen: false,
-  upload: () => async () => '', saveAbout: () => async () => {}, saveProfile: () => async () => {},
+  upload: () => async () => '', heldName: () => async () => undefined,
+  changeAbout: () => async () => {}, saveAbout: () => async () => {}, saveProfile: () => async () => {},
 };
 const TEN_MINUTES = 10 * 60_000;
 

@@ -45,9 +45,8 @@ import { testSlug } from '../lib/test-scopes';
 import { loggedAfter, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import {
   provisionAndLogin, refreshAccessToken, requestUniverseClaim, requestStarClaim, requestMagicLink,
-  refreshTokenForScope, setCookieHeaders, acceptMembership, consumeLink, refreshCookie,
+  refreshTokenForScope, setCookieHeaders, acceptMembership, consumeLink, submitSignup, refreshCookie,
 } from '../../test/lib/email-login';
-import { SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
 import { postsOf, ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = false;
@@ -278,12 +277,7 @@ export async function run(stack: DevStack): Promise<void> {
     const newcomer = uniqueTestEmail();
     const ticketUniverse = `${universe}t`;
     const proved = await consumeLink(await mailTo(newcomer, () => requestMagicLink({ baseUrl: origin, email: newcomer })));
-    const ticket = setCookieHeaders(proved).map((c) => new RegExp(`^${SIGNUP_TICKET_COOKIE}=([^;]+)`).exec(c)?.[1]).find(Boolean);
-    assert.ok(ticket, 'a new address must be handed a signup ticket');
-    const signedUp = await fetch(`${origin}/auth/signup`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `${SIGNUP_TICKET_COOKIE}=${ticket}` },
-      body: JSON.stringify({ slug: ticketUniverse, appSlug: 'notes' }),
-    });
+    const signedUp = await submitSignup(origin, proved, { email: newcomer, slug: ticketUniverse, appSlug: 'notes' });
     assert.equal(signedUp.status, 200, 'the ticket-backed claim must succeed');
     {
       const all = await waitForDebugLines(stack, (a) => a.some((l) => l.namespace === 'nebula-auth.Registry.claimUniverseWithTicket'

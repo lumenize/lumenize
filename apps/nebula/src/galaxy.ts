@@ -36,7 +36,7 @@ import {
   type ParserValidator,
 } from '@lumenize/ts-runtime-parser-validator/runtime';
 import { NEBULA_SUB, toRecordedClaims } from '@lumenize/mesh/auth';
-import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
+import type { AuthClaims, HeldName, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Profile } from '@lumenize/mesh/auth/profile';
 import { GATEWAY_PREFIX, InvalidArgumentError, ScopedMeshDO, hasDominionOver, requireDominionHere, splitAddress } from '@lumenize/mesh';
@@ -1429,6 +1429,16 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost, ProfileNamesN
     const { state, arm } = onWake(this.#certificateState(), this.#tearingDown);
     this.ctx.storage.kv.put(CERTIFICATE_KEY, state);
     if (arm) this.svc.alarms.schedule(0, this.ctn<Galaxy>().certificateAlarm(), { id: CERTIFICATE_ALARM_ID });
+  }
+
+  /**
+   * Keep the name its founder typed for this app on the signup form — the auth layer's `holdName`
+   * hook. `@rawRpc()`, never `@mesh()`: any collaborator could otherwise leave a name for another to
+   * save as theirs.
+   */
+  @rawRpc()
+  holdName(held: HeldName): void {
+    this.#resources.holdName(held);
   }
 
   /**

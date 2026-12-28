@@ -18,11 +18,9 @@
  * app's at its Galaxy, only for a viewer who holds dominion over the account. A scope with no name
  * shows its slug.
  *
- * The create form asks for the app's name and offers its address as the person types
- * (`slugFromName`), shown as the host it spells, until they edit the address themselves. The
- * address is the slug `createGalaxy(universe, slug)` takes, and the server is the final arbiter of
- * its shape; a rejected slug comes back as `error` for the person to correct. The shell writes the
- * name at the new app's Galaxy once the app exists.
+ * The create form asks for the app's name and its address (`NameAndAddress`). The address is the slug
+ * `createGalaxy(universe, slug)` takes; one the server rejects comes back as `error` for the person
+ * to correct. The shell writes the name at the new app's Galaxy once the app exists.
  */
 import { ref, computed, watch } from 'vue';
 import Plus from '~icons/lucide/plus';
@@ -32,10 +30,9 @@ import Trash2 from '~icons/lucide/trash-2';
 import { ABOUT_ID } from '@lumenize/resources/frontend';
 import type { NebulaStore } from '@lumenize/resources/frontend';
 import { aboutDisplay } from '@lumenize/nebula/client';
-import { MAX_SLUG_LENGTH } from '@lumenize/mesh/client';
-import { scopeHost } from './view-state';
-import { slugFromName } from './slug-from-name';
+import { appNode } from './about-form';
 import DataUseNotice from './DataUseNotice.vue';
+import NameAndAddress from './NameAndAddress.vue';
 import { Modal } from '@lumenize/ui';
 
 const props = defineProps<{
@@ -70,15 +67,6 @@ const emit = defineEmits<{
 
 const name = ref('');
 const slug = ref('');
-/** The person edited the address, so typing in the name no longer rewrites it. */
-const slugEdited = ref(false);
-watch(name, (n) => { if (!slugEdited.value) slug.value = slugFromName(n); });
-function editSlug(value: string) {
-  slug.value = value;
-  slugEdited.value = true;
-}
-/** The host the address spells, `inventory-counts.acme.lumenize.dev`, or `undefined` when none can. */
-const appHost = computed(() => scopeHost(`${props.universe}.${slug.value.trim() || 'crm'}`));
 
 /** The galaxy slug shown to the person — the part after `{universe}.`. */
 function slugOf(scope: string): string {
@@ -94,7 +82,7 @@ const account = computed(() => aboutDisplay(props.store?.resources._About?.[ABOU
  * into an app, so the Gateway would refuse the call, and they see its slug.
  */
 function appAbout(scope: string) {
-  const entry = props.dominion ? props.store?.at({ bindingName: 'GALAXY', instanceName: scope })._About?.[ABOUT_ID] : undefined;
+  const entry = props.dominion ? props.store?.at(appNode(scope))._About?.[ABOUT_ID] : undefined;
   return aboutDisplay(entry, slugOf(scope));
 }
 
@@ -103,7 +91,6 @@ const canCreate = computed(() => slug.value.trim().length > 0 && !props.busy);
 function openCreate(auto = false) {
   name.value = '';
   slug.value = '';
-  slugEdited.value = false;
   emit('create-open', auto);
 }
 
@@ -190,33 +177,8 @@ watch(
         <h3 id="create-app-title" class="text-lg font-bold">Create an app</h3>
         <p class="py-2 text-sm opacity-80">Name it, and check its address. You can build as many apps as you like.</p>
         <form class="flex flex-col gap-3" @submit.prevent="submit">
-          <fieldset class="fieldset">
-            <legend class="fieldset-legend">Name</legend>
-            <input
-              v-model="name"
-              type="text"
-              autofocus
-              class="input w-full"
-              placeholder="Customer Records"
-              data-testid="create-name"
-              :disabled="busy"
-            />
-          </fieldset>
-          <fieldset class="fieldset">
-            <legend class="fieldset-legend">Address</legend>
-            <input
-              :value="slug"
-              type="text"
-              class="input w-full"
-              placeholder="crm"
-              data-testid="create-slug"
-              :maxlength="MAX_SLUG_LENGTH"
-              :disabled="busy"
-              @input="editSlug(($event.target as HTMLInputElement).value)"
-            />
-            <p class="label" :class="{ 'text-error': !appHost }" data-testid="create-host">{{ appHost ?? 'Not a valid address' }}</p>
-            <p class="label">Lowercase letters, numbers and hyphens, up to {{ MAX_SLUG_LENGTH }} characters.</p>
-          </fieldset>
+          <NameAndAddress v-model:name="name" v-model:slug="slug" :account="universe" :example="{ name: 'Customer Records', slug: 'crm' }"
+            test-id="create" autofocus :disabled="busy" />
           <DataUseNotice />
           <p v-if="error" class="text-sm text-error">{{ error }}</p>
           <div class="flex justify-end gap-2">

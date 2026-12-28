@@ -168,11 +168,11 @@ export interface RefreshTokenKV {
   /**
    * Whether this membership has been ACCEPTED — the gate that makes a cookie inert until its holder
    * consents. `handleRefreshToken` refuses to mint on `false`, so a session minted at consume grants
-   * nothing until the consent modal's accept endpoint flips the membership and converges this flag
-   * (the same way `scopeAdmin` converges).
+   * nothing until its holder accepts, which flips the membership and converges this flag (the same way
+   * `scopeAdmin` converges).
    *
-   * ⚠️ Read as a REFUSAL input only. Acceptance itself is written in exactly one place — the accept
-   * endpoint — and this copy is the self-healing denormalization ADR-013 licenses, never a writer.
+   * ⚠️ Read as a REFUSAL input only. Acceptance itself is written in one place, the Registry's
+   * `#takeUp`, and this copy is the self-healing denormalization ADR-013 licenses, never a writer.
    */
   accepted: boolean;
   expiresAt: string;
@@ -250,6 +250,16 @@ export interface ScopeTarget {
 }
 
 /**
+ * A name typed on the signup form for a new account or its first app, and the membership it was
+ * typed for. The scope's own node keeps it until a page saves it with that membership's token, since
+ * the signup page holds no token to save it with.
+ */
+export interface HeldName {
+  name: string;
+  sub: string;
+}
+
+/**
  * What the auth layer asks the platform to do to Durable Objects it cannot name, since dependency
  * direction keeps it from naming a Galaxy or a Star (ADR-023). The platform answers each through
  * `@rawRpc()`, so neither is a mesh method: `@mesh()` would let any admin wipe a live app without
@@ -274,6 +284,13 @@ export interface ScopeLifecycleHooks {
    * proves no mailbox, and a consume proves a mailbox but not that anyone meant to open the account.
    */
   orderCertificate(galaxy: string, operationId: string): Promise<void>;
+  /**
+   * Leave `held` with a new account's or app's node, which gives it only to the membership it names
+   * and drops it once the scope has a name. Called after the teardown that founding orders, which
+   * would wipe it. Never rejects; a failure is logged naming the scope, and the scope's page then
+   * asks for the name instead.
+   */
+  holdName(scope: ScopeTarget & { tier: 'universe' | 'galaxy' }, held: HeldName, operationId: string): Promise<void>;
 }
 
 /**
@@ -403,11 +420,12 @@ export function isPersonSub(sub: unknown): boolean {
 export const NEVER_WRITTEN_ETAG = '00000000000000000000000000';
 
 /**
- * What a `MagicLinks` row was issued FOR — a sign-in, a claim, or an invite. Recorded for the
- * activity log and decides nothing: where the consume sends the person is the row's `returnTo`.
- * Explicit rather than inferred from the scope column, which is NULL for the common case.
+ * What a `MagicLinks` row was issued FOR — a sign-in, a claim, an invite, or signing up. Explicit
+ * rather than inferred from the scope column, which is NULL for the common case. For the first three
+ * it is recorded for the activity log and decides nothing: where the consume sends the person is the
+ * row's `returnTo`. An account founded with an email cancels that email's unused `signup` links.
  */
-export type MagicLinkPurpose = 'login' | 'claim' | 'invite';
+export type MagicLinkPurpose = 'login' | 'claim' | 'invite' | 'signup';
 
 /**
  * Who created a membership FOR someone else, captured at mint and never rewritten (ADR-013's
@@ -451,10 +469,10 @@ export interface LinkLookup {
   /** The membership the page offers to accept: unaccepted, at the scope the link names. */
   pending?: { scope: string; sub: string; invited: boolean; invitedByName?: string };
   /**
-   * A `sub` of an accepted membership the address holds, whose Profile the page pre-fills from.
-   * Absent when it holds none, so a lookup never reads, and so never creates, a new invitee's Profile.
+   * The Profile the page pre-fills from, of an address that holds an accepted membership. Absent when
+   * it holds none, so a lookup never reads, and so never creates, a new invitee's Profile.
    */
-  acceptedSub?: string;
+  profileId?: string;
 }
 
 /** One membership in a {@link ConsumePlan} — everything a refresh record needs, plus the acceptance
@@ -510,23 +528,25 @@ export function sameRefreshRecord(a: RefreshTokenKV | null, b: RefreshTokenKV | 
 }
 
 /**
- * The most galaxies one address may own, counted live at `createGalaxy` and at a claim's
- * acceptance over the address's ACCEPTED admin memberships, less any at the platform root. A
- * runaway stop rather than an anti-abuse guard: it stops a script in a loop, or a bug in our own
- * create path, from spending a budget every customer on the zone shares. It counts galaxies others
- * created under a universe you administer, so the number has headroom. Raise it on request.
+ * The most galaxies one address may own, counted live at `createGalaxy`, at the form that founds an
+ * account and at a claim's acceptance, over the address's ACCEPTED admin memberships, less any at
+ * the platform root. A runaway stop rather than an anti-abuse guard: it stops a script in a loop, or
+ * a bug in our own create path, from spending a budget every customer on the zone shares. It counts
+ * galaxies others created under a universe you administer, so the number has headroom. Raise it on
+ * request.
  */
 export const MAX_GALAXIES_PER_OWNER = 20;
 
-/** The cap's refusal, worded once so both sites say the same thing. */
+/** The cap's refusal, worded once so every site says the same thing. */
 export const GALAXY_CAP_MESSAGE =
   `One account owner may hold at most ${MAX_GALAXIES_PER_OWNER} apps. Ask us and we will raise it.`;
 
 /**
  * What proved the mailbox behind an acceptance, named in its record. `mail` is a persona's invite,
- * accepted by the Worker's mail handler from the link in the message it received.
+ * accepted by the Worker's mail handler from the link in the message it received. `signup-ticket` is
+ * the form that founds an account, whose submission is the acceptance.
  */
-export type AcceptanceCredential = 'link' | 'refresh-cookie' | 'mail';
+export type AcceptanceCredential = 'link' | 'refresh-cookie' | 'mail' | 'signup-ticket';
 
 /**
  * What one Accept did, as a value rather than a throw, so the Worker can tell an order still owed
@@ -542,14 +562,14 @@ export type AcceptanceCredential = 'link' | 'refresh-cookie' | 'mail';
  *
  * `galaxies` names every live galaxy beneath a universe membership, accepted or already, so a
  * caller can order each one's certificate; ordering is idempotent, and nothing stores which galaxy
- * a claim wrote.
+ * a claim wrote. `profileId` is the member's, for the display names an acceptance carries.
  */
 export type AcceptanceOutcome =
   | {
-    outcome: 'accepted'; scope: string; accepted: string[];
+    outcome: 'accepted'; scope: string; profileId: string; accepted: string[];
     sessions: RefreshPut[]; teardown: ScopeTarget[]; galaxies: string[];
   }
-  | { outcome: 'already-accepted'; scope: string; galaxies: string[] }
+  | { outcome: 'already-accepted'; scope: string; profileId: string; galaxies: string[] }
   | { outcome: 'refused'; reason: 'galaxy_cap'; message: string }
   | { outcome: 'not-found' };
 
@@ -677,17 +697,14 @@ export const MAGIC_LINK_TTL = 1800;
 export const INVITE_TTL = 604800;
 
 /**
- * Signup-ticket lifetime in seconds (15 minutes).
- *
- * Deliberately far shorter than {@link MAGIC_LINK_TTL}: a magic link has to survive sitting in a
- * mailbox, whereas a ticket authorizes the screen the browser is being redirected to right now. The
- * only thing it has to outlast is a person choosing a name for their workspace.
+ * Signup-ticket lifetime in seconds (1 hour): how long a person has to fill in the form that founds
+ * an account, and to send it again when its answer was lost.
  */
-export const SIGNUP_TICKET_TTL = 900;
+export const SIGNUP_TICKET_TTL = 3600;
 
 /**
- * The cookie carrying a signup ticket to the signup page's claim, on the platform host. `__Host-`
- * like the refresh cookies, so no other host can plant one for the claim to spend.
+ * The cookie carrying a signup ticket to the signup page's routes, on the platform host. `__Host-`
+ * like the refresh cookies, so no other host can plant one for the form to spend.
  */
 export const SIGNUP_TICKET_COOKIE = '__Host-signup-ticket';
 

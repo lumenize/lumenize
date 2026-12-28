@@ -651,3 +651,58 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 | Who is sent where | `hl-plain-member` · `hl-any-admin` · `hl-app-admin` · `hl-any-tier` · `vs-any-text` · `vs-throws` · `vs-any-page` |
 | What both waits draw | `ch-late-moves` · `ch-no-overdue` · `ch-probes-on` · `ch-no-address` · `ch-setup-ignored` · `ch-host-press` · `ch-setup-press` |
 | `waiting-page`, limb by limb | `l1` writes only what changed · `l2` leaves its entry in the history · `l3` leaves on one answer · `l4a` forgets what is unsaved · `l4b` offers what is filled in · `l5` opens without saving · `l6` forgets the upload · `l7` saves over a newer version · `l8` calls an app nobody made · `l9a` never sends to the setup page · `l9b` sends everyone |
+
+### Phase 3: one form founds an account
+
+**What was built beyond the phase's words**
+
+- **A held name survives a change to something else.** Someone may save a logo while the waiting page saves the name. The page's save is then refused as a conflict, and it saves again over the newer version. It stops only when that version has a name.
+- **One function says what counts as a name.** `nameOfAbout` in `@lumenize/resources` takes a blank name for none. The mesh node uses it to drop a held name, and each page uses it to decide whether to ask for one.
+- **A refusal names the field it is about.** `SIGNUP_REFUSALS` holds a status, the words and the field of each. The page shows the words beside that field, and else above the button.
+- **The page writes with `saveAbout`, and `changeAbout` reads first.** Phase 2's note said that `changeAbout` would take a version. A held name's save takes the version it was made from, so it has a function of its own.
+- **The waiting page offers the nickname too,** when the Profile has none, since DI5 has it ask for one that was not saved.
+- **`#getIdentityScopeIncludingPending` is private to the Registry now.** Its last caller outside read a Profile through it, and the Registry's answers carry the `profileId` instead. `security.md` says so.
+
+**For the human:** nothing.
+
+**Retro notes**
+
+- **A test held the safe shape.** "An invited member of that account counts as someone else" was tested with a plain member, whom another condition already kept out. With `invitedBySub IS NULL` taken away it stayed green. It now has an invited admin too.
+- **A mutation that loops for ever reads as a survivor.** A test whose save always conflicts spun until its worker died, and `mutate.mjs` called that a pass. The test's second save now succeeds, so the count says what went wrong.
+- **Two sessions shared this checkout.** The other one's scenarios ran here for about an hour, so this phase was simplified in a copy of the tree and copied back between them. Its files are not in this commit.
+
+**For phase 4**
+
+- `already_yours` works out whether an email founded an account in a query of its own. The read route needs the same rule for a list, and the two become one.
+- `signup-one-email` still says "slug screen" in its fourth limb, which the rewrite replaces.
+- `linkIn` and a local `until` are written twice, in `pages-ask-for-names` and `studio-shows-names`. Both scenarios move to the new helper.
+
+**Close-out notes**
+
+- **Accept on the link's page and on Home can still be cut short by a closed tab.** D26 hands the signup form's work to `waitUntil`, and those two run the same steps without it. It is a small change of its own, and a candidate row.
+- **Things `/simplify` proposed and this phase left alone:**
+  - Recording the session inside `claimUniverseWithTicket`. DI5 makes signing in a step of its own.
+  - Writing the nickname beside the clearing and not after it. It saves a few hundredths of a second.
+- The random file for `/simplify` was `apps/nebula/src/star.ts`. It is unchanged, since every scenario of an app's agent runs through it and an edit would have widened this phase's run.
+- If `client.scopes.expand` fails, the account's page stays on its spinner until it is loaded again. It did so before this build.
+- An app's row on the account's page shows its address until Studio or the waiting page has saved its name.
+- `client-resources.ts` has a comment for `permissionAt` that sits above `files`. It is older than this build.
+
+
+**Runs:** the whole of `packages/mesh` (1211 passed) and of `packages/resources` (466 passed). In `apps/nebula`, `baseline` passed 1080 and `chromium` 145. Its other projects passed 1035 between them. `drive.ts` ran by name each scenario that signs up or in through what this phase changed, and all passed: `signup-to-first-app` · `certificate-wake` · `claim-lifecycle` · `signup-one-email` · `pages-ask-for-names` · `auth-pages-render` · `waiting-page` · `studio-shows-names` · `links-sign-in-once` · `escape-closes-dialogs` · `invite-consent` · `logout-everywhere` · `chat-takes-files`. No full sweep ran, since the phase names none.
+
+**Mutations, all caught.** `p-not-replaced` survives in the page tests, and is the same edit as the `l2` that `waiting-page` catches.
+
+| What it guards | Mutations |
+|---|---|
+| The Worker's order, and what each step owes | `w-clear-last` · `w-app-from-form` · `w-names-from-form` · `w-no-session` · `w-blank-nickname` · `w-untrimmed` · `w-refusal-signs-in` · `w-no-field` |
+| What one transaction founds | `r-no-transaction` · `r-not-proved` · `r-credential` · `r-claims-recorded` · `r-order-names-lost` |
+| A second press | `r-second-clearing` · `r-forgets-what-it-made` · `r-another-account` · `r-account-gone` · `r-app-gone` |
+| What founding ends | `r-other-tickets-live` · `r-every-ticket-ends` · `r-own-ticket-ends` · `r-links-live` · `r-login-links-end` · `r-strangers-links-end` |
+| Who is refused | `r-member-resumes` · `r-never-theirs` · `r-no-cap` · `r-cap-one-over` · `r-cap-one-short` |
+| The ticket | `k-*`, among them `k-email-from-form`, which founds for the email typed |
+| The held name on its mesh node | `n-*` · `a-opens-while-asking` · `a-failed-never-asks` · `a-asks-twice` |
+| The held name's save | `h-*`, among them `h-over-theirs`, which writes over another person's name |
+| The form, and the waiting page's names | `g-*` · `p-*` |
+| `signup-to-first-app`, limb by limb | `s1` · `s3a` to `s3d` · `s7` · `s14` · `s15` · `s18a` to `s18d` · `s19` · `s20a` · `s20b` |
+| The other scenarios | `c2` never orders the certificate · `l6` logs no `sub` · `o5` sets a cookie that signs nobody in · `w4` and `w5` in `waiting-page` |

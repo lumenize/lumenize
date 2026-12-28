@@ -25,7 +25,8 @@ import AboutForm from "./AboutForm.vue";
 import ProfileForm from "./ProfileForm.vue";
 import type { ProfilePatch } from "./ProfileForm.vue";
 import type { PartValues } from "./setup-part";
-import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout, withParts } from "./about-form";
+import { aboutFormOpens, appNode, askForNameWhenMissing, mayWriteAbout, versionOf, withParts } from "./about-form";
+import { heldName } from "./held-name";
 import { stageModeOf } from "./setup-page";
 import { ChatPost, MessageInput, Modal, TurnLine, type Shown } from "@lumenize/ui";
 import { needsFreshLogin } from "./auth/home-logic";
@@ -248,11 +249,12 @@ const thread = computed<ThreadMsg[]>(() => {
   }
   return out;
 });
-// ⚠️ **No profile-completion gate here, deliberately.** A nickname is collected ONCE, at the
-// consent modal every arrival passes through (`ConsentModal.vue` / `canAccept`), so by the time
-// anyone reaches a Studio or Universe surface they already have one. Re-introducing a blocking
-// modal on this screen would interrupt a person mid-task to ask a question that was answered
-// before they got here — and, when two dialogs were open at once, it made Save unclickable.
+// ⚠️ **No profile-completion gate here, deliberately.** A nickname is collected ONCE, on the way
+// in: on the form that founds an account, or on the consent card every other arrival passes through
+// (`canAccept`). So by the time anyone reaches a Studio or Universe surface they already have one.
+// Re-introducing a blocking modal on this screen would interrupt a person mid-task to ask a question
+// that was answered before they got here — and, when two dialogs were open at once, it made Save
+// unclickable.
 // A person who somehow arrives without a nickname degrades to `participantName`'s "Someone".
 
 // A stored post of the agent's that answers my last one — TRUTH (the transient stream is
@@ -341,7 +343,7 @@ const markedFor = (mark: ToolCallMark) => mark.parties[mark.parties.length - 1]!
 // account / hierarchy
 
 // ── My profile — the ONE place to change how I appear, reached from the avatar menu ──
-// The nickname is first collected at the consent modal every arrival passes through; this is where
+// The nickname is first collected on the way in, on the signup form or a consent card; this is where
 // it (and an optional full name) can be changed afterwards. The form opens once the URL asks and
 // the profile has arrived (`myProfile`), so it copies its fields from the profile once.
 const profileOpen = computed(() => overlay.value.profile && connected.value);
@@ -398,21 +400,25 @@ const aboutOpen = computed(() => aboutFormOpens({
 /** The app this account's page waits for at `/setup/crm`, `null` where the path names no app, and
  *  `undefined` on every other page. */
 const settingUp = isWorkspace(activeScope) ? undefined : setupApp(viewState.value.pathname);
-// A page whose name is missing asks for it once in each load, by putting `?about` in its URL in
-// place, as the empty account's create form does. The setup page offers the name itself.
-askForNameWhenMissing(
-  () => ({ entry: activeScope && settingUp === undefined ? ownAbout.value : undefined, permission: aboutPermission.value }),
-  () => navigate({ about: true }, { replace: true }),
-);
+/** What says whether this page's scope lacks a name. The setup page asks for its own names itself. */
+const ownNaming = () => ({ entry: activeScope && settingUp === undefined ? ownAbout.value : undefined, permission: aboutPermission.value });
+// A page whose name is missing saves the one its founder typed at signup, if that is who this is.
+// Otherwise it asks for a name once in each load, by putting `?about` in its URL in place, as the
+// empty account's create form does.
+const ownHeldName = heldName({ source: ownNaming, ask: () => heldNameAt(), save: saveAbout });
+askForNameWhenMissing(() => ({ ...ownNaming(), held: ownHeldName.phase }), () => navigate({ about: true }, { replace: true }));
 /** Shrinks a picked picture and uploads it, for the About form and the profile form alike. */
 async function uploadPicture(file: File): Promise<string> {
   return await nebula.value!.client.uploadPicture(await downscaleImage(file));
 }
-/** The mesh node whose `_About` a save writes: this page's own, or the Galaxy of the app `app`, named
- *  by binding and instance name since `at` takes no tier beneath the page's own. */
+/** The mesh node that holds an `_About`: this page's own, or that of the app `app`. */
 function aboutHome(app?: string) {
   const { client } = nebula.value!;
-  return app === undefined ? client.resources : client.at({ bindingName: "GALAXY", instanceName: app }).resources;
+  return app === undefined ? client.resources : client.at(appNode(app)).resources;
+}
+/** The name this person typed at signup for this page's own scope, or for the app `app`. */
+function heldNameAt(app?: string): Promise<string | undefined> {
+  return nebula.value!.client.heldName(app);
 }
 /**
  * One update of an `_About`, with the viewer's own token, from `validFrom`, the version `value` was
@@ -425,10 +431,10 @@ async function saveAbout(value: PartValues, validFrom: string | undefined, app?:
   });
 }
 /** Change parts of an `_About` and keep the rest. An update writes the value whole, so it reads what
- *  is stored first: an app created a moment ago has been read by nothing here. */
+ *  is stored first, since nothing here has read an app created a moment ago. */
 async function changeAbout(change: PartValues, app?: string): Promise<void> {
   const stored = await aboutHome(app).read("_About", ABOUT_ID);
-  await saveAbout(withParts(stored?.value, change), stored?.meta.validFrom, app);
+  await saveAbout(withParts((stored as { value?: PartValues } | null)?.value, change), versionOf(stored), app);
 }
 
 /** MY live public profile — the same slot every byline reads, so a save here re-renders them all. */
@@ -1044,7 +1050,9 @@ const confirmingAccount = ref(false);
           :profile="myProfile"
           :form-open="aboutOpen || profileOpen"
           :upload="uploadPicture"
-          :save-about="changeAbout"
+          :held-name="heldNameAt"
+          :change-about="changeAbout"
+          :save-about="saveAbout"
           :save-profile="saveProfile"
         />
 

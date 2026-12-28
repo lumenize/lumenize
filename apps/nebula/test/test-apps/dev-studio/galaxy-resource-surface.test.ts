@@ -130,7 +130,7 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     // `installOntologyVersion` admits only the installer its source names, and the Galaxy's chat
     // source names none, so on this door it refuses every caller (`install-answer.test.ts`).
     expect(surfaces.requests).toEqual([
-      'files', 'installOntologyVersion', 'invite', 'orgTree', 'queryCurrent', 'queryDeleted', 'queryLatest', 'querySnapshots',
+      'files', 'heldName', 'installOntologyVersion', 'invite', 'orgTree', 'queryCurrent', 'queryDeleted', 'queryLatest', 'querySnapshots',
       'read', 'resetDevData', 'subscribeCurrentSubscribers', 'sync', 'transaction', 'unsubscribeCurrentSubscribers',
     ]);
     expect(surfaces.results).toEqual([

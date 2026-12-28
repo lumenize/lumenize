@@ -7,7 +7,7 @@ import { AuthEmailSender as ProdAuthEmailSender } from '../../src/auth/auth-emai
 import { debug } from '@lumenize/debug';
 import { DurableObject } from 'cloudflare:workers';
 import type { ResolvedEmail } from '@lumenize/email';
-import type { EmailMessage, ScopeLifecycleHooks, ScopeTarget } from '../../src/auth/types';
+import type { EmailMessage, HeldName, ScopeLifecycleHooks, ScopeTarget } from '../../src/auth/types';
 
 import { AuthRegistry as AuthRegistryBase } from '../../src/auth/auth-registry';
 
@@ -95,6 +95,9 @@ export const recordedOrders: Array<{ galaxy: string; operationId: string }> = []
 /** What a wake does besides recording, set by a test: a deletion landing in the gap, say. */
 export const orderHook: { onOrder?: (galaxy: string) => Promise<void> } = {};
 
+/** Every name the router left with a new scope's node, in order, read and cleared like the teardowns. */
+export const recordedNames: Array<{ scope: ScopeTarget; held: HeldName; operationId: string }> = [];
+
 /** The `hooks` every router call under test passes. */
 export const recordingHooks: ScopeLifecycleHooks = {
   async teardown(targets, cause, operationId) {
@@ -103,6 +106,9 @@ export const recordingHooks: ScopeLifecycleHooks = {
   async orderCertificate(galaxy, operationId) {
     recordedOrders.push({ galaxy, operationId });
     await orderHook.onOrder?.(galaxy);
+  },
+  async holdName(scope, held, operationId) {
+    recordedNames.push({ scope, held, operationId });
   },
 };
 

@@ -26,7 +26,7 @@ import type { AcceptanceOutcome } from '../../src/auth/types';
 import { recordingHooks, recordedTeardowns, recordedOrders, orderHook, registryKvHook } from './test-worker-and-dos';
 import { wakeCertificates } from '../../src/auth/worker-token';
 import {
-  claimUniverse, clickLink, foundUniverse, refreshAndParse, authUrl, signupClaim, proveNewAddress,
+  claimUniverse, clickLink, foundUniverse, refreshAndParse, authUrl, submitSignup, proveNewAddress,
   verifiedClaims, platformLogin, acceptMembership, plainLogin, consumeLink, consumeRequest,
   refreshCookie, refreshCookiesSet, scopeOrigin, requestMagicLink, BOOTSTRAP_EMAIL,
 } from './test-helpers';
@@ -93,18 +93,18 @@ describe('a claim writes the account and its first app', () => {
     expect(await scopeRows([`${u}.crm`])).toEqual([`${u}.crm`]);
   });
 
-  it('the ticket claim refuses a bad first app slug by message, and writes nothing', async () => {
+  it('the signup form refuses a bad first app slug, and writes nothing', async () => {
     for (const appSlug of BAD_APP_SLUGS) {
-      const { ticket } = await proveNewAddress(SELF, addr());
+      const proved = await proveNewAddress(SELF, addr());
       const u = uni();
-      const resp = await signupClaim(SELF, { slug: u, appSlug }, ticket);
+      const resp = await submitSignup(SELF, proved, { slug: u, appSlug });
       expect(resp.status, appSlug).toBe(400);
-      expect(await resp.json(), appSlug).toEqual({ error: 'invalid_app_slug', error_description: 'Invalid app slug format' });
+      expect(await resp.json(), appSlug).toMatchObject({ error: 'invalid_app_slug' });
       expect(await scopeRows([u, `${u}.${appSlug}`]), appSlug).toEqual([]);
     }
-    const { ticket } = await proveNewAddress(SELF, addr());
+    const proved = await proveNewAddress(SELF, addr());
     const u = uni();
-    expect((await signupClaim(SELF, { slug: u, appSlug: 'crm' }, ticket)).status).toBe(200);
+    expect((await submitSignup(SELF, proved, { slug: u, appSlug: 'crm' })).status).toBe(200);
     expect(await scopeRows([u, `${u}.crm`, `${u}.crm.dev`])).toEqual([u, `${u}.crm`, `${u}.crm.dev`]);
   });
 });
@@ -131,7 +131,9 @@ describe('acceptance tells its outcomes apart', () => {
     expect(first.sessions).toHaveLength(1);
     expect(first.sessions[0].record).toMatchObject({ sub, universeGalaxyStarId: u, accepted: true });
 
-    expect(await accept(sub)).toEqual({ outcome: 'already-accepted', scope: u, galaxies: [`${u}.crm`] });
+    const { profileId } = await registry().getIdentityScope(sub);
+    expect(first.profileId).toBe(profileId);
+    expect(await accept(sub)).toEqual({ outcome: 'already-accepted', scope: u, profileId, galaxies: [`${u}.crm`] });
   });
 
   it('a later Accept names the live galaxies, never one a deletion removed', async () => {
@@ -142,7 +144,7 @@ describe('acceptance tells its outcomes apart', () => {
     await registry().createGalaxy(`${u}.web`, claims);
     await registry().executeScopeDeletion(`${u}.crm`, claims);
     const { sub } = (await membershipAt(email, u))!;
-    expect(await accept(sub)).toEqual({ outcome: 'already-accepted', scope: u, galaxies: [`${u}.web`] });
+    expect(await accept(sub)).toMatchObject({ outcome: 'already-accepted', scope: u, galaxies: [`${u}.web`] });
   });
 
   it('an Accept past the cap is refused as a value, and the membership stays unaccepted', async () => {

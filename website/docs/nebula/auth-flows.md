@@ -34,7 +34,7 @@ Login **never mints** a membership, with one exception: an address the deploymen
 
 ## First-time login (self-signup — founding a Universe)
 
-A new user arrives with no refresh cookie and no identity yet. They choose the addresses of an account and its first app (`claim-universe`), which mints the claiming admin identity and emails a magic link. The link opens a page that changes nothing. Its Accept proves the mailbox, sets the cookies, orders the first app's certificate, and lands the person on the account's page, whose host answers at once. That page asks for the account's name and lists the app. A click on the app opens Studio, which asks for the app's name. Until the app's host answers, the click leads to the app's setup page instead, `https://acme.lumenize.dev/setup/crm`, which opens Studio once it does. A signup by ticket is accepted on Home, which moves to the same account page.
+A new user arrives with no refresh cookie and no identity yet. They choose the addresses of an account and its first app (`claim-universe`), which mints the claiming admin identity and emails a magic link. The link opens a page that changes nothing. Its Accept proves the mailbox, sets the cookies, orders the first app's certificate, and lands the person on the account's page, whose host answers at once. That page asks for the account's name and lists the app. A click on the app opens Studio, which asks for the app's name. Until the app's host answers, the click leads to the app's setup page instead, `https://acme.lumenize.dev/setup/crm`, which opens Studio once it does. Someone who types a new email on the login page instead signs up with one form. Their link's page gives the browser a signup ticket and leads to `https://platform.lumenize.dev/auth/signup`, which asks for a nickname and for the account's and the app's names and addresses. Submitting it founds the account, accepts it, signs its founder in, and moves them to the app's setup page.
 
 ```mermaid
 sequenceDiagram
@@ -133,7 +133,7 @@ sequenceDiagram
     end
 ```
 
-Home, at `https://platform.lumenize.dev/home`, lists every membership of each person the browser's cookies name, whichever browser accepted it. It reads them by cookie through `POST /auth/home-summary`, never by token, and each row links to its scope's host. A row no cookie in this browser covers is marked "Sign in again", and goes through login on its way to that host. An account claimed from the signup page with a ticket is accepted here, and its Accept goes to the account's page, as a claim's emailed link does. A login with no page to return to lands on `https://platform.lumenize.dev/`, which shows Home too, except that it takes someone with only one place to go straight there.
+Home, at `https://platform.lumenize.dev/home`, lists every membership of each person the browser's cookies name, whichever browser accepted it. It reads them by cookie through `POST /auth/home-summary`, never by token, and each row links to its scope's host. A row no cookie in this browser covers is marked "Sign in again", and goes through login on its way to that host. An account claimed and not yet accepted is accepted here too, and its Accept goes to the account's page, as its emailed link's does. A login with no page to return to lands on `https://platform.lumenize.dev/`, which shows Home too, except that it takes someone with only one place to go straight there.
 
 :::tip[Bookmarked URLs]
 

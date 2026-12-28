@@ -50,10 +50,9 @@ import { limbs } from '../lib/limbs';
 import { testSlug } from '../lib/test-scopes';
 import { until } from '../lib/until';
 import {
-  launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, invitedLink, acceptInviteInBrowser, holdFrames, drawPngs, captureArtifacts,
+  launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, sessionInBrowser, letterLink, acceptInviteInBrowser, holdFrames, drawPngs, captureArtifacts,
   steerHost, movedOnceReady, type HostSteering,
 } from '../lib/browser';
-import { refreshAccessToken, refreshCookieName } from '../../test/lib/email-login';
 
 export const needsContainer = false;
 
@@ -89,11 +88,8 @@ export async function run(stack: DevStack): Promise<void> {
       universe: ACCOUNT, appSlug: 'first', accountName: 'Acme Labs', email: uniqueTestEmail(), nickname: 'Olive', testToken,
     });
     const [logo] = (await drawPngs(page, 1)).map((b64) => ({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') }));
-    const cookieName = refreshCookieName(ACCOUNT);
-    const cookie = (await page.context().cookies()).find((c) => c.name === cookieName);
-    assert.ok(cookie, `the signed-up browser holds no ${cookieName} cookie`);
     owner = await connectDriver({ baseUrl: vite.viteBaseUrl, origin: stack.origin }, {
-      scope: ACCOUNT, session: await refreshAccessToken(stack.baseUrl, { refreshToken: cookie.value, authScope: ACCOUNT }, ACCOUNT),
+      scope: ACCOUNT, session: await sessionInBrowser(page, stack.baseUrl, ACCOUNT, ACCOUNT),
     });
     const { client, sub } = owner;
 
@@ -325,7 +321,7 @@ export async function run(stack: DevStack): Promise<void> {
       });
 
       const galeEmail = uniqueTestEmail();
-      const invite = await invitedLink(testToken, galeEmail, () => client.invite(CRM, [{ email: galeEmail }]));
+      const invite = await letterLink(testToken, galeEmail, () => client.invite(CRM, [{ email: galeEmail }]));
       const gale = await acceptInviteInBrowser(browser, invite, 'Gale', vite.scopeUrl(CRM));
       const galeHost = await steerHost(gale, vite.scopeUrl(CRM));
       await gale.goto(`${vite.viteBaseUrl}/home`, { waitUntil: 'domcontentloaded' });

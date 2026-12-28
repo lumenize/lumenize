@@ -1,51 +1,56 @@
 /**
- * The fallback signup page's authorization, and the coming-soon demand signal.
+ * What authorizes the signup form, and the coming-soon demand signal.
  *
- * The signup ticket exists because of an asymmetry in the newbie path. Someone who declares
- * themselves new uses the login form's "Create a new account" affordance and never gets here.
- * Someone who does not — who just types their address in — proves their mailbox and arrives with
- * nothing to enter. Sending a *second* email so they can claim an account is precisely the
- * interaction this design was built to delete, so the click that proved the address issues a ticket
- * instead, and the signup page spends it.
+ * A click that proves an address holding no membership sets a signup ticket, a cookie on the platform
+ * host, and the form that founds an account is authorized by it alone. So the ticket is a credential,
+ * and the cases below are mostly about what it must NOT buy:
  *
- * That makes the ticket a credential, and the tests below are mostly about what it must NOT buy:
+ *  - **It founds an account for its own address only.** A form naming another address is refused,
+ *    because otherwise anyone holding any ticket could found an account in someone else's name.
+ *  - **It expires, and a logout ends it.**
+ *  - **It is spendable only at the form.** Not at an accept.
  *
- *  - **It is spendable only at the claim.** Not at a magic-link request, not at an accept.
- *  - **It carries the address.** A body-supplied one is ignored, because otherwise anyone holding
- *    any ticket could claim an account in someone else's name.
- *  - **It expires.** Minutes, not the magic link's half hour — the screen it authorizes is the very
- *    next navigation.
+ * What the form then does is `founding-an-account.test.ts`'s. The coming-soon route is here because it
+ * is the other unauthenticated route beside the ticket, and its one real property is that its tag is a
+ * closed set rather than free text.
  *
- * The coming-soon route is here because it is the other unauthenticated route added beside the
- * ticket, and its one real property is that its tag is a closed set rather than free text.
+ * In-lane because a ticket's life is an hour of clock, and because "nothing was written" reads the
+ * Registry's rows; `/live`'s `signup-to-first-app` drives the same ticket from a real browser.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import {
-  foundUniverse, expectNoSession, cookieValue, proveNewAddress as proveAddress, authUrl, consumeLink,
-  requestMagicLink, refresh, refreshCookie,
+  foundUniverse, expectNoSession, cookieValue, proveNewAddress as proveAddress, submitSignup, authUrl, consumeLink,
+  requestMagicLink, refresh, refreshCookie, plainLogin,
 } from './test-helpers';
-import { SIGNUP_TICKET_TTL, SIGNUP_TICKET_COOKIE, COMING_SOON_TAGS } from '../../src/auth/types';
+import { SIGNUP_TICKET_COOKIE, COMING_SOON_TAGS } from '../../src/auth/types';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
 const addr = () => `p6-${crypto.randomUUID().slice(0, 8)}@example.com`;
 const getRegistry = (): any => env.AUTH_REGISTRY.getByName('registry');
 
 const proveNewAddress = (email: string) => proveAddress(SELF, email);
+const signup = (proved: { email: string; ticket?: string }, form: Record<string, unknown>) => submitSignup(SELF, proved, form);
 
-/** POST the signup page's claim with an explicit cookie header. The form posts the first app's slug
- *  beside the account's, so this does too unless a case names its own. */
-function claim(body: Record<string, unknown>, cookie?: string): Promise<Response> {
-  return SELF.fetch(new Request(authUrl('signup'), {
+/** `POST` a same-origin route carrying `cookies`. */
+function post(path: string, cookies: string[], body: unknown = {}): Promise<Response> {
+  return SELF.fetch(new Request(authUrl(path), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
-    body: JSON.stringify({ appSlug: 'first', ...body }),
+    headers: { 'Content-Type': 'application/json', ...(cookies.length ? { Cookie: cookies.join('; ') } : {}) },
+    body: JSON.stringify(body),
   }));
+}
+const ticketCookie = (ticket: string) => `${SIGNUP_TICKET_COOKIE}=${ticket}`;
+
+/** What the signup page is told about its ticket. */
+async function readTicket(ticket?: string): Promise<{ status: number; body: any }> {
+  const resp = await post('signup-ticket/read', ticket === undefined ? [] : [ticketCookie(ticket)]);
+  return { status: resp.status, body: await resp.json() };
 }
 
 /** Which address, if any, holds a membership at this scope. */
-async function claimerOf(scope: string): Promise<string | null> {
+async function founderOf(scope: string): Promise<string | null> {
   return (runInDurableObject as any)(getRegistry(), (_i: any, c: any) => {
     const rows = [...c.storage.sql.exec(
       `SELECT e.email AS email FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
@@ -54,134 +59,165 @@ async function claimerOf(scope: string): Promise<string | null> {
   });
 }
 
-describe('the signup ticket authorizes the signup page, and nothing else', () => {
-  it('a new address lands on signup with a ticket, and spends it to claim in ONE step', async () => {
-    const person = addr();
-    const { ticket, location } = await proveNewAddress(person);
-    expect(location).toBe('/auth/signup'); // nothing to enter, so not a Home screen
+const GONE = {
+  error: 'invalid_ticket',
+  error_description: 'Your account may already exist. Sign in to check, or ask for a new link.',
+};
+
+describe('the signup ticket authorizes the signup form, and nothing else', () => {
+  it('a new address lands on signup with a ticket, and founds an account in ONE step', async () => {
+    const proved = await proveNewAddress(addr());
+    expect(proved.location).toBe('/auth/signup'); // nothing to enter, so not a Home screen
 
     const slug = uni();
-    const resp = await claim({ slug }, `${SIGNUP_TICKET_COOKIE}=${ticket}`);
+    const resp = await signup(proved, { slug, appSlug: 'crm' });
     expect(resp.status).toBe(200);
-    expect(await resp.json()).toMatchObject({ scope: slug, redirect: '/' });
+    expect(await resp.json()).toEqual({ account: slug, app: 'crm' });
 
-    // The claim logged them in directly — the whole point of the ticket is that no SECOND email is
-    // sent, so a refresh cookie must come back from this very response.
-    expect(cookieValue(resp, `__Host-refresh-token.${slug}`)).toBeDefined();
-    expect(await claimerOf(slug)).toBe(person);
+    // No SECOND email is sent, so a refresh cookie must come back from this very response.
+    const token = cookieValue(resp, `__Host-refresh-token.${slug}`);
+    expect((await refresh(SELF, slug, refreshCookie(slug, token!))).status).toBe(200);
+    // The ticket's own cookie stays: a second press, after a lost answer, needs it.
+    expect(cookieValue(resp, SIGNUP_TICKET_COOKIE)).toBeUndefined();
+    expect(await founderOf(slug)).toBe(proved.email);
   });
 
-  it('the ticket is SINGLE-USE — replaying it claims nothing', async () => {
-    const { ticket } = await proveNewAddress(addr());
-    expect((await claim({ slug: uni() }, `${SIGNUP_TICKET_COOKIE}=${ticket}`)).status).toBe(200);
-
-    const second = uni();
-    const replay = await claim({ slug: second }, `${SIGNUP_TICKET_COOKIE}=${ticket}`);
-    expect(replay.status).toBe(403);
-    // The refusal is the assertion only if nothing was written — a 403 with a claimed scope behind
-    // it would be worse than no check at all.
-    expect(await claimerOf(second)).toBeNull();
-  });
-
-  it('an UNRECOGNISED ticket is refused', async () => {
+  it('an UNRECOGNISED ticket is refused, by the form and by the read', async () => {
     const slug = uni();
-    const resp = await claim({ slug }, `${SIGNUP_TICKET_COOKIE}=not-a-real-ticket-value-at-all`);
+    const ticket = 'not-a-real-ticket-value-at-all';
+    const resp = await signup({ email: addr(), ticket }, { slug });
     expect(resp.status).toBe(403);
-    expect(await resp.text()).toContain('invalid_ticket');
-    expect(await claimerOf(slug)).toBeNull();
+    expect(await resp.json()).toEqual(GONE);
+    expect(await founderOf(slug)).toBeNull();
+    expect(await readTicket(ticket)).toEqual({ status: 403, body: GONE });
   });
 
   it('NO ticket at all is refused — the cookie is the whole authorization', async () => {
     const slug = uni();
-    const resp = await claim({ slug });
+    const resp = await signup({ email: addr() }, { slug });
     expect(resp.status).toBe(401);
-    expect(await claimerOf(slug)).toBeNull();
+    expect(await founderOf(slug)).toBeNull();
+    expect(await readTicket()).toEqual({ status: 401, body: GONE });
   });
 
-  it('an EXPIRED ticket is refused, and a fresh one at the same instant works', async () => {
+  it('a ticket works at 59 minutes and is refused at 61', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const { ticket } = await proveNewAddress(addr());
-      // Past the ticket's life but well inside a magic link's — so this reds against a ticket that
-      // silently inherited MAGIC_LINK_TTL, not merely against one that never expires.
-      vi.setSystemTime(new Date(Date.now() + (SIGNUP_TICKET_TTL + 60) * 1000));
+      const early = await proveNewAddress(addr());
+      const late = await proveNewAddress(addr());
+      const start = Date.now();
 
-      const stale = uni();
-      const expired = await claim({ slug: stale }, `${SIGNUP_TICKET_COOKIE}=${ticket}`);
-      expect(expired.status).toBe(403);
-      expect(await claimerOf(stale)).toBeNull();
-
-      // Positive control at the SAME clock reading: without it, this test would also pass on a build
-      // where the claim endpoint were broken outright.
-      const { ticket: fresh } = await proveNewAddress(addr());
+      vi.setSystemTime(new Date(start + 59 * 60_000));
       const good = uni();
-      expect((await claim({ slug: good }, `${SIGNUP_TICKET_COOKIE}=${fresh}`)).status).toBe(200);
-      expect(await claimerOf(good)).not.toBeNull();
+      expect((await signup(early, { slug: good })).status).toBe(200);
+      expect(await founderOf(good)).toBe(early.email);
+
+      vi.setSystemTime(new Date(start + 61 * 60_000));
+      const stale = uni();
+      const expired = await signup(late, { slug: stale });
+      expect(expired.status).toBe(403);
+      expect(await expired.json()).toEqual(GONE);
+      expect(await founderOf(stale)).toBeNull();
+      expect((await readTicket(late.ticket)).status).toBe(403);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('a BODY-SUPPLIED address is ignored — the ticket names the claimer', async () => {
-    const person = addr();
-    const victim = addr();
-    const { ticket } = await proveNewAddress(person);
-
+  it('a form showing ANOTHER email than the ticket\'s founds nothing, and names both', async () => {
+    const { ticket, email } = await proveNewAddress(addr());
+    const shown = addr();
     const slug = uni();
-    const resp = await claim({ slug, email: victim }, `${SIGNUP_TICKET_COOKIE}=${ticket}`);
-    expect(resp.status).toBe(200);
-    // ⚠️ The claimer is the assertion, never the status. A build that read the body would answer 200
-    // too — and hand a workspace to an address that never asked for one, in the victim's name.
-    expect(await claimerOf(slug)).toBe(person);
-    expect(await claimerOf(slug)).not.toBe(victim);
+    const resp = await signup({ email: shown, ticket }, { slug });
+    expect(resp.status).toBe(409);
+    expect(await resp.json()).toEqual({
+      error: 'wrong_email', email,
+      error_description: `This page was for ${shown}, and you've since opened a link for another email.`,
+    });
+    // The assertion the status cannot make: nothing was founded for either address.
+    expect(await founderOf(slug)).toBeNull();
 
-    // ⚠️ **A CONTRACT guard, not a behavioural one — no mutation isolates it, and saying so is the
-    // point.** `claimUniverseWithTicket(ticketHash, slug)` takes no address argument at all, so the
-    // property holds by the signature rather than by a check that could be removed. This assertion
-    // exists to red if someone later threads an address through, which is exactly when it would
-    // stop holding.
+    // The control: the same ticket, with the email it was issued for, however it was typed.
+    expect((await signup({ email: ` ${email.toUpperCase()} `, ticket }, { slug })).status).toBe(200);
+    expect(await founderOf(slug)).toBe(email);
   });
 
-  it('the ticket buys nothing at the ACCEPT endpoint — it is spendable only at the claim', async () => {
-    const person = addr();
-    const { ticket } = await proveNewAddress(person);
+  it('a form naming NO email is refused, and founds nothing', async () => {
+    const proved = await proveNewAddress(addr());
+    for (const email of [undefined, '', '   ', 7]) {
+      const slug = uni();
+      const resp = await signup(proved, { slug, email });
+      expect(resp.status, String(email)).toBe(400);
+      expect(await resp.json(), String(email)).toMatchObject({ error: 'invalid_request' });
+      expect(await founderOf(slug), String(email)).toBeNull();
+    }
+  });
+
+  it('the ticket buys nothing at the ACCEPT endpoint — it is spendable only at the form', async () => {
+    const { ticket } = await proveNewAddress(addr());
     const owner = await foundUniverse(SELF, uni(), addr());
-    const scope = owner.parsed.access.authScope;
 
     // Present the ticket where a refresh cookie belongs. It is not that credential and must not be
     // mistaken for one — reds if the accept handler ever grew a ticket branch.
-    const resp = await SELF.fetch(new Request(authUrl('accept-membership'), {
-      method: 'POST',
-      headers: { Cookie: `${SIGNUP_TICKET_COOKIE}=${ticket}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scope }),
-    }));
+    const resp = await post('accept-membership', [ticketCookie(ticket)], { scope: owner.parsed.access.authScope });
     expect(resp.status).toBe(401);
   });
+});
 
-  it('a slug already taken by SOMEONE ELSE still conflicts', async () => {
-    const taken = uni();
-    await foundUniverse(SELF, taken, addr()); // claimed by a different person entirely
-    const { ticket } = await proveNewAddress(addr());
-    const resp = await claim({ slug: taken }, `${SIGNUP_TICKET_COOKIE}=${ticket}`);
-    expect(resp.status).toBe(409);
+describe('the signup page reads whose account it will found', () => {
+  it('names the ticket\'s email, and no nickname for a person who has none', async () => {
+    const { ticket, email } = await proveNewAddress(addr());
+    expect(await readTicket(ticket)).toEqual({ status: 200, body: { email } });
   });
 
-  it('the SAME slug submitted twice by its own claimer resolves instead of conflicting', async () => {
-    // ⚠️ **Both tickets are taken BEFORE either claim**, and the fixture does not work otherwise:
-    // once the first claim lands the address holds a membership, so a later click mints a session
-    // and never reaches the zero-membership arm that issues tickets. That is also what makes this
-    // branch reachable at all — two tabs, two links clicked, the same workspace name typed in both.
-    const person = addr();
-    const slug = uni();
-    const { ticket: first } = await proveNewAddress(person);
-    const { ticket: second } = await proveNewAddress(person);
+  it('names the nickname the person already has', async () => {
+    const proved = await proveNewAddress(addr());
+    await signup(proved, { slug: uni(), nickname: 'Robin' });
+    const ticket = await getRegistry().issueSignupTicket(proved.email);
+    expect(await readTicket(ticket)).toEqual({ status: 200, body: { email: proved.email, nickname: 'Robin' } });
+  });
+});
 
-    expect((await claim({ slug }, `${SIGNUP_TICKET_COOKIE}=${first}`)).status).toBe(200);
-    // A bare conflict here would tell a brand-new user their workspace is already claimed — by
-    // themselves. Reds against dropping the same-address resume branch.
-    const again = await claim({ slug }, `${SIGNUP_TICKET_COOKIE}=${second}`);
-    expect(again.status).toBe(200);
-    expect(await claimerOf(slug)).toBe(person);
+describe('logging out ends the signup ticket', () => {
+  const live = async (ticket: string) => (await readTicket(ticket)).status === 200;
+
+  it('ends the ticket this browser holds, with no refresh cookie sent, and expires its cookie', async () => {
+    const person = addr();
+    const here = await proveNewAddress(person);
+    const elsewhere = await proveNewAddress(person);
+    const resp = await post('logout', [ticketCookie(here.ticket)]);
+    expect(resp.status).toBe(200);
+    expect((resp.headers as any).getSetCookie()).toEqual([
+      `${SIGNUP_TICKET_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
+    ]);
+    expect(await live(here.ticket)).toBe(false);
+    expect(await live(elsewhere.ticket)).toBe(true); // another browser's, which only "everywhere" ends
+  });
+
+  it('"everywhere" ends a ticket held in another browser, named by the ticket here', async () => {
+    const person = addr();
+    const here = await proveNewAddress(person);
+    const elsewhere = await proveNewAddress(person);
+    const stranger = await proveNewAddress(addr());
+    await post('logout', [ticketCookie(here.ticket)], { everywhere: true });
+    expect(await live(here.ticket)).toBe(false);
+    expect(await live(elsewhere.ticket)).toBe(false);
+    expect(await live(stranger.ticket)).toBe(true);
+  });
+
+  it('"everywhere" ends one held in another browser, named by a refresh cookie here', async () => {
+    const person = addr();
+    const scope = uni();
+    await foundUniverse(SELF, scope, person);
+    const { tokenFor } = await plainLogin(SELF, person);
+    const elsewhere = await getRegistry().issueSignupTicket(person);
+    const cookie = refreshCookie(scope, tokenFor(scope));
+    await post('logout', [cookie]);
+    expect(await live(elsewhere)).toBe(true);
+
+    const again = await plainLogin(SELF, person);
+    await post('logout', [refreshCookie(scope, again.tokenFor(scope))], { everywhere: true });
+    expect(await live(elsewhere)).toBe(false);
   });
 });
 

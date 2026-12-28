@@ -1,14 +1,15 @@
 /**
  * When a page asks for its scope's name (`apps/nebula-studio-ui/src/about-form.ts`): a pure
- * decision over the store's entry, the viewer's permission and whether the load already asked, so
- * this is one place `/live` is not the default tier (`live.md`). The live half is
- * `pages-ask-for-names`, which drives each row's viewer through a real page.
+ * decision over the store's entry, the viewer's permission, the name held for them and whether the
+ * load already asked, so this is one place `/live` is not the default tier (`live.md`). The live half
+ * is `pages-ask-for-names`, which drives each row's viewer through a real page.
  */
 import { describe, it, expect } from 'vitest';
 import { nextTick, ref, shallowRef } from 'vue';
 import {
   aboutFormOpens, askForNameWhenMissing, asksForName, mayWriteAbout, versionOf,
 } from '../../../nebula-studio-ui/src/about-form';
+import type { HeldNamePhase } from '../../../nebula-studio-ui/src/held-name';
 import type { OrgTreePermissionTier } from '@lumenize/resources/frontend';
 
 const EMPTY = { value: {}, meta: { validFrom: '2026-12-06T00:00:00.000Z' } };
@@ -17,31 +18,40 @@ const NAMED = { value: { name: 'Acme' }, meta: { validFrom: '2026-12-06T00:00:00
 describe('asksForName', () => {
   // Mutation: ask again once the load has asked, and the last row asks.
   it('asks an admin or a writer whose entry arrived with no name, once per load', () => {
-    expect(asksForName({ entry: EMPTY, permission: 'admin', asked: false })).toBe(true);
-    expect(asksForName({ entry: EMPTY, permission: 'write', asked: false })).toBe(true);
-    expect(asksForName({ entry: { value: { name: '  ' }, meta: EMPTY.meta }, permission: 'admin', asked: false })).toBe(true);
-    expect(asksForName({ entry: EMPTY, permission: 'admin', asked: true })).toBe(false);
+    expect(asksForName({ entry: EMPTY, permission: 'admin', held: 'none', asked: false })).toBe(true);
+    expect(asksForName({ entry: EMPTY, permission: 'write', held: 'none', asked: false })).toBe(true);
+    expect(asksForName({ entry: { value: { name: '  ' }, meta: EMPTY.meta }, permission: 'admin', held: 'none', asked: false })).toBe(true);
+    expect(asksForName({ entry: EMPTY, permission: 'admin', held: 'none', asked: true })).toBe(false);
   });
 
   // Mutation: answer true for any permission, and the reader's row asks.
   it('asks no viewer who may not write, nor one whose tree has not arrived yet', () => {
-    expect(asksForName({ entry: EMPTY, permission: 'read', asked: false }), 'a reader').toBe(false);
-    expect(asksForName({ entry: EMPTY, permission: null, asked: false }), 'one who holds nothing').toBe(false);
-    expect(asksForName({ entry: EMPTY, permission: undefined, asked: false }), 'a tree not arrived').toBe(false);
+    expect(asksForName({ entry: EMPTY, permission: 'read', held: 'none', asked: false }), 'a reader').toBe(false);
+    expect(asksForName({ entry: EMPTY, permission: null, held: 'none', asked: false }), 'one who holds nothing').toBe(false);
+    expect(asksForName({ entry: EMPTY, permission: undefined, held: 'none', asked: false }), 'a tree not arrived').toBe(false);
   });
 
   // Mutations: drop the check for an entry still loading, and the loading row asks; drop the
   // check for a refused read, and the refused row asks.
   it('never asks while the entry loads, for a named scope, or when the read was refused', () => {
-    expect(asksForName({ entry: undefined, permission: 'admin', asked: false })).toBe(false);
-    expect(asksForName({ entry: NAMED, permission: 'admin', asked: false })).toBe(false);
-    expect(asksForName({ entry: { readError: new Error('refused') }, permission: 'admin', asked: false })).toBe(false);
+    expect(asksForName({ entry: undefined, permission: 'admin', held: 'none', asked: false })).toBe(false);
+    expect(asksForName({ entry: NAMED, permission: 'admin', held: 'none', asked: false })).toBe(false);
+    expect(asksForName({ entry: { readError: new Error('refused') }, permission: 'admin', held: 'none', asked: false })).toBe(false);
   });
 
   // The plane writes the Resource before any Client can name it, so `null` is a scope whose plane
   // has not run, and Save would have no version to update from.
   it('does not ask when nothing holds the id', () => {
-    expect(asksForName({ entry: null, permission: 'admin', asked: false })).toBe(false);
+    expect(asksForName({ entry: null, permission: 'admin', held: 'none', asked: false })).toBe(false);
+  });
+});
+
+describe('asksForName, by what is held from signup', () => {
+  // Mutation: leave the held name out of the decision, and the first three rows ask.
+  it.each<[HeldNamePhase, boolean]>([
+    ['asking', false], ['saving', false], ['done', false], ['none', true], ['failed', true],
+  ])('while the held name is %s, asks: %s', (held, asks) => {
+    expect(asksForName({ entry: EMPTY, permission: 'admin', held, asked: false })).toBe(asks);
   });
 });
 
@@ -61,7 +71,7 @@ describe('askForNameWhenMissing', () => {
     // `permissionAt` answers `undefined` until the tree arrives.
     const permission = ref<OrgTreePermissionTier | null | undefined>(undefined);
     let asks = 0;
-    const stop = askForNameWhenMissing(() => ({ entry: entry.value, permission: permission.value }), () => { asks++; });
+    const stop = askForNameWhenMissing(() => ({ entry: entry.value, permission: permission.value, held: 'none' }), () => { asks++; });
     entry.value = EMPTY;
     await nextTick();
     expect(asks).toBe(0);
@@ -77,7 +87,7 @@ describe('askForNameWhenMissing', () => {
   it('asks an admin whose tree arrived first as soon as the entry does', async () => {
     const entry = shallowRef<unknown>(undefined);
     let asks = 0;
-    const stop = askForNameWhenMissing(() => ({ entry: entry.value, permission: 'admin' }), () => { asks++; });
+    const stop = askForNameWhenMissing(() => ({ entry: entry.value, permission: 'admin', held: 'none' }), () => { asks++; });
     expect(asks).toBe(0);
     entry.value = EMPTY;
     await nextTick();

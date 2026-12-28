@@ -142,7 +142,7 @@ passed one run in two under the mutation it was written to catch, until it waite
 accept request printed after the Worker's warnings. That line arriving also shows the capture works.
 
 **That line MUST be a debug line the same invocation logs last, never the request's access line.**
-`settleAcceptance` logs `accepted` after any failed display-name write, and `handlePendingMembership`
+`carryOutAcceptance` logs `accepted` after any failed display-name write, and `handlePendingMembership`
 logs `card answered` after any failed read. Deployed, an access line comes only from the tail, which
 drops events, and Workers Logs keeps no copy: on 2026-10-14 the tail lost all four of
 `invite-consent`'s card reads, and the limb waited eleven minutes for a line that could not come. On

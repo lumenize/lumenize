@@ -16,6 +16,7 @@ import { onMounted, ref } from 'vue';
 import { pageQuery, forgetQuery, leaveTo, platformUrl } from '../view-state';
 import ConsentModal from './ConsentModal.vue';
 import HostWait from '../HostWait.vue';
+import { post, UNREACHABLE } from './post';
 
 interface Lookup {
   email: string;
@@ -37,10 +38,6 @@ const waitingFor = ref<string | undefined>();
 /** Read and discard a body — see HomeScreen's `drain` for why. */
 const drain = (resp: Response) => resp.text().catch(() => { /* nothing to drain is fine */ });
 
-function post(path: string, body: Record<string, unknown>): Promise<Response> {
-  return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-}
-
 /** The page's one consuming request: Continue, or Accept with the names the consent screen took. */
 async function consume(names: { nickname?: string; name?: string } = {}) {
   busy.value = true;
@@ -53,7 +50,7 @@ async function consume(names: { nickname?: string; name?: string } = {}) {
     if (body.error === 'link_used') { lookup.value = lookup.value ? { ...lookup.value, spent: true } : undefined; return; }
     error.value = body.error_description ?? 'Something went wrong. Try again.';
   } catch {
-    error.value = 'Could not reach the server. Try again.';
+    error.value = UNREACHABLE;
   } finally {
     // A page on its way out stays busy, so Accept cannot be clicked again while the host is awaited.
     if (!leaving) busy.value = false;
@@ -70,7 +67,7 @@ onMounted(async () => {
     if (!resp.ok) { await drain(resp); invalid.value = true; return; }
     lookup.value = await resp.json() as Lookup;
   } catch {
-    error.value = 'Could not reach the server. Try again.';
+    error.value = UNREACHABLE;
   } finally {
     loading.value = false;
   }

@@ -51,7 +51,9 @@ const CLASSIFICATION: Record<string, Credential> = {
   // and the record behind that cookie decides.
   'POST /auth/pending-membership': 'cookie',
   'POST /auth/logout': 'cookie',
-  'POST /auth/signup': 'cookie', // the signup ticket, issued to a consume minutes earlier
+  // The signup form and the read that fills it: the signup ticket, issued to a consume within the hour.
+  'POST /auth/signup': 'cookie',
+  'POST /auth/signup-ticket/read': 'cookie',
 
   // ── Presents a one-time token from an email ────────────────────────────────────────────────────
   'POST /auth/magic-link/lookup': 'one-time',

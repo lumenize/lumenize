@@ -11,11 +11,10 @@ import { postsOf } from '@lumenize/resources/client';
 import type { DevStack, Driver } from './harness';
 import { connectDriver, NEW_HOST_TIMEOUT_MS, readDevVar } from './harness';
 import { scenarioApp } from './kept-apps';
-import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from './browser';
+import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser, sessionInBrowser } from './browser';
 import { firstPost, threadOf, waitForReply, type Reply, type StudioPost } from './replies';
 import { turnCallsOf } from './turn-calls';
 import { within } from './within';
-import { refreshAccessToken } from '../../test/lib/email-login';
 
 const COMPOSER = 'Describe a change…';
 const chatQuery = postsOf(MESSAGES_NODE_ID);
@@ -81,11 +80,9 @@ export async function openStudioChat(stack: DevStack, label: string, tag: string
     const signedUp = await instrumentedPage(browser);
     await openAppInBrowser(signedUp, vite.viteBaseUrl, app, { nickname: 'Ada', testToken });
     const page = signedUp.page;
-    const cookie = (await page.context().cookies()).find((c) => c.name === `__Host-refresh-token.${universe}`);
-    assert.ok(cookie, "the owner's sign-up set no refresh cookie for the account");
     const driver = owner = await connectDriver({ baseUrl: vite.viteBaseUrl, origin: stack.origin }, {
       scope: galaxy, Client: StudioClient, connectTimeoutMs: 60_000,
-      session: await refreshAccessToken(stack.baseUrl.replace(/\/$/, ''), { refreshToken: cookie.value, authScope: universe }, galaxy),
+      session: await sessionInBrowser(page, stack.baseUrl, universe, galaxy),
     });
     const thread = driver.client.resources.subscribeCurrent(chatQuery);
     await within(thread.ready, 'the chat subscription');

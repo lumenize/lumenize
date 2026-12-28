@@ -7,7 +7,7 @@
  *   Memberships       — one row per (address, scope): the join table, keyed by surrogate `sub`.
  *   RefreshTokenIndex — live-token index (tokenHash → sub) for reliable KV invalidation.
  *   MagicLinks        — login channel, invites included, hashed token, single-use; 30m TTL, 7d for an invite.
- *   SignupTickets     — a proved address's one-shot pass to the signup page's claim, hashed, 15m TTL.
+ *   SignupTickets     — a proved address's pass to the form that founds an account, hashed, 1h TTL.
  *
  * **Why `Emails` and `Memberships` are separate, since one table would be simpler:** a person's
  * `profileId` is a property of their ADDRESS, not of any one scope they joined. Holding it on the join
@@ -208,20 +208,47 @@ CREATE TABLE IF NOT EXISTS MagicLinks (
 ) WITHOUT ROWID
 `;
 
+/** The rebuild signup's own link needs (migration 29; 28 drops the shape above).
+ *
+ *  - **`purpose` admits `'signup'`**, a link that gives a signup ticket and signs nobody in.
+ *  - **`cancelledAt` is set when the link stops working before its time**: an account made with its
+ *    email cancels that email's unused signup links. A cancelled link reads as an expired one does.
+ *  - **`reportedAt` is set when the person it was sent to says they never asked for it.**
+ *
+ *  ⚠️ A DROP + CREATE like 23 and 24, since SQLite cannot change a `CHECK`: every row is an
+ *  ephemeron. */
+export const MAGIC_LINKS_SCHEMA_V4 = `
+CREATE TABLE IF NOT EXISTS MagicLinks (
+  tokenHash            TEXT PRIMARY KEY,
+  email                TEXT NOT NULL,
+  universeGalaxyStarId TEXT,
+  purpose              TEXT NOT NULL CHECK (purpose IN ('login', 'claim', 'invite', 'signup')),
+  returnTo             TEXT,
+  spentAt              TEXT,
+  cancelledAt          TEXT,
+  reportedAt           TEXT,
+  expiresAt            TEXT NOT NULL
+) WITHOUT ROWID
+`;
+
 /**
- * Signup tickets — the fallback slug screen's authorization, and nothing else's.
+ * Signup tickets — what authorizes the form that founds an account, and nothing else.
  *
  * A consume that resolves to zero memberships has PROVED the address and has nowhere to send it, so
- * it issues one of these and 302s to the slug screen. The screen's claim then spends the ticket
- * instead of sending a second link: the mailbox was proved seconds ago by the click that issued
- * this row, and re-proving it would be the second email this whole design exists to delete.
+ * it issues one of these and the page goes to the signup form. The form spends the ticket instead of
+ * sending a second link: the mailbox was proved by the click that issued this row.
  *
- * ⚠️ **The address is a COLUMN here because it is the ticket's whole point.** The claim derives the
- * address it is claiming for from this row, never from the request body — a body-supplied address
- * would let anyone holding any ticket claim a workspace in someone else's name.
+ * ⚠️ **The address is a COLUMN here because it is the ticket's whole point.** The account is founded
+ * for the address in this row. The form names the address it shows, and that is only compared with
+ * this one: founding for the form's would let anyone holding any ticket found an account in someone
+ * else's name.
+ *
+ * `madeSub` and `madeGalaxy` (migrations 30 and 31) record the membership and the first app a ticket
+ * founded, `acme.crm`, whose first segment is the account. They are `NULL` until it founds one. The
+ * row outlives the founding so the same form sent again, after a lost answer, finishes what the
+ * first one started.
  *
  * Stored HASHED like every other one-time token, so a leaked read of this table spends nothing.
- * Short TTL: the screen it authorizes is the very next navigation.
  */
 export const SIGNUP_TICKETS_SCHEMA = `
 CREATE TABLE IF NOT EXISTS SignupTickets (
@@ -230,6 +257,9 @@ CREATE TABLE IF NOT EXISTS SignupTickets (
   expiresAt  TEXT NOT NULL
 ) WITHOUT ROWID
 `;
+
+export const SIGNUP_TICKETS_MADE_SUB = 'ALTER TABLE SignupTickets ADD COLUMN madeSub TEXT';
+export const SIGNUP_TICKETS_MADE_GALAXY = 'ALTER TABLE SignupTickets ADD COLUMN madeGalaxy TEXT';
 
 /** Invite login channel. Token stored HASHED. Single-use (deleted on claim), 7d TTL.
  *
@@ -283,4 +313,8 @@ export const REGISTRY_MIGRATIONS: SQLSchemaMigration[] = [
   { idMonotonicInc: 25, description: 'Drop InviteTokens (an invite is a 7-day magic link)', sql: 'DROP TABLE IF EXISTS InviteTokens' },
   { idMonotonicInc: 26, description: 'RefreshTokenIndex.actorSub (who opened a session its holder did not)', sql: REFRESH_TOKEN_INDEX_ACTOR_SUB },
   { idMonotonicInc: 27, description: 'RefreshTokenIndex.actorProfileId (the same actor, for the `act` claim)', sql: REFRESH_TOKEN_INDEX_ACTOR_PROFILE_ID },
+  { idMonotonicInc: 28, description: 'Drop MagicLinks (ephemera; rebuilt at 29 for signup links)', sql: 'DROP TABLE IF EXISTS MagicLinks' },
+  { idMonotonicInc: 29, description: 'MagicLinks rebuilt — purpose admits signup, cancelledAt, reportedAt', sql: MAGIC_LINKS_SCHEMA_V4 },
+  { idMonotonicInc: 30, description: 'SignupTickets.madeSub (the membership a ticket founded)', sql: SIGNUP_TICKETS_MADE_SUB },
+  { idMonotonicInc: 31, description: 'SignupTickets.madeGalaxy (the account and first app a ticket founded)', sql: SIGNUP_TICKETS_MADE_GALAXY },
 ];

@@ -51,7 +51,7 @@ import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm, type InstrumentedPage } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm, type InstrumentedPage, textOf } from '../lib/browser';
 import { refreshAccessToken } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -74,12 +74,6 @@ function linkIn(mail: { html?: string }): string {
   const href = /href="([^"]*\/auth\/magic-link\?token=[^"]*)"/.exec(mail.html ?? '')?.[1];
   assert.ok(href, 'the email carried no magic link');
   return href.replace(/&amp;/g, '&');
-}
-
-/** The trimmed text of a test id, or `undefined` while the page has none. */
-async function textOf(page: Page, testId: string): Promise<string | undefined> {
-  const el = page.getByTestId(testId).first();
-  return (await el.count()) ? (await el.textContent())?.replace(/\s+/g, ' ').trim() : undefined;
 }
 
 /** Wait until `read` answers `expected`, failing with what it last answered. */

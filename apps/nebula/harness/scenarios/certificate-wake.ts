@@ -12,8 +12,8 @@
  *
  *  1. **An acceptance on the link's page wakes the claim's galaxy, by name.** *Reds if the
  *     `@rawRpc()` entry stamps no identity: the marker names no instance.*
- *  2. **A ticket-backed claim accepted on Home wakes its galaxy.** *Reds if only the link page's
- *     `POST` fires the hook.*
+ *  2. **The signup form wakes the app it founds, with no Accept after it.** *Reds if only the link
+ *     page's `POST` fires the hook.*
  *  3. **A create through the facade wakes the new galaxy.**
  *  4. **A universe admin's mesh call to a galaxy nobody created wakes nothing**, and every marker
  *     in the run belongs to a waking request. *Reds if `onStart` orders.* Positive control: the
@@ -31,16 +31,15 @@
  * `needsContainer = false` — auth, the Registry, the Galaxy's entry and the teardown hook only.
  */
 import assert from 'node:assert/strict';
-import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
-import { SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { Galaxy } from '../../src/galaxy';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
+import { letterLink } from '../lib/browser';
 import { testSlug } from '../lib/test-scopes';
 import { debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import {
-  provisionAndLogin, refreshAccessToken, consumeLink, setCookieHeaders, refreshTokenForScope, refreshCookie,
-  claimedUniverses,
+  provisionAndLogin, refreshAccessToken, requestMagicLink, consumeLink, submitSignup, refreshCookie,
 } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -102,46 +101,18 @@ export async function run(stack: DevStack): Promise<void> {
     }
     console.error(`  ✓ limb 1 — the link page's acceptance woke ${universe}.crm by name`);
 
-    // ── 2. A ticket-backed claim accepted on Home wakes its galaxy ──────────────────────────────
+    // ── 2. The signup form wakes the app it founds ──────────────────────────────────────────────
     const ticketUniverse = testSlug('cwt');
     const newcomer = uniqueTestEmail();
-    const waiter = waitForEmail({ testToken, instance: '_scopeless', to: newcomer, timeout: 60_000 });
-    let link: string;
-    try {
-      const requested = await fetch(`${origin}/auth/email-magic-link`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' },
-        body: JSON.stringify({ email: newcomer }),
-      });
-      assert.equal(requested.status, 200, `the scope-less request was refused (${requested.status})`);
-      link = extractMagicLink(await waiter.emailPromise);
-    } finally {
-      waiter.cleanup();
-    }
-    const clicked = await consumeLink(link);
-    const ticket = setCookieHeaders(clicked).find((c) => c.startsWith(`${SIGNUP_TICKET_COOKIE}=`))?.split(';')[0].split('=')[1];
-    assert.ok(ticket, 'a proved address with nothing to enter must get a signup ticket');
-    const claimed = await fetch(`${origin}/auth/signup`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin', Cookie: `${SIGNUP_TICKET_COOKIE}=${ticket}` },
-      body: JSON.stringify({ slug: ticketUniverse, appSlug: 'notes' }),
-    });
-    assert.equal(claimed.status, 200, `the ticket claim failed (${claimed.status})`);
-    claimedUniverses.push({ universe: ticketUniverse, email: newcomer }); // accepted below, so the harness deletes it
-    const ticketCookie = refreshTokenForScope(setCookieHeaders(claimed), ticketUniverse);
-    assert.ok(ticketCookie, 'the ticket claim must set the new account\'s cookie');
-    const onHome = await fetch(`${origin}/auth/accept-membership`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin', Cookie: refreshCookie(ticketUniverse, ticketCookie!) },
-      body: JSON.stringify({ scope: ticketUniverse }),
-    });
-    assert.equal(onHome.status, 200, `Home's Accept failed (${onHome.status})`);
-    await onHome.text();
+    const link = await letterLink(testToken, newcomer, () => requestMagicLink({ baseUrl: origin, email: newcomer }));
+    const signedUp = await submitSignup(origin, await consumeLink(link), { email: newcomer, slug: ticketUniverse, appSlug: 'notes' });
+    assert.equal(signedUp.status, 200, `the signup form was refused (${signedUp.status}): ${await signedUp.text()}`);
     {
       const { op } = await acceptance(stack, ticketUniverse, 'accepted');
       assert.deepEqual(await wakesOf(stack, op, [`${ticketUniverse}.notes`]), [`${ticketUniverse}.notes`],
-        "Home's acceptance of a ticket-backed claim must wake its galaxy");
+        'the signup form must wake the app it founded');
     }
-    console.error(`  ✓ limb 2 — Home's acceptance woke ${ticketUniverse}.notes`);
+    console.error(`  ✓ limb 2 — the signup form woke ${ticketUniverse}.notes`);
 
     // ── 3. A facade create wakes the new galaxy ─────────────────────────────────────────────────
     const atUniverse = await refreshAccessToken(origin, provisioned.session, universe);

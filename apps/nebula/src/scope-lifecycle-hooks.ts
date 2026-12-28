@@ -1,9 +1,10 @@
 /**
  * The scope lifecycle hooks Mesh's auth layer calls when a scope is deleted or created — `NebulaAuthFacade`
- * on a deletion or `createGalaxy`, and the auth router when a claim is accepted — the one module
- * that holds every `rawRpcStub` call `apps/nebula` makes (ADR-023's `@rawRpc()` bridge): a wipe
- * through `teardownScope()`, a galaxy's certificate wake through `orderCertificate()`, and a fresh
- * start for its agent's Profile through `reset()`.
+ * on a deletion or `createGalaxy`, and the auth router when an account is founded or a claim is
+ * accepted — the one module that holds every `rawRpcStub` call `apps/nebula` makes (ADR-023's
+ * `@rawRpc()` bridge): a wipe through `teardownScope()`, a galaxy's certificate wake through
+ * `orderCertificate()`, a name typed at signup through `holdName()`, and a fresh start for a galaxy's
+ * agent's Profile through `reset()`.
  *
  * The auth layer decides WHICH scopes a deletion or a creation touches, and cannot name a Galaxy or a
  * Star (dependency direction), so it hands the targets here and this module wipes each one's Durable
@@ -16,9 +17,9 @@ import type { ScopeLifecycleHooks, ScopeTarget } from '@lumenize/mesh/auth';
 import { NEW_AGENT_NAME } from '@lumenize/resources';
 
 /** The Durable Object binding each tier's scope lives at. */
-const BINDING: Record<ScopeTarget['tier'], 'UNIVERSE' | 'GALAXY' | 'STAR'> = {
+const BINDING = {
   universe: 'UNIVERSE', galaxy: 'GALAXY', star: 'STAR',
-};
+} as const satisfies Record<ScopeTarget['tier'], string>;
 
 /**
  * Whether a teardown's rejection is the reset it ordered rather than a failure. `teardownScope()` ends in
@@ -74,6 +75,14 @@ export const scopeLifecycleHooks: ScopeLifecycleHooks = {
       await rawRpcStub('GALAXY', galaxy).orderCertificate(operationId);
     } catch (err) {
       debug('nebula.scope.certificate').error('certificate wake failed', { galaxy, operationId, error: err });
+    }
+  },
+
+  async holdName({ instanceName, tier }, held, operationId) {
+    try {
+      await rawRpcStub(BINDING[tier], instanceName).holdName(held);
+    } catch (err) {
+      debug('nebula.scope.heldName').error('a name typed at signup was not held', { instanceName, operationId, error: err });
     }
   },
 };

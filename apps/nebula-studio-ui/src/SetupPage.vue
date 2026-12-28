@@ -12,12 +12,18 @@
  * It asks the Registry's list whether the app exists before anything calls the app's mesh node, since
  * a call to a name nobody claimed would create that node. Everything it offers is optional, and it
  * offers only what is empty as it opens, so loading it again offers what is left.
+ *
+ * A founder arrives here from the signup form, so before anything else it saves the names they typed
+ * there for the account and the app (`held-name.ts`). Until both are saved it leaves for nowhere by
+ * itself, and a save that fails says so at the top.
  */
 import { computed, ref, shallowReactive, watch, watchEffect } from 'vue';
 import { aboutDisplay } from '@lumenize/nebula/client';
 import { ABOUT_ID, type NebulaStore } from '@lumenize/resources/frontend';
 import { leaveTo, scopeUrl } from './view-state';
 import { useHostWait } from './use-host-wait';
+import { appNode } from './about-form';
+import { heldName, type HeldName } from './held-name';
 import { appExists, setupStage } from './setup-page';
 import { asPatch, setupPart, stillEmpty, type PartField, type PartOf, type PartValues, type SetupPart as Part } from './setup-part';
 import HostWaitProgress from './HostWaitProgress.vue';
@@ -34,12 +40,16 @@ const props = defineProps<{
   /** The viewer holds dominion over the account, so may write its `_About` and each app's. */
   dominion: boolean;
   /** The viewer's own profile, `undefined` until it has arrived. */
-  profile?: { name?: string; picture?: string };
+  profile?: { nickname?: string; name?: string; picture?: string };
   /** One of the page's own forms, the account's About or the profile, is open over this page. */
   formOpen: boolean;
   upload: (file: File) => Promise<string>;
-  /** Changes parts of an `_About`, the account's own or that of the app `scope`. */
-  saveAbout: (change: PartValues, scope?: string) => Promise<void>;
+  /** The name typed at signup for the account, or for the app `scope`, while it is still held. */
+  heldName: (scope?: string) => Promise<string | undefined>;
+  /** Changes parts of the `_About` stored now, the account's own or that of the app `scope`. */
+  changeAbout: (change: PartValues, scope?: string) => Promise<void>;
+  /** Writes one of them whole, refused if somebody has changed it since the version `validFrom`. */
+  saveAbout: (value: PartValues, validFrom: string | undefined, scope?: string) => Promise<void>;
   /** Patches the viewer's own Profile: `null` removes a field. */
   saveProfile: (patch: { [field in PartField]?: string | null }) => Promise<void>;
 }>();
@@ -49,15 +59,30 @@ const studio = scopeUrl(appScope);
 const exists = computed(() => appExists(props.account, props.app, props.apps));
 
 // ── What the page offers ──
-const appAbout = computed(() => (exists.value && props.dominion ? props.store?.at({ bindingName: 'GALAXY', instanceName: appScope })._About?.[ABOUT_ID] : undefined));
+const appAbout = computed(() => (exists.value && props.dominion ? props.store?.at(appNode(appScope))._About?.[ABOUT_ID] : undefined));
 const accountAbout = computed(() => (props.dominion ? props.store?.resources._About?.[ABOUT_ID] : undefined));
+
+/** The names typed at signup, each asked for once its `_About` has arrived with none. */
+const heldAt = (about: () => unknown, scope?: string) => heldName({
+  source: () => ({ entry: about(), permission: props.dominion ? 'admin' : null }),
+  ask: () => props.heldName(scope),
+  save: (value, validFrom) => props.saveAbout(value, validFrom, scope),
+});
+const names: Record<'app' | 'account', HeldName> = {
+  app: heldAt(() => appAbout.value, appScope),
+  account: heldAt(() => accountAbout.value),
+};
+/** What an `_About` holds, a held name counted as saved: the page saves that one itself, so the part
+ *  offers none. Nothing until it is known whether one is held. */
+const aboutWith = ({ phase, name }: HeldName, about: { value?: object } | null | undefined) =>
+  (phase === 'asking' || !about?.value ? undefined : { ...about.value, ...(name ? { name } : {}) });
 
 const ABOUT_FIELDS: PartField[] = ['picture', 'name', 'description'];
 /** What each part may offer, in the page's order. `stored` answers nothing until it has arrived. */
 const KINDS: { of: PartOf; fields: PartField[]; stored: () => unknown; save: (change: PartValues) => Promise<void> }[] = [
-  { of: 'app', fields: ABOUT_FIELDS, stored: () => appAbout.value?.value, save: (change) => props.saveAbout(change, appScope) },
-  { of: 'account', fields: ABOUT_FIELDS, stored: () => accountAbout.value?.value, save: (change) => props.saveAbout(change) },
-  { of: 'person', fields: ['picture', 'name'], stored: () => props.profile, save: (change) => props.saveProfile(asPatch(change)) },
+  { of: 'app', fields: ABOUT_FIELDS, stored: () => aboutWith(names.app, appAbout.value), save: (change) => props.changeAbout(change, appScope) },
+  { of: 'account', fields: ABOUT_FIELDS, stored: () => aboutWith(names.account, accountAbout.value), save: (change) => props.changeAbout(change) },
+  { of: 'person', fields: ['picture', 'nickname', 'name'], stored: () => props.profile, save: (change) => props.saveProfile(asPatch(change)) },
 ];
 const parts = shallowReactive<{ [of in PartOf]?: Part }>({});
 // Each part is made once, from what is stored as the page opens: its own Save changes what is stored.
@@ -68,7 +93,8 @@ for (const { of, fields, stored, save } of KINDS) {
   });
 }
 const offered = computed(() => KINDS.flatMap(({ of }) => { const part = parts[of]; return part?.fields.length ? [{ of, part }] : []; }));
-const unsaved = computed(() => offered.value.filter((p) => p.part.unsaved));
+/** Everything a "Save and open Studio" has to save: each held name, then each part. */
+const unsaved = computed(() => [...Object.values(names), ...offered.value.map((p) => p.part)].filter((s) => s.unsaved));
 
 // ── When the page leaves ──
 /** This page's own entry goes from the history, so Back from Studio returns to the page the person
@@ -76,9 +102,12 @@ const unsaved = computed(() => offered.value.filter((p) => p.part.unsaved));
 function openStudio() { leaveTo(studio, { replace: true }); }
 const { wait, start } = useHostWait();
 watch(exists, (yes) => { if (yes) void start(studio); }, { immediate: true });
-const busy = computed(() => unsaved.value.length > 0 || props.formOpen);
-/** The page has said that the app is ready. It then leaves only when told to, or once a Save or a
- *  closed form leaves nothing unsaved. */
+/** A "Save and open Studio" is under way. It leaves by itself once everything is saved. */
+const opening = ref(false);
+const naming = computed(() => Object.values(names).some((n) => n.phase === 'asking' || n.unsaved));
+const busy = computed(() => opening.value || naming.value || unsaved.value.length > 0 || props.formOpen);
+/** The page has said that the app is ready. It then leaves only when told to, or once a Save, a held
+ *  name saved or a closed form leaves nothing unsaved. */
 const asked = ref(false);
 const stage = computed(() => setupStage({ exists: exists.value, phase: wait.phase, busy: busy.value, asked: asked.value }));
 watch(stage, (now) => {
@@ -87,18 +116,24 @@ watch(stage, (now) => {
 });
 /** What kept the page is finished, so it may leave by itself again. */
 function finished() { if (!busy.value) asked.value = false; }
-watch(() => props.formOpen, (open) => { if (!open) finished(); });
+watch([() => props.formOpen, naming], finished);
 
 async function savePart(part: Part) {
   if (await part.save()) finished();
 }
 
-const opening = ref(false);
+/** Save each of these that is unsaved. Answers whether all of them are saved now. */
+async function saveAll(these: Pick<Part, 'unsaved' | 'save'>[]): Promise<boolean> {
+  return (await Promise.all(these.filter((s) => s.unsaved).map((s) => s.save()))).every(Boolean);
+}
+
 async function saveAndOpen() {
   opening.value = true;
-  const saved = await Promise.all(unsaved.value.map((p) => p.part.save()));
-  if (saved.every(Boolean)) openStudio();
-  else opening.value = false; // what failed says so beside its part
+  // The held names first: a part of the same `_About` saved beside one would be refused as a conflict.
+  const named = await saveAll(Object.values(names));
+  const rest = await saveAll(offered.value.map((p) => p.part));
+  if (named && rest) openStudio();
+  else opening.value = false; // what failed says so beside its part, or at the top for a held name
 }
 </script>
 
@@ -133,6 +168,12 @@ async function saveAndOpen() {
               Studio opens by itself when it's ready.
             </p>
             <HostWaitProgress :wait="wait" />
+          </template>
+          <template v-for="(held, of) in names" :key="of">
+            <p v-if="held.phase === 'failed'" class="text-sm text-error" role="alert" :data-testid="`setup-held-${of}-error`">
+              Could not save “{{ held.name }}” as your {{ of }}'s name: {{ held.error }}
+              <button type="button" class="btn btn-xs" :data-testid="`setup-held-${of}-retry`" @click="held.save()">Try again</button>
+            </p>
           </template>
         </header>
         <SetupPart v-for="p in offered" :key="p.of" :of="p.of" :part="p.part" @save="savePart(p.part)" />

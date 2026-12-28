@@ -18,7 +18,7 @@ import { pictureUpload } from './picture-upload';
 
 /** The patch Save sends: a field left out is kept, and `null` removes one. */
 export interface ProfilePatch {
-  nickname?: string;
+  nickname?: string | null;
   name?: string | null;
   picture?: string | null;
 }

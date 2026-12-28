@@ -20,8 +20,9 @@ import { chromium, type Browser, type Page, type Request } from 'playwright';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { hostOrigin } from '@lumenize/mesh/client';
 import { hearBrowser } from './page-check';
+import { until } from './until';
 import { within } from './within';
-import { claimedUniverses, nameOfSlug } from '../../test/lib/email-login';
+import { claimedUniverses, nameOfSlug, refreshAccessToken, refreshCookieName } from '../../test/lib/email-login';
 import { NEW_HOST_TIMEOUT_MS } from './wait-for-host';
 import { ANSWERS_IN_A_ROW } from '../../../nebula-studio-ui/src/host-wait';
 import type { ScenarioApp } from './kept-apps';
@@ -275,6 +276,63 @@ export async function signUpInBrowser(
 }
 
 /**
+ * Bring a person with no account to the signup form as they come to it: `email` typed on the login
+ * page, the letter that really arrives followed AS SENT, and its button pressed. Resolves with the
+ * link once the form shows whose account it will be.
+ */
+export async function openSignupForm(page: Page, viteBaseUrl: string, opts: { email: string; testToken: string }): Promise<string> {
+  await page.goto(`${viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
+  const link = await letterLink(opts.testToken, opts.email, async () => {
+    await page.getByPlaceholder('you@example.com').fill(opts.email);
+    await page.getByRole('button', { name: /Email me a link/ }).click();
+    await page.getByText(/Check your email/).waitFor({ state: 'visible', timeout: 30_000 });
+  });
+  await page.goto(link, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('link-continue').click();
+  await page.getByTestId('signup-email').filter({ hasText: opts.email }).waitFor({ state: 'visible', timeout: 30_000 });
+  return link;
+}
+
+/** What a person types on the signup form. An address left out is the one the page makes from its name. */
+export interface SignupAnswers { nickname: string; accountName: string; slug?: string; appName: string; appSlug?: string }
+
+/** Fill in the signup form a page shows, in the order it asks. Nothing is submitted. */
+export async function fillSignupForm(page: Page, { nickname, accountName, slug, appName, appSlug }: SignupAnswers): Promise<void> {
+  await page.getByTestId('signup-nickname').fill(nickname);
+  await page.getByTestId('signup-account-name').fill(accountName);
+  if (slug !== undefined) await page.getByTestId('signup-account-slug').fill(slug);
+  await page.getByTestId('signup-app-name').fill(appName);
+  if (appSlug !== undefined) await page.getByTestId('signup-app-slug').fill(appSlug);
+}
+
+/** Press the signup form's button. The harness deletes the account `universe` it founds for `email`. */
+export async function submitSignupForm(page: Page, { universe, email }: { universe: string; email: string }): Promise<void> {
+  claimedUniverses.push({ universe, email });
+  await page.getByTestId('signup-submit').click();
+}
+
+/** The session `page`'s browser holds for `account`, with an access token for the page of `scope`. */
+export async function sessionInBrowser(page: Page, baseUrl: string, account: string, scope: string) {
+  const name = refreshCookieName(account);
+  const cookie = (await page.context().cookies()).find((c) => c.name === name);
+  assert.ok(cookie, `the browser holds no ${name} cookie`);
+  return refreshAccessToken(baseUrl.replace(/\/$/, ''), { refreshToken: cookie.value, authScope: account }, scope);
+}
+
+/** The trimmed text at `testId`, each run of spaces as one, or `undefined` while the page has none. */
+export async function textOf(page: Page, testId: string): Promise<string | undefined> {
+  const text = await page.getByTestId(testId).first().textContent({ timeout: 1_000 }).catch(() => null);
+  return text?.replace(/\s+/g, ' ').trim();
+}
+
+/** Wait until `page` shows `expected` at `testId`. */
+export async function shows(page: Page, testId: string, expected: string): Promise<void> {
+  let last: string | undefined;
+  await until(async () => (last = await textOf(page, testId)), (shown) => shown === expected, `${testId} to show ${expected}`)
+    .catch(() => assert.fail(`${testId} must show ${JSON.stringify(expected)}, shows ${JSON.stringify(last)} at ${page.url()}`));
+}
+
+/**
  * Open the scenario's app in the browser as its owner, ending in the app's Studio. A leased kept app
  * already exists, so its owner signs in through the login form, follows the emailed link as sent and
  * presses Continue, and Home moves them into their one app. A fresh app is signed up
@@ -325,10 +383,10 @@ export async function answerAboutForm(page: Page, answer: string | 'later'): Pro
 }
 
 /**
- * The link in the invite letter `to` receives once `send` has sent it, with the letter's `&amp;`
+ * The link in the letter `to` receives once `send` has sent it, with the letter's `&amp;`
  * read as `&`. The waiter starts before `send`, so a fast letter is not missed.
  */
-export async function invitedLink(testToken: string, to: string, send: () => Promise<unknown>): Promise<string> {
+export async function letterLink(testToken: string, to: string, send: () => Promise<unknown>): Promise<string> {
   const waiter = waitForEmail({ testToken, to, timeout: 120_000 });
   try {
     await send();

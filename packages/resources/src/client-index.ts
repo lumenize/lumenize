@@ -51,6 +51,7 @@ export {
   APP_CHATS_NODE_ID,
   ANYONE,
   ABOUT_ID,
+  nameOfAbout,
   validateSlug,
   checkSlugUniqueness,
   detectCycle,

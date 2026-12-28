@@ -17,8 +17,8 @@
  *   acceptMembership / currentRefreshRecords / getScopeSummary / logoutSessions / setIdentityAdmin /
  *   getIdentityScope (the mint's authorization read, accepted-only) /
  *   getAcceptedSubAt (who holds a persona's address at its Star, accepted-only) /
- *   getIdentityScopeIncludingPending (the consent screen's name prefill) — the login channel and the
- *   refresh-token lifecycle. The Worker generates the raw refresh token (cookie) and passes only its
+ *   readSignupTicket / claimUniverseWithTicket (the form that founds an account) — the login channel
+ *   and the refresh-token lifecycle. The Worker generates the raw refresh token (cookie) and passes only its
  *   hash; this DO writes the index.
  *
  * Identity minting: `sub` is minted ONLY at mint points — Universe/Star claim + invite
@@ -51,13 +51,28 @@ import { AUTH_PREFIX, platformPageUrl } from './platform-pages';
 import { toRecordedClaims } from './access-claims';
 import { reportUnconfiguredProtections } from './router';
 
+/** An acceptance that stands: one that just landed, or one that already had. */
+export type StandingAcceptance = Extract<AcceptanceOutcome, { outcome: 'accepted' | 'already-accepted' }>;
+
 /**
- * What a ticket-backed claim answers with. Refusals are values rather than throws — see
- * {@link AuthRegistry.claimUniverseWithTicket} for why.
+ * What founding an account with a signup ticket answers with. Refusals are values rather than
+ * throws — see {@link AuthRegistry.claimUniverseWithTicket} for why.
+ *
+ * - `ok` — `sub` is the founding membership and `galaxy` the first app, `acme.crm`, whose account is
+ *   `acme`. `acceptance` is `accepted` when this call founded it, and `already-accepted` when the
+ *   same ticket already had, which orders no teardown.
+ * - `wrong_email` — the form showed another email than the ticket's, which is `email`.
+ * - `already_founded` — this ticket founded `account` already, and the form names another one.
+ * - `already_yours` — this email founded `account` with another ticket.
  */
 export type TicketClaimResult =
-  | { ok: true; sub: string; universeGalaxyStarId: string }
-  | { ok: false; reason: 'invalid_ticket' | 'invalid_slug' | 'invalid_app_slug' | 'reserved_slug' | 'slug_taken' };
+  | { ok: true; sub: string; galaxy: string; acceptance: StandingAcceptance }
+  | {
+    ok: false;
+    reason: 'invalid_ticket' | 'invalid_slug' | 'invalid_app_slug' | 'reserved_slug' | 'slug_taken' | 'galaxy_cap';
+  }
+  | { ok: false; reason: 'wrong_email'; email: string }
+  | { ok: false; reason: 'already_founded' | 'already_yours'; account: string };
 
 /**
  * Why a universe slug cannot be claimed, or `undefined` when it can. Both claim paths call this,
@@ -394,7 +409,7 @@ export class AuthRegistry extends DurableObject {
    * gets the safe behaviour without deciding to.
    *
    * ⚠️ **Do not drop the acceptance conjunct to un-break a caller that stopped resolving.** A caller
-   * that needs a membership still pending wants {@link getIdentityScopeIncludingPending}, which says so
+   * that needs a membership still pending wants {@link #getIdentityScopeIncludingPending}, which says so
    * in its name and hands back the acceptance beside the row. Widening this one instead is how the mint
    * came to decide authority off a membership nobody had taken up (ADR-012 § *Decision*).
    */
@@ -436,16 +451,13 @@ export class AuthRegistry extends DurableObject {
    *
    * A click places a path-scoped cookie for every membership of the address and each is inert until its
    * holder consents, so a person mid-acceptance has to keep resolving: {@link getRefreshRecord}'s
-   * self-heal, {@link recordSessions} at consume time, {@link acceptMembership}'s convergence,
-   * {@link setIdentityAdmin}'s re-put, and the consent screen's own name prefill, which by definition
-   * reads a membership nobody has accepted yet. Each of those used to pair the plain read with a second
-   * acceptance query; this returns both in one.
+   * self-heal, {@link recordSessions} at consume time, {@link #takeUp}'s convergence, and
+   * {@link setIdentityAdmin}'s re-put.
    *
-   * ⚠️ **Never the read behind an authorization decision** — that is {@link getIdentityScope}, and the
-   * split is the whole point: a caller reaching for pending rows has to name them, so the plain name
-   * stays safe for whoever writes the next guard.
+   * ⚠️ **Never the read behind an authorization decision** — that is {@link getIdentityScope}. It is
+   * private so that no caller outside this class can take a pending membership for an accepted one.
    */
-  getIdentityScopeIncludingPending(sub: string):
+  #getIdentityScopeIncludingPending(sub: string):
     { universeGalaxyStarId: string; scopeAdmin: boolean; profileId: string; accepted: boolean } | null {
     const rows = this.#sql`
       SELECT m.universeGalaxyStarId AS universeGalaxyStarId, m.scopeAdmin AS scopeAdmin,
@@ -490,7 +502,7 @@ export class AuthRegistry extends DurableObject {
     // The PENDING-aware read: a cookie exists from the click and is inert until its holder consents,
     // so a person mid-acceptance must still self-heal — the plain name would answer `null` and turn a
     // KV propagation gap into "identity deleted".
-    const scope = this.getIdentityScopeIncludingPending(sub);
+    const scope = this.#getIdentityScopeIncludingPending(sub);
     if (!scope) return null; // identity deleted
     // Writer (c), the self-heal: every field is DERIVED from the membership row and the index row,
     // never carried over from a stale copy and never written back into `Memberships`. This arm is a
@@ -509,9 +521,9 @@ export class AuthRegistry extends DurableObject {
    * *global* object: claim a Universe (unauthenticated, Turnstile only) → invite any address you can
    * guess → you now "administer a scope that profile touches" → the Profile DO's scoped-admin branch
    * hands you write on their public fields and read/write on their private ones. `acceptedAt` is
-   * written only by {@link acceptMembership}, reached solely through the consent modal
-   * delivered to the address — so it is proof of the mailbox, which no attacker can forge for someone
-   * else's address. An invited-but-never-accepted membership has no value there, so it confers nothing.
+   * written only by `#takeUp`, for someone who followed a link in mail sent to the address: a consent
+   * card's Accept, the signup form, or the mail handler for a persona. So it is proof of the mailbox,
+   * which no attacker can forge for someone else's address. An invited-but-never-accepted membership has no value there, so it confers nothing.
    *
    * ⚠️ **Do NOT swap this predicate for `Emails.emailVerified`.** They are not interchangeable: the
    * address is proved once and globally, so `emailVerified` would count every scope a person was ever
@@ -653,8 +665,8 @@ export class AuthRegistry extends DurableObject {
    * Issue a signup ticket for an address whose mailbox was just proved.
    *
    * Called from the consume when the plan resolves to zero memberships: the person is new, so there
-   * is nothing to enter and nowhere to send them but the slug screen. The ticket is what makes that
-   * screen's claim legal without a second email.
+   * is nothing to enter and nowhere to send them but the signup form. The ticket is what lets that
+   * form found an account without a second email.
    *
    * Returns the RAW ticket — the only time it exists in plaintext, exactly as the magic-link and
    * invite channels do. The caller puts it in a short-lived cookie and never stores it.
@@ -673,69 +685,114 @@ export class AuthRegistry extends DurableObject {
     return rawTicket;
   }
 
+  /** The ticket behind a hash, or `null` for an unknown or expired one: both buy nothing. */
+  #ticketRow(ticketHash: string): { email: string; made?: { sub: string; galaxy: string } } | null {
+    const rows = this.#sql`
+      SELECT email, madeSub, madeGalaxy, expiresAt FROM SignupTickets WHERE ticketHash = ${ticketHash}`;
+    if (rows.length === 0 || (rows[0].expiresAt as string) < new Date().toISOString()) return null;
+    const { email, madeSub, madeGalaxy } = rows[0];
+    return {
+      email: email as string,
+      ...(madeSub ? { made: { sub: madeSub as string, galaxy: madeGalaxy as string } } : {}),
+    };
+  }
+
   /**
-   * Claim a universe by spending a signup ticket — the fallback slug screen's engine.
+   * What the signup form shows about the ticket its browser holds: the email it proves, and the
+   * Profile to read a nickname from, for an email with an accepted membership. Writes nothing.
+   * `null` for an unknown or expired ticket.
+   */
+  readSignupTicket(ticketHash: string): { email: string; profileId?: string } | null {
+    const ticket = this.#ticketRow(ticketHash);
+    if (!ticket) return null;
+    const accepted = this.#membershipsForAddress(ticket.email).find((m) => m.accepted);
+    return { email: ticket.email, ...(accepted ? { profileId: accepted.profileId } : {}) };
+  }
+
+  /**
+   * Found an account with a signup ticket: the account, its first app, the founder's membership and
+   * its acceptance, in one transaction. Submitting the form is the acceptance (ADR-012), so nothing
+   * is left pending and no link is sent: the ticket was issued to a click on mail that reached this
+   * address.
    *
-   * ⚠️ **This claim SENDS NO LINK, and that is the point.** `claimUniverse` mails one because it is
-   * reached by a stranger who has proved nothing. Here the ticket *is* the proof: it was issued
-   * minutes ago to a click on mail that reached this address, so mailing again would be the second
-   * email the prove-then-choose design exists to delete. The identity is minted and the caller mints
-   * a session against the returned `sub` directly.
+   * ⚠️ **The account is founded for the TICKET's address.** The form sends the address it shows, and
+   * that is only compared with the ticket's. Founding for the form's would let anyone holding any
+   * ticket found an account in someone else's name.
    *
-   * ⚠️ **The address comes from the TICKET ROW, never from a parameter** — there is deliberately no
-   * `email` argument to get wrong. A body-supplied address would let anyone holding any ticket claim
-   * a workspace in someone else's name, which is the whole attack this shape forecloses.
-   *
-   * Single-use: the row is deleted in the same transaction as the claim, so a replayed ticket finds
-   * nothing. A slug already claimed by this same address resolves rather than conflicting — reachable
-   * when a person holding two tickets submits the same name from two tabs — while a different address
-   * still gets the conflict.
+   * **A ticket founds one account.** It keeps a record of what it made, so the same form sent again
+   * after a lost answer gets the same account and app back, whatever app address it now carries, and
+   * founds nothing more. Founding also ends the email's other tickets and its unused signup links.
    *
    * ⚠️ **Refusals are RETURNED, never thrown.** Each reason is in the return type, so the Worker
-   * maps every one — its `SIGNUP_REFUSALS` table does not compile without a message for each. A
-   * thrown `RegistryError` is in no signature, and the router answers a throw it was not written to
-   * catch with a blanket 500, the same for "this ticket expired" as for "the database is on fire".
+   * maps every one — its `SIGNUP_REFUSALS` table does not compile without words for each. A thrown
+   * `RegistryError` is in no signature, and the router answers a throw it was not written to catch
+   * with a blanket 500, the same for "this ticket expired" as for "the database is on fire".
    * `raw-comm.md` § *Errors over raw Workers RPC* states the rule; a throw here means a genuine 500.
    */
-  async claimUniverseWithTicket(ticketHash: string, slug: string, appSlug: string): Promise<TicketClaimResult> {
+  async claimUniverseWithTicket(
+    ticketHash: string, form: { slug: string; appSlug: string; email: string; operationId: string },
+  ): Promise<TicketClaimResult> {
+    const { slug, appSlug, operationId } = form;
     const log = debug('nebula-auth.Registry.claimUniverseWithTicket');
-    const rows = this.#sql`
-      SELECT email, expiresAt FROM SignupTickets WHERE ticketHash = ${ticketHash}`;
-    // One refusal for absent and expired alike: both mean "this ticket buys nothing", and telling
-    // them apart would let a caller probe which hashes exist.
-    if (rows.length === 0 || (rows[0].expiresAt as string) < new Date().toISOString()) {
-      return { ok: false, reason: 'invalid_ticket' };
+    const ticket = this.#ticketRow(ticketHash);
+    if (!ticket) return { ok: false, reason: 'invalid_ticket' };
+    const lc = ticket.email;
+    if (normalizeEmail(form.email) !== lc) return { ok: false, reason: 'wrong_email', email: lc };
+
+    if (ticket.made) {
+      const { sub, galaxy } = ticket.made;
+      const account = parseId(galaxy).universe;
+      // Its owner has deleted the account or the app since, so there is nothing to go back to.
+      const founder = this.getIdentityScope(sub);
+      if (!founder || this.checkSlugAvailable(galaxy)) return { ok: false, reason: 'invalid_ticket' };
+      if (slug !== account) return { ok: false, reason: 'already_founded', account };
+      log.info('Signup form sent again', { operationId, email: lc, sub, galaxy });
+      return { ok: true, sub, galaxy, acceptance: { outcome: 'already-accepted', scope: account, profileId: founder.profileId, galaxies: [galaxy] } };
     }
-    const lc = rows[0].email as string;
 
     const refusal = universeSlugRefusal(slug) ?? appSlugRefusal(appSlug);
     if (refusal) return { ok: false, reason: refusal };
     if (!this.checkSlugAvailable(slug)) {
-      // The same-address resume `claimUniverse` grew, minus the re-send it has no link for: this
-      // caller already holds the pending claim, so hand back its identity and let them in.
-      const mine = this.#sql`
-        SELECT m.sub AS sub FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
-        WHERE e.email = ${lc} AND m.universeGalaxyStarId = ${slug}`;
-      if (mine.length > 0) {
-        this.ctx.storage.sql.exec('DELETE FROM SignupTickets WHERE ticketHash = ?', ticketHash);
-        log.info('Signup claim resumed by its own claimer', { slug, email: lc });
-        return { ok: true, sub: mine[0].sub as string, universeGalaxyStarId: slug };
-      }
-      return { ok: false, reason: 'slug_taken' };
+      // Theirs only if they founded it: an invited member is told what a stranger is.
+      const founded = this.#sql`
+        SELECT 1 FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
+        WHERE e.email = ${lc} AND m.universeGalaxyStarId = ${slug}
+          AND m.scopeAdmin = 1 AND m.invitedBySub IS NULL AND m.acceptedAt IS NOT NULL`;
+      return founded.length > 0
+        ? { ok: false, reason: 'already_yours', account: slug }
+        : { ok: false, reason: 'slug_taken' };
+    }
+    // `>=`, as `createGalaxy` compares, since the new app is not written yet.
+    const owner = this.#sql`SELECT emailId FROM Emails WHERE email = ${lc}`;
+    if (owner.length > 0 && this.#ownedGalaxyCount(owner[0].emailId as string) >= MAX_GALAXIES_PER_OWNER) {
+      log.warn('Signup refused by the galaxy cap', { operationId, email: lc, slug });
+      return { ok: false, reason: 'galaxy_cap' };
     }
 
-    let sub!: string;
-    let galaxy!: string;
-    this.ctx.storage.transactionSync(() => {
+    const founded = this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec('INSERT INTO Scopes (universeGalaxyStarId) VALUES (?)', slug);
-      galaxy = this.#insertFirstApp(slug, appSlug);
-      sub = this.#mintIdentity(lc, slug, /* scopeAdmin */ true).sub;
-      this.ctx.storage.sql.exec('DELETE FROM SignupTickets WHERE ticketHash = ?', ticketHash);
+      const galaxy = this.#insertFirstApp(slug, appSlug);
+      const { sub } = this.#mintIdentity(lc, slug, /* scopeAdmin */ true);
+      this.#proveMailbox(lc);
+      this.ctx.storage.sql.exec(
+        'UPDATE SignupTickets SET madeSub = ?, madeGalaxy = ? WHERE ticketHash = ?', sub, galaxy, ticketHash,
+      );
+      this.ctx.storage.sql.exec('DELETE FROM SignupTickets WHERE email = ? AND ticketHash != ?', lc, ticketHash);
+      this.ctx.storage.sql.exec(
+        `UPDATE MagicLinks SET cancelledAt = ?
+         WHERE email = ? AND purpose = 'signup' AND spentAt IS NULL AND cancelledAt IS NULL`,
+        new Date().toISOString(), lc,
+      );
+      // Last, since it writes the acceptance's record, which must not outlive a rolled-back write.
+      const acceptance = this.#takeUp(sub, { credential: 'signup-ticket', operationId });
+      if (acceptance.outcome !== 'accepted') throw new Error(`The membership just founded answered ${acceptance.outcome}`);
+      return { sub, galaxy, acceptance };
     });
-    log.info('Universe claimed via signup ticket', {
-      email: lc, sub, universe: slug, galaxy, devStar: `${galaxy}.dev`,
+    log.info('Account founded', {
+      operationId, email: lc, sub: founded.sub, universe: slug, galaxy: founded.galaxy, devStar: `${founded.galaxy}.dev`,
     });
-    return { ok: true, sub, universeGalaxyStarId: slug };
+    await this.#convergePendingClaims(founded.sub);
+    return { ok: true, ...founded };
   }
 
   /**
@@ -1259,13 +1316,13 @@ export class AuthRegistry extends DurableObject {
     }));
   }
 
-  /** A link row the token names, or `null` for an unknown or expired one. */
+  /** A link row the token names, or `null` for an unknown, expired or cancelled one. */
   #linkRow(tokenHash: string): {
     email: string; scope?: string; purpose: MagicLinkPurpose; returnTo?: string; spent: boolean;
   } | null {
     const rows = this.#sql`
       SELECT email, universeGalaxyStarId, purpose, returnTo, spentAt, expiresAt FROM MagicLinks
-      WHERE tokenHash = ${tokenHash}`;
+      WHERE tokenHash = ${tokenHash} AND cancelledAt IS NULL`;
     if (rows.length === 0 || new Date().toISOString() > (rows[0].expiresAt as string)) return null;
     const row = rows[0];
     return {
@@ -1305,7 +1362,7 @@ export class AuthRegistry extends DurableObject {
     return {
       email: link.email, spent: link.spent,
       ...(pending ? { pending } : {}),
-      ...(accepted ? { acceptedSub: accepted.sub } : {}),
+      ...(accepted ? { profileId: accepted.profileId } : {}),
     };
   }
 
@@ -1332,10 +1389,7 @@ export class AuthRegistry extends DurableObject {
 
     // The address's mailbox is proved once and globally (`Emails.emailVerified`), which is what makes
     // it safe to hand back every membership it holds rather than only the one a scope named.
-    const proved = this.ctx.storage.sql.exec(
-      'UPDATE Emails SET emailVerified = 1 WHERE email = ? AND emailVerified = 0', link.email,
-    );
-    if (proved.rowsWritten > 0) debug('nebula-auth.Registry.identity.mailboxProved').info('Mailbox proved', { email: link.email });
+    this.#proveMailbox(link.email);
 
     // `purpose` is recorded and reported, never returned: it tells a reader of the activity log
     // whether this click came from a claim, an invite or a login link, and decides nothing.
@@ -1344,6 +1398,14 @@ export class AuthRegistry extends DurableObject {
       spent: false, email: link.email, linkScope: link.scope, returnTo: link.returnTo,
       memberships: this.#membershipsForAddress(link.email),
     };
+  }
+
+  /** Record that whoever is behind `lcEmail` reads its mail. An address with no row yet records nothing. */
+  #proveMailbox(lcEmail: string): void {
+    const proved = this.ctx.storage.sql.exec(
+      'UPDATE Emails SET emailVerified = 1 WHERE email = ? AND emailVerified = 0', lcEmail,
+    );
+    if (proved.rowsWritten > 0) debug('nebula-auth.Registry.identity.mailboxProved').info('Mailbox proved', { email: lcEmail });
   }
 
   /** Spend a link: its page then says it was used, and its `POST` signs nobody in again. */
@@ -1388,7 +1450,7 @@ export class AuthRegistry extends DurableObject {
       // PENDING-aware: a consume records a session for every membership of the address, and an
       // invited one is pending by definition — the plain name would skip exactly the invitee whose
       // cookie this is placing.
-      const scope = this.getIdentityScopeIncludingPending(r.sub);
+      const scope = this.#getIdentityScopeIncludingPending(r.sub);
       if (!scope) continue; // membership vanished between the two calls — nothing to record
       const accepted = scope.accepted;
       puts.push(this.#recordRefreshToken(
@@ -1422,13 +1484,12 @@ export class AuthRegistry extends DurableObject {
   }
 
   /**
-   * **The one writer of `acceptedAt`**, called by the Worker's acceptance writers: the link
-   * page's Accept, authenticated by the link it consumes; Home's Accept, authenticated by the
-   * membership's own refresh cookie; and the mail handler, for a persona's invite, authenticated by
-   * the link in the message it received. Each resolves the `sub` before calling and names its
-   * credential. Taking up a membership is a deliberate act by the person it belongs to, and this is
-   * where that act is recorded. A persona has nobody behind its address, so the Worker presses its
-   * Accept.
+   * Take up a membership, for the Worker's acceptance writers: the link page's Accept,
+   * authenticated by the link it consumes; Home's Accept, authenticated by the membership's own
+   * refresh cookie; and the mail handler, for a persona's invite, authenticated by the link in the
+   * message it received. Each resolves the `sub` before calling and names its credential. The form
+   * that founds an account takes its membership up in the transaction that founds it, through the
+   * same {@link #takeUp}. A persona has nobody behind its address, so the Worker presses its Accept.
    *
    * ⚠️ **Why no `GET` writes it.** Loading a link is not consent: corporate mail scanners fetch and
    * follow links, so a load-time flip lets a stranger's guessed-address invite be "accepted" by the
@@ -1436,37 +1497,51 @@ export class AuthRegistry extends DurableObject {
    * that profile's public fields. Acceptance behind the page's same-origin `POST` cannot be
    * forged by any fetch, redirect-follow, or JS render.
    *
+   * See {@link AcceptanceOutcome} for the four answers.
+   */
+  async acceptMembership(
+    sub: string, options: { credential: AcceptanceCredential; operationId: string },
+  ): Promise<AcceptanceOutcome> {
+    const outcome = this.ctx.storage.transactionSync(() => this.#takeUp(sub, options));
+    // After the flip, never before it: see `#convergePendingClaims`.
+    if (outcome.outcome === 'accepted') await this.#convergePendingClaims(sub);
+    return outcome;
+  }
+
+  /**
+   * **The one writer of `acceptedAt`.** Taking up a membership is a deliberate act by the person it
+   * belongs to, and this is where that act is recorded. Synchronous, and called inside its caller's
+   * `transactionSync`.
+   *
    * An invited membership's Accept also takes up the `.dev` sibling minted alongside it: they arrived
    * as one act from one inviter, so consenting to the invitation consents to the workspace it came
    * with. The answer carries every affected session's KV record for the Worker to re-put, so the
    * cookies stop being inert.
    *
-   * **A claim's founding membership** is self-created (no inviter), carries `scopeAdmin`, and sits
-   * at a universe or, for a claim-star, at a Star — never at the platform root, whose bootstrap
-   * membership has the same shape and whose prefix would match every scope. Its FIRST acceptance
-   * returns the scopes the claim wrote, for the Worker to tear down before it answers: the claim's
-   * Durable Objects start empty, and since that Worker serves the founder's own request, this is the
-   * first call to reach them and places them near the founder (`docs/vision/auth.md` § *Founding a
-   * Star*). The cap is checked here, before the flip, so a refused Accept leaves the membership as it
-   * was. See {@link AcceptanceOutcome} for the four answers.
+   * **A founding membership** is self-created (no inviter), carries `scopeAdmin`, and sits at a
+   * universe or, for a claim-star, at a Star — never at the platform root, whose bootstrap membership
+   * has the same shape and whose prefix would match every scope. Its FIRST acceptance returns the
+   * scopes that were founded with it, for the Worker to tear down before it answers: their Durable
+   * Objects start empty, and since that Worker serves the founder's own request, this is the first
+   * call to reach them and places them near the founder (`docs/vision/auth.md` § *Founding a Star*).
+   * The cap is checked here, before the flip, so a refused Accept leaves the membership as it was.
    */
-  async acceptMembership(
-    sub: string, options: { credential: AcceptanceCredential; operationId: string },
-  ): Promise<AcceptanceOutcome> {
+  #takeUp(sub: string, options: { credential: AcceptanceCredential; operationId: string }): AcceptanceOutcome {
     const rows = this.#sql`
       SELECT m.emailId AS emailId, m.universeGalaxyStarId AS scope, m.invitedBySub AS invitedBySub,
-             m.scopeAdmin AS scopeAdmin, m.acceptedAt AS acceptedAt, e.email AS email
+             m.scopeAdmin AS scopeAdmin, m.acceptedAt AS acceptedAt, e.email AS email, e.profileId AS profileId
       FROM Memberships m JOIN Emails e ON e.emailId = m.emailId WHERE m.sub = ${sub}`;
     if (rows.length === 0) return { outcome: 'not-found' };
     const emailId = rows[0].emailId as string;
     const scope = rows[0].scope as string;
+    const profileId = rows[0].profileId as string;
     const invited = rows[0].invitedBySub != null;
     const tier = isPlatformScope(scope) ? undefined : this.#tierOf(scope);
     const founding = !invited && Boolean(rows[0].scopeAdmin) && tier !== undefined && tier !== 'galaxy';
     const galaxies = (): string[] => tier === 'universe' ? this.#galaxiesAtOrBeneath(scope) : [];
 
-    // The cap, before any write: a claim's first app joins the owner's count the moment its
-    // universe is accepted. Only a pending founding universe adds galaxies to the count.
+    // The cap, before the flip: a founded app joins the owner's count the moment its universe is
+    // accepted. Only a pending founding universe adds galaxies to the count.
     if (founding && tier === 'universe' && rows[0].acceptedAt == null
       && this.#ownedGalaxyCount(emailId, scope) > MAX_GALAXIES_PER_OWNER) {
       debug('nebula-auth.Registry.identity.membershipAccepted').warn('Acceptance refused by the galaxy cap', {
@@ -1492,13 +1567,13 @@ export class AuthRegistry extends DurableObject {
       );
       if (res.rowsWritten > 0) flipped.push(s);
     }
-    if (flipped.length === 0) return { outcome: 'already-accepted', scope, galaxies: galaxies() };
+    if (flipped.length === 0) return { outcome: 'already-accepted', scope, profileId, galaxies: galaxies() };
 
     // Every live session for the affected memberships, for the Worker to re-put. Each keeps its
     // token's ORIGINAL absolute expiry, never a fresh TTL.
     const sessions: RefreshPut[] = [];
     for (const s of flipped) {
-      const identity = this.getIdentityScopeIncludingPending(s);
+      const identity = this.#getIdentityScopeIncludingPending(s);
       if (!identity) continue;
       const tokens = this.#sql`SELECT tokenHash, expiresAt, actorSub, actorProfileId FROM RefreshTokenIndex WHERE sub = ${s}`;
       for (const tk of tokens) {
@@ -1517,22 +1592,14 @@ export class AuthRegistry extends DurableObject {
 
     // ADR-016: acceptance moves authority — it is what `getScopesForProfile` counts. Written before
     // the Worker tears down, so it names what was ordered. There is no acting token: the credential
-    // is a link, the membership's own cookie, or a persona's mail, which prove a mailbox and verify
-    // no claims.
+    // is a link, the membership's own cookie, a signup ticket, or a persona's mail, which prove a
+    // mailbox and verify no claims.
     debug('nebula-auth.Registry.identity.membershipAccepted').info('Membership accepted', {
       operationId: options.operationId, credential: options.credential, email: rows[0].email,
       subjectSub: sub, accepted: flipped, teardown: teardown.map((t) => t.instanceName),
     });
 
-    // m6 — the pending-signup single-flight, fired by the ACCEPT and nothing else.
-    // ⚠️ **AFTER the flip above, and that ordering is what protects the accepted scope.** The target
-    // set below matches on `acceptedAt IS NULL`, so this membership excludes itself by having just
-    // been taken up. Move this call above the flip and the accept deletes its own Universe — which
-    // is why an explicit "not this scope" conjunct was removed rather than kept as a second guard:
-    // it made the ordering look optional while duplicating what it already guarantees. The
-    // "accepted claim wins" assertion in `identity-mint-point.test.ts` reds if the order changes.
-    await this.#convergePendingClaims(sub, emailId, scope, invited);
-    return { outcome: 'accepted', scope, accepted: flipped, sessions, teardown, galaxies: galaxies() };
+    return { outcome: 'accepted', scope, profileId, accepted: flipped, sessions, teardown, galaxies: galaxies() };
   }
 
   /**
@@ -1551,8 +1618,9 @@ export class AuthRegistry extends DurableObject {
    *  - **`scopeAdmin = 1`** — the claimant's own founding membership, not a peer seat;
    *  - **not the platform scope** — the superuser's first login destroys nothing;
    *  - and on the target side additionally **unaccepted** — which is also what excludes the scope
-   *    being accepted, since its flip commits first — and **within its claim link's TTL**, because an
-   *    older pending claim whose link can no longer be consumed is nobody's live intention.
+   *    being accepted, since its flip commits before this is called ("accepted claim wins" in
+   *    `identity-mint-point.test.ts` reds if that order changes) — and **within its claim link's TTL**,
+   *    because an older pending claim whose link can no longer be consumed is nobody's live intention.
    *
    * ⚠️ **No transaction spans this.** Revoking a session awaits KV deletes, and `transactionSync`
    * takes a SYNCHRONOUS closure — an async one type-checks and commits before the writes land (the
@@ -1566,15 +1634,15 @@ export class AuthRegistry extends DurableObject {
    * does: a claim writes its galaxy and `.dev` Star beneath the universe, so deleting the universe
    * row alone would strand both and refuse the next claim of the same slug and first app.
    */
-  async #convergePendingClaims(
-    acceptedSub: string, emailId: string, acceptedScope: string, invited: boolean,
-  ): Promise<void> {
+  async #convergePendingClaims(acceptedSub: string): Promise<void> {
     // ── The TRIGGER side. Anything but a self-created universe-tier founding membership converges
     // nothing at all — this is where a `claimStar` take-up and the bootstrap login stop.
-    if (invited || acceptedScope === PLATFORM_SCOPE) return;
-    if (acceptedScope.includes('.')) return; // universe-tier is the one-segment case
-    const self = this.#sql`SELECT scopeAdmin FROM Memberships WHERE sub = ${acceptedSub}`;
-    if (self.length === 0 || !self[0].scopeAdmin) return;
+    const self = this.#sql`
+      SELECT emailId, universeGalaxyStarId AS scope, scopeAdmin, invitedBySub FROM Memberships WHERE sub = ${acceptedSub}`;
+    if (self.length === 0 || !self[0].scopeAdmin || self[0].invitedBySub != null) return;
+    const { emailId } = self[0];
+    const acceptedScope = self[0].scope as string;
+    if (acceptedScope === PLATFORM_SCOPE || acceptedScope.includes('.')) return; // universe-tier is the one-segment case
 
     // ── The TARGET side, same conjuncts + unaccepted + live-link + not-self.
     const nowIso = new Date().toISOString();
@@ -2060,10 +2128,16 @@ export class AuthRegistry extends DurableObject {
    * Logout: revoke the sessions behind the hashes a request's cookies carry, those the index holds,
    * with one revocation record per subject, reason `logout`. With `everywhere`, end every session of
    * each address those cookies name, on every device. Returns the `sub`s whose sessions ended.
+   *
+   * `ticketHash` is the signup ticket the browser holds, which ends too, so the next person at it
+   * founds nothing in someone else's name. `everywhere` ends every ticket of each address named, the
+   * ticket's own included.
    * ⚠️ KV is eventually consistent, so a revoked token keeps working for the KV-propagation window
    * (~edge cacheTtl) PLUS the full access-TTL — the short access-TTL is the mitigation (security.md).
    */
-  async logoutSessions(tokenHashes: string[], everywhere: boolean, operationId?: string): Promise<{ subs: string[] }> {
+  async logoutSessions(
+    tokenHashes: string[], everywhere: boolean, operationId?: string, ticketHash?: string,
+  ): Promise<{ subs: string[] }> {
     const bySub = new Map<string, string[]>();
     for (const h of tokenHashes) {
       const rows = this.#sql`SELECT sub FROM RefreshTokenIndex WHERE tokenHash = ${h}`;
@@ -2071,6 +2145,7 @@ export class AuthRegistry extends DurableObject {
       const sub = rows[0].sub as string;
       bySub.set(sub, [...(bySub.get(sub) ?? []), h]);
     }
+    this.#endSignupTickets([...bySub.keys()], everywhere, operationId, ticketHash);
     if (everywhere) {
       const ended = new Set<string>();
       for (const sub of bySub.keys()) {
@@ -2087,6 +2162,20 @@ export class AuthRegistry extends DurableObject {
     // One revocation per subject, so the record names whose sessions ended (ADR-016).
     for (const [sub, hashes] of bySub) await this.#revokeByHashes(hashes, 'logout', undefined, sub, operationId);
     return { subs: [...bySub.keys()] };
+  }
+
+  /** {@link logoutSessions}'s signup tickets: the browser's own, and with `everywhere` each address's. */
+  #endSignupTickets(subs: string[], everywhere: boolean, operationId?: string, ticketHash?: string): void {
+    const { sql } = this.ctx.storage;
+    const own = everywhere && ticketHash ? this.#ticketRow(ticketHash) : null;
+    let ended = ticketHash ? sql.exec('DELETE FROM SignupTickets WHERE ticketHash = ?', ticketHash).rowsWritten : 0;
+    // Only here, since it reads the whole table: no index covers `email`.
+    if (everywhere) {
+      const emails = [own?.email, ...subs.map((sub) => this.#emailForSub(sub))];
+      ended += sql.exec(`DELETE FROM SignupTickets WHERE email ${IN_LIST}`, JSON.stringify(emails)).rowsWritten;
+    }
+    // No `recordedClaims`: a logout presents no token, as `#revokeByHashes` says of its own.
+    if (ended > 0) debug('nebula-auth.Registry.signup.ticketsEnded').info('Signup tickets ended by a logout', { operationId, ended, everywhere });
   }
 
   /**
@@ -2112,7 +2201,7 @@ export class AuthRegistry extends DurableObject {
     this.ctx.storage.sql.exec('UPDATE Memberships SET scopeAdmin = ? WHERE sub = ?', scopeAdmin ? 1 : 0, sub);
     // PENDING-aware: an invite may promote a membership before its holder has accepted, and a re-put
     // that could not resolve them would strand every cookie the click placed.
-    const scope = this.getIdentityScopeIncludingPending(sub);
+    const scope = this.#getIdentityScopeIncludingPending(sub);
     if (!scope) return;
     const tokens = this.#sql`SELECT tokenHash, expiresAt, actorSub, actorProfileId FROM RefreshTokenIndex WHERE sub = ${sub}`;
     for (const t of tokens) {

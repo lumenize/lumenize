@@ -43,7 +43,7 @@ import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { scenarioApp } from '../lib/kept-apps';
 import { limbs } from '../lib/limbs';
-import { acceptInviteInBrowser, drawPngs, invitedLink, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
+import { acceptInviteInBrowser, drawPngs, letterLink, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { waitForReply } from '../lib/replies';
 import { loggedAfter, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { within } from '../lib/within';
@@ -164,7 +164,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── The collaborator, by Studio's invite to the chat, accepting in a browser of their own ────
     const cEmail = uniqueTestEmail();
-    const invite = await invitedLink(testToken, cEmail, async () => {
+    const invite = await letterLink(testToken, cEmail, async () => {
       const ack = await ownerDriver.client.lmz.callAsync('GALAXY', galaxy,
         ownerDriver.client.ctn<Galaxy>().resources.invite(CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email: cEmail, grants: COLLABORATOR_GRANTS }])) as NodeInviteAck;
       assert.deepEqual(ack, { accepted: 1, errors: [] }, `the collaborator's invite: ${JSON.stringify(ack)}`);

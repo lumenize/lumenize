@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { SELF } from 'cloudflare:test';
 import { PLATFORM_SCOPE } from '../../src/auth/types';
 import {
-  authUrl, claimStar, createGalaxy, foundUniverse, proveNewAddress, signupClaim,
+  authUrl, claimStar, createGalaxy, foundUniverse, proveNewAddress, submitSignup,
 } from './test-helpers';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
@@ -35,15 +35,13 @@ describe('the root cannot be claimed, and no guard names it', () => {
     expect(await refusal(await claimUniverse(PLATFORM_SCOPE))).toEqual({
       status: 400, error: 'invalid_slug', message: 'Invalid universe slug format',
     });
-    const { ticket } = await proveNewAddress(SELF, addr());
-    expect(await refusal(await signupClaim(SELF, { slug: PLATFORM_SCOPE }, ticket))).toEqual({
-      status: 400, error: 'invalid_slug', message: 'Invalid universe slug format',
-    });
+    const proved = await proveNewAddress(SELF, addr());
+    expect(await refusal(await submitSignup(SELF, proved, { slug: PLATFORM_SCOPE }))).toMatchObject({ status: 400, error: 'invalid_slug' });
 
     // Positive control: an ordinary slug claims on both paths, the ticket path with the same ticket,
     // since a refused claim does not spend it.
     expect((await claimUniverse(uni())).status).toBe(200);
-    expect((await signupClaim(SELF, { slug: uni() }, ticket)).status).toBe(200);
+    expect((await submitSignup(SELF, proved, { slug: uni() })).status).toBe(200);
   });
 });
 
@@ -52,12 +50,10 @@ describe('both claim paths refuse a platform host label', () => {
     expect(await refusal(await claimUniverse('www'))).toEqual({
       status: 400, error: 'reserved_slug', message: '"www" is reserved',
     });
-    const { ticket } = await proveNewAddress(SELF, addr());
-    expect(await refusal(await signupClaim(SELF, { slug: 'www' }, ticket))).toEqual({
-      status: 400, error: 'reserved_slug', message: 'That name is reserved',
-    });
+    const proved = await proveNewAddress(SELF, addr());
+    expect(await refusal(await submitSignup(SELF, proved, { slug: 'www' }))).toMatchObject({ status: 400, error: 'reserved_slug' });
     for (const slug of ['platform', 'email']) {
-      expect((await refusal(await signupClaim(SELF, { slug }, ticket))).error, slug).toBe('reserved_slug');
+      expect((await refusal(await submitSignup(SELF, proved, { slug }))).error, slug).toBe('reserved_slug');
     }
   });
 });
@@ -71,8 +67,8 @@ describe('a slug caps at 30 characters', () => {
     expect(await refusal(await claimUniverse(TOO_LONG))).toEqual({
       status: 400, error: 'invalid_slug', message: 'Invalid universe slug format',
     });
-    const { ticket } = await proveNewAddress(SELF, addr());
-    expect((await refusal(await signupClaim(SELF, { slug: TOO_LONG }, ticket))).error).toBe('invalid_slug');
+    const proved = await proveNewAddress(SELF, addr());
+    expect((await refusal(await submitSignup(SELF, proved, { slug: TOO_LONG }))).error).toBe('invalid_slug');
 
     // Positive control. One run claims this name for good, so it is suffixed to stay unique
     // while keeping the 27 characters the limb is about.

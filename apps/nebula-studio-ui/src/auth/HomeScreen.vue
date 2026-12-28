@@ -17,8 +17,8 @@
  * `home-logic.ts`, so they are assertable. See that file's header for why.
  *
  * **Every move into a scope's host waits for that host to answer** (`HostWait`). An Accept moves to
- * the accepted row's own page, so a ticket-backed signup lands on its account's page, as a claim's
- * link does. The account's host answers at once; an app's may still be waiting for its
+ * the accepted row's own page, so an account claimed and never accepted lands on its account's page,
+ * as its emailed link does. The account's host answers at once; an app's may still be waiting for its
  * certificate. Someone who may write at the app's account then waits on its setup page there, and
  * anyone else on the count-up here, instead of a certificate error.
  *
@@ -35,6 +35,7 @@ import Plus from '~icons/lucide/plus';
 import Trash2 from '~icons/lucide/trash-2';
 import ConsentModal from './ConsentModal.vue';
 import { mayGoStraightIn } from './routes';
+import { post, UNREACHABLE } from './post';
 import HostWait from '../HostWait.vue';
 import {
   modalFlavorFor, surfaceFor, rendersExpanded, homeFastForward, needsFreshLogin, offersAccountActions, offersAppDelete,
@@ -86,11 +87,6 @@ const orphanPending = computed<ScopeNode[]>(() => {
 /** Whether a row this browser could not open from here should say so. Pending rows go to consent. */
 const marked = (m: ScopeNode) => m.accepted !== false && needsFreshLogin(m, home.value?.held ?? []);
 
-
-/** `POST` a route on this host, as a page here does. */
-function post(path: string, body: Record<string, unknown> = {}): Promise<Response> {
-  return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-}
 
 /** The summary, or `undefined` when no cookie of this browser covers anything. */
 async function loadHome(): Promise<HomeSummary | undefined> {
@@ -147,12 +143,11 @@ async function accept(names: { nickname: string; name?: string }) {
     // Re-read rather than patch — see the header.
     home.value = await loadHome();
     pending.value = undefined;
-    // The accepted row's own page, even where a fresh visit would fast-forward past it: a founder
-    // accepting a ticket's claim lands on the account's page, which asks for the account's name.
+    // The accepted row's own page, even where a fresh visit would fast-forward past it.
     const target = surfaceFor(node);
     if (target) { leaving = true; waitingFor.value = target; }
   } catch {
-    error.value = 'Could not reach the server. Try again.';
+    error.value = UNREACHABLE;
   } finally {
     // A page on its way out stays busy, so Accept cannot be clicked again while the host is awaited.
     if (!leaving) accepting.value = false;

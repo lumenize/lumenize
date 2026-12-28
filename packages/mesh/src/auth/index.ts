@@ -29,7 +29,7 @@ export type {
 // The Home screen's tree shapes live in `types` with the rest of the wire vocabulary.
 export type { ScopeNode, EmailScopes, ScopeSummary } from './types';
 // The seam a consumer's `AuthFacade` subclass fills, to wipe Durable Objects only it can name.
-export type { ScopeLifecycleHooks, ScopeTarget } from './types';
+export type { HeldName, ScopeLifecycleHooks, ScopeTarget } from './types';
 // The impersonation mint's typed refusal, detected by name across a mesh hop.
 export { ImpersonationRefusedError, isImpersonationRefused } from './types';
 

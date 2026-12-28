@@ -390,24 +390,36 @@ export function cookieValue(resp: Response, name: string): string | undefined {
  * Continue, and hand back the signup ticket that consume issued. Rung 2 (test-mode issuance) — the point is the ticket the
  * server minted, not the mail transport.
  */
-export async function proveNewAddress(self: Fetcher, email: string): Promise<{ ticket: string; location: string }> {
+export async function proveNewAddress(self: Fetcher, email: string): Promise<{ email: string; ticket: string; location: string }> {
   const req = await requestMagicLink(self, email);
   const { magicLinkUrl } = await req.json() as { magicLinkUrl: string };
   const resp = await consumeLink(self, magicLinkUrl);
   expect(resp.status).toBe(200);
   const ticket = cookieValue(resp, SIGNUP_TICKET_COOKIE);
   expect(ticket, 'the zero-membership consume must issue a signup ticket').toBeDefined();
-  return { ticket: ticket!, location: (await resp.json() as { redirect: string }).redirect };
+  return { email, ticket: ticket!, location: (await resp.json() as { redirect: string }).redirect };
 }
 
-/** POST the signup page's claim, presenting a signup ticket when one is given. The form posts the
- *  first app's slug beside the account's, so this does too unless the body names its own. */
-export function signupClaim(self: Fetcher, body: Record<string, unknown>, ticket?: string): Promise<Response> {
-  return self.fetch(new Request(authUrl('signup'), {
+/** The signup form's `POST`, from the browser `proved` describes: the ticket its cookie holds, and the
+ *  email its form shows. `form` names the account's address, and any field a case fills in differently. */
+export function signupRequest(proved: { email: string; ticket?: string }, form: Record<string, unknown>): Request {
+  return new Request(authUrl('signup'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(ticket ? { Cookie: `${SIGNUP_TICKET_COOKIE}=${ticket}` } : {}) },
-    body: JSON.stringify({ appSlug: 'first', ...body }),
-  }));
+    headers: {
+      'Content-Type': 'application/json',
+      ...(proved.ticket === undefined ? {} : { Cookie: `${SIGNUP_TICKET_COOKIE}=${proved.ticket}` }),
+    },
+    body: JSON.stringify({
+      email: proved.email, nickname: 'Robin', accountName: 'Northwind Traders', appSlug: 'first', appName: 'Orders', ...form,
+    }),
+  });
+}
+
+/** Submit {@link signupRequest}. */
+export function submitSignup(
+  self: Fetcher, proved: { email: string; ticket?: string }, form: Record<string, unknown>,
+): Promise<Response> {
+  return self.fetch(signupRequest(proved, form));
 }
 
 /**
@@ -415,7 +427,7 @@ export function signupClaim(self: Fetcher, body: Record<string, unknown>, ticket
  *
  * ⚠️ **Not "no `Set-Cookie` at all", which is what these used to check.** A member-less but PROVED
  * address now receives a signup-ticket cookie on its way to the signup page, and that is not a
- * session: it mints no token, reaches no scope, and expires in minutes. Asserting the absence of any
+ * session: it mints no token, reaches no scope, and expires within the hour. Asserting the absence of any
  * cookie conflated "you got nothing" with "you got nowhere to go", and the second is a legitimate
  * outcome of the front door. What must stay true is that no REFRESH cookie was set.
  */

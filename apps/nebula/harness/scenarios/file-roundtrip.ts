@@ -53,7 +53,7 @@ import type { BuildReport } from '../../src/build-report';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
 import { scenarioApp, deleteAsOwner } from '../lib/kept-apps';
-import { acceptInviteInBrowser, invitedLink, openConnected, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
+import { acceptInviteInBrowser, letterLink, openConnected, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { servedOntologyVersion } from '../lib/own-app';
 import { waitForDebugLines } from '../lib/stdio';
 import { within } from '../lib/within';
@@ -261,7 +261,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // B, invited by A to `lobby` only, accepts in a browser of their own.
     const bEmail = uniqueTestEmail();
-    const invite = await invitedLink(testToken, bEmail, async () => {
+    const invite = await letterLink(testToken, bEmail, async () => {
       const ack = await within(a1.evaluate(async ({ email, lobby }) =>
         window.__lmz!.client.resources.invite([{ email, grants: [{ nodeId: lobby, permission: 'read' }] }]), { email: bEmail, lobby }), 'A inviting B');
       assert.deepEqual(ack, { accepted: 1, errors: [] }, `the invite: ${JSON.stringify(ack)}`);

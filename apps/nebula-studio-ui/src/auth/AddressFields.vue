@@ -4,10 +4,8 @@
  * the host it spells: `northwind` and `crm` read `northwind.lumenize.dev` and
  * `crm.northwind.lumenize.dev`. Showing the host is what makes the slug's rules and its 30-character
  * cap read as a URL's. An address no host can spell shows "Not a valid address" instead. The names
- * come later, on the account's page and in Studio, which ask for them.
- *
- * Used by both forms that claim a Universe: the login page's "Create a new account" and the signup
- * page a ticket lands on.
+ * come later, on the account's page and in Studio, which ask for them. It is the login page's
+ * "Create a new account" alone.
  */
 import { computed } from 'vue';
 import { MAX_SLUG_LENGTH } from '@lumenize/mesh/client';

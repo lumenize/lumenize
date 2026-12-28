@@ -1074,8 +1074,8 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
   - **A pre-alpha user sees a blank name.**
 
   **Who can reach a never-written Profile today, and what covers each:**
-  - **A real person names themselves before their first session.** Both consent surfaces, `MagicLinkScreen` and `ConsentModal`, keep Accept disabled until a nickname is filled in (`canAccept` in `apps/nebula-studio-ui/src/auth/home-logic.ts`). Both run on the platform host, so a tenant user of a generated app passes one too.
-  - **A person whose display-name write failed at consent** is asked again by the next consent card they see. `settleAcceptance` logs the failure and carries on, and the next card reads the empty Profile and holds Accept until a nickname is typed. That card comes at their next magic-link login, within the refresh cookie's 30 days, or with their next invite.
+  - **A real person names themselves before their first session.** Someone who founds an account types a nickname on the signup form, and the server refuses a blank one. Everyone else meets a consent card first. Both consent surfaces, `MagicLinkScreen` and `ConsentModal`, keep Accept disabled until a nickname is filled in (`canAccept` in `apps/nebula-studio-ui/src/auth/home-logic.ts`). Both run on the platform host, so a tenant user of a generated app passes one too.
+  - **A person whose display-name write failed at consent** is asked again by the next consent card they see. `carryOutAcceptance` logs the failure and carries on, and the next card reads the empty Profile and holds Accept until a nickname is typed. That card comes at their next magic-link login, within the refresh cookie's 30 days, or with their next invite.
   - **A persona is named from its own tab:** the agent asks that tab to set its Profile's name ([archive/nebula-personas-are-real-members.md](archive/nebula-personas-are-real-members.md) § *Design intent*). A persona never sees Studio, only the generated app.
   - **The harness accepts with a nickname**, as the consent screen does. The personas build carries that change.
 

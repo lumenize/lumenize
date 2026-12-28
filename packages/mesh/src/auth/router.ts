@@ -25,7 +25,7 @@ import {
   handleRefreshToken,
   handleHomeSummary,
   handleLogout,
-  handleSignupClaim,
+  handleSignup, handleSignupTicketRead,
   handlePendingMembership,
   handleComingSoon,
 } from './worker-token';
@@ -181,7 +181,8 @@ export function buildAuthRouteTable(
   const pendingMembershipStep: Step = (request) => handlePendingMembership(request, env);
   const acceptMembershipStep: Step = (request) => handleAcceptMembership(request, env, hooks);
   const logoutStep: Step = (request) => handleLogout(request, env);
-  const signupClaimStep: Step = (request) => handleSignupClaim(request, env);
+  const signupTicketReadStep: Step = (request) => handleSignupTicketRead(request, env);
+  const signupStep: Step = (request) => handleSignup(request, env, hooks);
   const comingSoonStep: Step = (request) => handleComingSoon(request, env);
 
   // THE TABLE — the registration itself: a route cannot exist without a guard list, an absent
@@ -219,14 +220,16 @@ export function buildAuthRouteTable(
       // same-origin rule; it decides by `Origin` itself and answers CORS for that origin alone.
       { path: `${P}/refresh-token`, method: 'POST', steps: [connectionRateLimitGuard, refreshTokenStep] },
       { path: `${P}/home-summary`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, homeSummaryStep] },
-      // Home's consent card and its Accept, an acceptance writer beside the link page's `POST`.
-      // Every writer calls the Registry's one acceptance method.
+      // Home's consent card and its Accept, an acceptance writer beside the link page's `POST` and
+      // the signup form's. Every writer goes through the Registry's one acceptance method.
       { path: `${P}/pending-membership`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, pendingMembershipStep] },
       { path: `${P}/accept-membership`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, acceptMembershipStep] },
       { path: `${P}/logout`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, logoutStep] },
-      // The signup page's claim. Credentialed by the signup-ticket cookie — issued to a click on
-      // mail that reached this address — so no Turnstile.
-      { path: `${P}/signup`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, signupClaimStep] },
+      // The signup page's two: whose account the form will found, and the form itself. Credentialed
+      // by the signup-ticket cookie — issued to a click on mail that reached this address — so no
+      // Turnstile.
+      { path: `${P}/signup-ticket/read`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, signupTicketReadStep] },
+      { path: `${P}/signup`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, signupStep] },
       // Demand signal for an unbuilt surface: a closed enum of tags in, a 204 out, nothing written
       // but a log line. ⚠️ It presents no credential yet carries no `turnstileGuard` — the one
       // deliberate exception to the credential rule, because a challenge here would cost a real

@@ -44,6 +44,18 @@ export class StudioClient extends NebulaClient {
     return await this.callOwnMeshNode<CastEntry[]>(this.ctn<Galaxy>().readCast(), { idempotent: true });
   }
 
+  /**
+   * The name this person typed on the signup form for this page's own scope, or for the app `app`,
+   * until that scope has one, and `undefined` otherwise. A page saves it as the person's own write
+   * before it asks anyone for a name.
+   */
+  async heldName(app?: string): Promise<string | undefined> {
+    const asked = this.ctn<Galaxy>().resources.heldName();
+    return await (app === undefined
+      ? this.callOwnMeshNode<string | undefined>(asked, { idempotent: true })
+      : this.lmz.callAsync<string | undefined>('GALAXY', app, asked, { idempotent: true }));
+  }
+
   /** Say how this Studio runs code in a preview tab. The page holding the frames calls it once. */
   setRunInTab(handler: (tab: string, code: string) => Promise<RunAnswer>): void {
     this.#runInTab = handler;

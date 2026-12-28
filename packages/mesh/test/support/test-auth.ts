@@ -42,7 +42,7 @@ function isOrderedReset(err: unknown): boolean {
 
 /**
  * The hooks a test Worker's router and facade call: each target scope's node is torn down through
- * `@rawRpc()`, at the binding its tier lives under. No test node orders a certificate.
+ * `@rawRpc()`, at the binding its tier lives under. No test node orders a certificate or keeps a name.
  */
 export function scopeLifecycleHooks(tiers: TierBindings): ScopeLifecycleHooks {
   return {
@@ -61,6 +61,7 @@ export function scopeLifecycleHooks(tiers: TierBindings): ScopeLifecycleHooks {
       }));
     },
     async orderCertificate() {},
+    async holdName() {},
   };
 }
 

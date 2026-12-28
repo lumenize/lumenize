@@ -4,7 +4,7 @@
  */
 import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { acceptInviteAndLogin, refreshAccessToken } from '../../test/lib/email-login';
-import { invitedLink } from './browser';
+import { letterLink } from './browser';
 import type { DevStack } from './harness';
 
 /**
@@ -16,7 +16,7 @@ export async function joinByEmail(
 ): ReturnType<typeof refreshAccessToken> {
   const origin = stack.baseUrl.replace(/\/$/, '');
   const email = uniqueTestEmail();
-  const inviteLink = await invitedLink(testToken, email, () => invite(email));
+  const inviteLink = await letterLink(testToken, email, () => invite(email));
   const { refreshToken } = await acceptInviteAndLogin({ baseUrl: origin, inviteLink, scope, names: { nickname } });
   return refreshAccessToken(origin, { refreshToken, authScope: scope }, scope);
 }

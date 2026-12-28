@@ -30,7 +30,7 @@ import assert from 'node:assert/strict';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { writtenByAgent } from '@lumenize/resources/client';
 import type { _File } from '@lumenize/resources/client';
-import { invitedLink, launchChromium } from '../lib/browser';
+import { letterLink, launchChromium } from '../lib/browser';
 import { groceryApp, HOUSEHOLD_NODE_ID, type Answered } from '../lib/grocery-app';
 import { readDevVar, type DevStack } from '../lib/harness';
 import { limbs } from '../lib/limbs';
@@ -97,7 +97,7 @@ export async function run(stack: DevStack): Promise<void> {
     let sueSub = '';
     let opening = '';
     await limb('limb 4 — an invite is mailed in Sally\'s name, and a chat waits for the person it is to', async () => {
-      inviteLink = await invitedLink(readDevVar('TEST_TOKEN'), sue, async () => {
+      inviteLink = await letterLink(readDevVar('TEST_TOKEN'), sue, async () => {
         const answer = invited(await app.ask(sally, alone, `Add my sister to the app, please. Her address is ${sue}`));
         assert.equal(answer.outcome, 'invited');
         sueSub = answer.sub;

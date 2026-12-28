@@ -3,7 +3,7 @@
  * holds, or its slug. Every page that shows a scope reads it through {@link aboutDisplay}, so the
  * rule for a scope with no name sits in one place a test can reach, not in a template.
  */
-import { picturePath } from '@lumenize/resources/client';
+import { nameOfAbout, picturePath } from '@lumenize/resources/client';
 
 /** What a page renders for one scope. `named` is false while it shows the slug. */
 export interface AboutDisplay {
@@ -23,13 +23,13 @@ export interface AboutDisplay {
  */
 export function aboutDisplay(entry: unknown, slug: string): AboutDisplay {
   const { value, readError } = (entry ?? {}) as { value?: unknown; readError?: unknown };
-  const about = (readError === undefined && typeof value === 'object' && value !== null ? value : {}) as { name?: unknown; picture?: unknown; description?: unknown };
-  const name = typeof about.name === 'string' ? about.name.trim() : '';
+  const about = (readError === undefined && typeof value === 'object' && value !== null ? value : {}) as { picture?: unknown; description?: unknown };
+  const name = nameOfAbout(about);
   const picture = picturePath(about.picture);
   const description = typeof about.description === 'string' && about.description.trim() !== '' ? about.description : undefined;
   return {
-    name: name || slug,
-    named: name !== '',
+    name: name ?? slug,
+    named: name !== undefined,
     ...(picture ? { picture } : {}),
     ...(description ? { description } : {}),
   };

@@ -199,10 +199,10 @@ export async function run(stack: DevStack): Promise<void> {
     // below, which is an auto-waiting assertion rather than a delay.
     await page.goto(link, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('link-continue').click();
-    // ⚠️ Nothing to dismiss on the way in. The nickname is taken at the consent modal, so no
-    // completion gate stands between arriving and working — this identity accepted programmatically
-    // (`provisionAndLogin`), so it simply has none and its byline falls back to "Someone".
-    // `signup-to-first-app` limb 7 is where the consent nickname's journey to a byline is asserted.
+    // ⚠️ Nothing to dismiss on the way in. A founder types their nickname on the signup form, so no
+    // completion gate stands between arriving and working. This identity accepted programmatically
+    // (`provisionAndLogin`), so it has none and its byline falls back to "Someone".
+    // `signup-to-first-app` limb 7 asserts that the form's nickname becomes the byline.
     await page.waitForURL((u) => u.origin === vite.scopeUrl(galaxy), { timeout: NEW_HOST_TIMEOUT_MS });
 
     const composer = page.getByPlaceholder(COMPOSER);

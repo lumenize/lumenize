@@ -391,6 +391,7 @@ const REQUESTS_REASONS: Record<string, string> = {
   unsubscribeCurrentSubscribers: 'drops only the caller\'s own row, by the id the door derives',
   invite: 'requires `admin` at the node',
   resetDevData: 'requires dominion over the host, and refuses any host but a `.dev` Star',
+  heldName: 'answers the name typed at signup to the founder it is held for alone, and `undefined` to everyone else',
   installOntologyVersion: 'admits only the installer the host\'s source names, and the chat source the Galaxy and the Universe hand the plane names none',
   orgTree: 'each OrgTree method checks itself — classified below',
   files: 'signs a read only for a file a resource holds where the caller has `read`, and a store only where the caller has `write`; a ticket names this host\'s scope alone',

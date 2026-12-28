@@ -41,6 +41,13 @@ export const APP_CHATS_NODE_ID = '6bdad68b-6cce-47ed-ba1e-c84fc2e5fcf7';
 /** The type of the {@link ABOUT_ID} Resource, a platform type. */
 export const ABOUT_TYPE = '_About'
 
+/** The name an `_About`'s value holds, trimmed, or `undefined` for a scope that has none yet: one
+ *  that is missing, blank or no text. */
+export function nameOfAbout(about: unknown): string | undefined {
+  const name = (about as { name?: unknown } | null | undefined)?.name;
+  return (typeof name === 'string' && name.trim()) || undefined;
+}
+
 export type PermissionTier = 'admin' | 'write' | 'read'
 
 /**

@@ -10,7 +10,7 @@ import { computed, reactive, ref, shallowRef } from 'vue';
 export type PartOf = 'app' | 'account' | 'person';
 
 /** What a part can offer, each by the key its store holds it under. */
-export type PartField = 'picture' | 'name' | 'description';
+export type PartField = 'picture' | 'nickname' | 'name' | 'description';
 export type PartValues = Partial<Record<PartField, string>>;
 
 /** The fields of `offered` that hold nothing in `stored`: a part offers only what is still empty. */

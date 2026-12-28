@@ -9,10 +9,12 @@
  *  - `refresh-token` → the one route a page on a scope host calls: `Origin` names the host's scope,
  *    the cookies at or above it are read broadest first, and the JWT is minted here.
  *  - `home-summary`, `pending-membership`, `accept-membership` → Home, by cookie.
- *  - `logout` → expires every refresh cookie the request carries and revokes the records behind them.
+ *  - `logout` → expires every refresh cookie the request carries and revokes the records behind them,
+ *    and ends the browser's signup ticket.
  *  - impersonation → {@link mintImpersonationToken}, reached from `AuthFacade.impersonate` and from
  *    the refresh on a persona's host.
  *  - a persona's invite → {@link acceptPersonaInvite}, reached from the Worker's `email` handler.
+ *  - `signup-ticket/read` and `signup` → the form that founds an account, by its ticket's cookie.
  *
  * Invites are NOT here: every invite enters mesh-side through `AuthFacade`
  * (`@lumenize/mesh/auth/facade`); the invite's link is a magic link like any other.
@@ -25,27 +27,29 @@ import { debug } from '@lumenize/debug';
 import { generateRandomString, hashString } from '@lumenize/crypto';
 import { signDeploymentJwt } from './deployment-keys';
 import { buildAuthClaims, toRecordedClaims } from './access-claims';
-import { hasDominionOver, isAtOrAbove, isPlatformScope, parseId } from './parse-id';
+import { hasDominionOver, isAtOrAbove, isPlatformScope, parseId, MAX_SLUG_LENGTH } from './parse-id';
 import { verifyAccessToken } from './verify';
 import {
   REGISTRY_INSTANCE_NAME, MINT_ALL_COOKIE_CAP,
   ACCESS_TOKEN_TTL, REFRESH_TOKEN_TTL, PERSONA_SESSION_TTL, MAGIC_LINK_TTL, RECOMMENDED_MIN_TTL_SECONDS,
-  SIGNUP_TICKET_TTL, SIGNUP_TICKET_COOKIE, COMING_SOON_TAGS, kvTtlSeconds, sameRefreshRecord,
+  SIGNUP_TICKET_TTL, SIGNUP_TICKET_COOKIE, COMING_SOON_TAGS, GALAXY_CAP_MESSAGE, kvTtlSeconds, sameRefreshRecord,
 } from './types';
 import type {
   AcceptanceCredential, AcceptanceOutcome, ComingSoonTag, ConsumeMembership, ConsumePlan, LinkLookup,
   AuthClaims, RefreshPut, RefreshTokenKV, ScopeLifecycleHooks,
 } from './types';
 import { PLATFORM_PAGES } from './platform-pages';
-import type { AuthRegistry, TicketClaimResult } from './auth-registry';
-import { checkedReturnTo, deploymentOrigin, parseHost, personaAddress, personaMailDomain, personaSlugOfAddress, platformOrigin } from './hosts';
+import type { AuthRegistry, StandingAcceptance, TicketClaimResult } from './auth-registry';
+import { checkedReturnTo, deploymentOrigin, hostOrigin, parseHost, personaAddress, personaMailDomain, personaSlugOfAddress, platformOrigin } from './hosts';
 import type { HostTarget } from './hosts';
+import { waitUntil } from 'cloudflare:workers';
 import { rawRpcStub } from '../raw-rpc';
 
 // ── error helpers ──────────────────────────────────────────────────────────────────────────────
 
-function errorResponse(status: number, error: string, description: string): Response {
-  return new Response(JSON.stringify({ error, error_description: description }), {
+/** `details` holds what a page needs beside the words, such as the account a refusal names. */
+function errorResponse(status: number, error: string, description: string, details: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify({ error, error_description: description, ...details }), {
     status, headers: { 'Content-Type': 'application/json' },
   });
 }
@@ -62,39 +66,53 @@ function registry(env: Env): any {
 }
 
 /**
- * The two identity reads, typed against the Registry class itself. `registry(env)` is `any`, so a
+ * The identity reads, typed against the Registry class itself. `registry(env)` is `any`, so a
  * hand-written cast at the call site is all the compiler ever sees — and a cast cannot fail: rename
  * `profileId` on the returned row and the read is `undefined`, which is falsy and errors nowhere.
  * Naming the methods on the class puts a rename back in front of `tsc`, on the one method whose
  * acceptance conjunct decides whether the mint refuses.
  *
- * `getIdentityScope` is the ACCEPTED-only read and the mint's; `getIdentityScopeIncludingPending`
- * resolves a membership still pending, which is what the consent screen's name prefill reads. Both are
- * synchronous on the class and arrive as promises over RPC, which `await` resolves either way.
+ * `getIdentityScope` is the ACCEPTED-only read and the mint's. Both are synchronous on the class and
+ * arrive as promises over RPC, which `await` resolves either way.
  */
-function identityReads(env: Env):
-  Pick<AuthRegistry, 'getIdentityScope' | 'getIdentityScopeIncludingPending' | 'getAcceptedSubAt'> {
+function identityReads(env: Env): Pick<AuthRegistry, 'getIdentityScope' | 'getAcceptedSubAt'> {
   return registry(env);
 }
 
 /**
- * This person's Profile, through the `@rawRpc()` bridge (ADR-023), resolved from a `sub` the caller
- * has ALREADY verified. The trust model for what may be called on it is stated on
- * `Profile.readDisplayNames`. `null` when the `sub` resolves to no identity.
+ * The display names on the Profile `profileId`, to fill a form's fields with: `{}` for a person with
+ * none, and for a caller that has no `profileId` to give, since a read would create a new invitee's
+ * Profile near whoever loaded the page. The caller has already verified whose Profile it is; what may
+ * be called on one is stated on `Profile.readDisplayNames`.
  *
- * The PENDING-aware read, because the consent screen's name prefill runs before anyone has accepted —
- * a membership still pending is exactly the one it is asking about. Its sibling caller, the accept
- * handler's name write, runs just after the flip and resolves either way.
- *
- * ⚠️ **Both callers are best-effort BY DESIGN, and that is about the CALL failing, not the binding
- * being absent**: every Worker that runs these routes binds `PROFILE`. The consent pre-fill degrades
- * to an empty field, and a failed write degrades to `participantName`'s "Someone". Neither may take
- * down acceptance — being unable to store a display name is not a reason to refuse somebody entry
- * to the account they were invited to.
+ * A read that fails is logged and answers `{}`. Empty fields are a worse form, not a broken one.
  */
-async function profileForSub(env: Env, sub: string) {
-  const identity = await identityReads(env).getIdentityScopeIncludingPending(sub);
-  return identity?.profileId ? rawRpcStub('PROFILE', identity.profileId) : null;
+async function displayNames(profileId: string | undefined): Promise<{ nickname?: string; name?: string }> {
+  if (profileId === undefined) return {};
+  try {
+    return await rawRpcStub('PROFILE', profileId).readDisplayNames() ?? {};
+  } catch (e) {
+    debug('nebula-auth.worker.displayNames').warn('display-name read failed (continuing)', { profileId, error: e });
+    return {};
+  }
+}
+
+/**
+ * Open a session for each membership in `subs`: the Registry records them, then Workers KV holds
+ * their records. Answers the raw refresh tokens in the same order, which only a cookie ever holds.
+ * `linkTokenHash` is the link they spend, in the Registry's own write.
+ */
+async function openSessions(env: Env, subs: string[], operationId: string, linkTokenHash?: string): Promise<string[]> {
+  const opened = await Promise.all(subs.map(async (sub) => {
+    const raw = generateRandomString(32);
+    return { sub, raw, tokenHash: await hashString(raw) };
+  }));
+  const puts = await registry(env).recordSessions(
+    opened.map(({ sub, tokenHash }) => ({ sub, tokenHash })),
+    new Date(Date.now() + REFRESH_TOKEN_TTL * 1000).toISOString(), operationId, linkTokenHash,
+  ) as RefreshPut[];
+  await putRefreshRecords(env, puts);
+  return opened.map(({ raw }) => raw);
 }
 
 /**
@@ -198,7 +216,7 @@ function signupTicketCookie(rawTicket: string): string {
   return `${SIGNUP_TICKET_COOKIE}=${rawTicket}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SIGNUP_TICKET_TTL}`;
 }
 
-/** The ticket cookie, expired — set once it is spent so a stale one cannot linger for the next visit. */
+/** The ticket cookie, expired, for a logout. */
 function expiredSignupTicketCookie(): string {
   return `${SIGNUP_TICKET_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
 }
@@ -418,17 +436,7 @@ export async function handleMagicLinkLookup(request: Request, env: Env): Promise
   if (!lookup) return errorResponse(400, 'invalid_token', 'This link is invalid or has expired');
   // Logged after the Registry answered, so a line the lookup caused there precedes this one.
   debug('nebula-auth.worker.lookup').debug('looked up', { email: lookup.email, spent: lookup.spent });
-  let names: { nickname?: string; name?: string } = {};
-  if (lookup.acceptedSub) {
-    try {
-      names = (await (await profileForSub(env, lookup.acceptedSub))?.readDisplayNames() ?? {}) as typeof names;
-    } catch (e) {
-      // Best-effort (see `profileForSub`) — empty fields are a worse consent screen, not a broken one.
-      debug('nebula-auth.worker.lookup').warn('display-name read failed (continuing)', {
-        email: lookup.email, error: e,
-      });
-    }
-  }
+  const names = await displayNames(lookup.profileId);
   return Response.json({
     email: lookup.email,
     spent: lookup.spent,
@@ -488,21 +496,10 @@ export async function handleMagicLinkConsume(
     });
   }
 
-  // Mint N raw tokens Worker-side (only this side ever holds them), record their hashes, spend the link.
-  const refreshExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL * 1000).toISOString();
-  const minted = await Promise.all(chosen.map(async (m) => {
-    const rawRefreshToken = generateRandomString(32);
-    return { membership: m, rawRefreshToken, tokenHash: await hashString(rawRefreshToken) };
-  }));
-  const puts = await registry(env).recordSessions(
-    minted.map((x) => ({ sub: x.membership.sub, tokenHash: x.tokenHash })), refreshExpiresAt,
-    operationId, tokenHash,
-  ) as RefreshPut[];
-  await putRefreshRecords(env, puts);
-
+  const opened = await openSessions(env, chosen.map((m) => m.sub), operationId, tokenHash);
   const headers = new Headers({ 'Content-Type': 'application/json' });
-  for (const x of minted) {
-    headers.append('Set-Cookie', refreshCookie(x.membership.universeGalaxyStarId, x.rawRefreshToken));
+  for (const [i, { universeGalaxyStarId }] of chosen.entries()) {
+    headers.append('Set-Cookie', refreshCookie(universeGalaxyStarId, opened[i]!));
   }
 
   // The link's own pending membership is the one its page offered to accept.
@@ -551,8 +548,8 @@ export function selectSessionsToMint(plan: ConsumePlan): ConsumeMembership[] {
  * deletion landed in between. Without the re-read, a deletion between the Registry's answer and the
  * wake would leave a fresh Galaxy, its tearing-down flag lost with the abort, ordering a pack for a
  * galaxy with no row, outside the owner cap and past every later teardown. It is the write-then-reap
- * shape the refresh records use, at one indexed Registry read per wake. The create and both
- * acceptance writers call it. Never rejects, like the hooks it calls: by the time it runs the create
+ * shape the refresh records use, at one indexed Registry read per wake. The create and
+ * every acceptance call it. Never rejects, like the hooks it calls: by the time it runs the create
  * or acceptance has landed, so a re-read that fails is logged at error, naming the galaxy, and the
  * caller answers as it would have.
  */
@@ -580,49 +577,59 @@ export async function wakeCertificates(
 
 /**
  * Accept a membership and carry out what the Registry answered — the one helper every acceptance
- * writer calls: the link page's `POST`, Home's `accept-membership`, and the mail handler's
- * {@link acceptPersonaInvite}. On `accepted` it re-puts every
- * session's KV record with the reap, then wipes the scopes a claim's first acceptance names through
- * `hooks.teardown` before it returns: a person's request is their own, so that teardown is the first
- * call to reach those Durable Objects and places them near them, which is why it must never move into
- * the Registry or anything placed beside it. A persona's acceptance claims no scope, and its Profile
- * is placed wherever the invocation handling its mail runs, which matters to nobody. Then it wakes the certificate order of every galaxy the
- * Registry names, accepted or already ({@link wakeCertificates}). Display names are written on any
- * acceptance that landed.
- * The completion line is logged last, so a reader counts what this acceptance caused by its id.
+ * writer calls but the form that founds an account, whose membership the Registry accepts as it
+ * founds it: the link page's `POST`, Home's `accept-membership`, and the mail handler's
+ * {@link acceptPersonaInvite}.
  */
 async function settleAcceptance(
   env: Env, hooks: ScopeLifecycleHooks, sub: string, credential: AcceptanceCredential,
   body: Record<string, unknown>,
 ): Promise<AcceptanceOutcome> {
   const operationId = crypto.randomUUID();
-  const log = debug('nebula-auth.worker.acceptMembership');
   const result = await registry(env).acceptMembership(sub, { credential, operationId }) as AcceptanceOutcome;
+  if (result.outcome === 'accepted' || result.outcome === 'already-accepted') {
+    await carryOutAcceptance(env, hooks, sub, result, body, operationId);
+  } else {
+    debug('nebula-auth.worker.acceptMembership').info('not accepted', { operationId, outcome: result.outcome });
+  }
+  return result;
+}
+
+/**
+ * Carry out an acceptance the Registry has answered. On `accepted` it re-puts every session's KV
+ * record with the reap, then wipes the scopes a founding membership's first acceptance names through
+ * `hooks.teardown` before it returns: a person's request is their own, so that teardown is the first
+ * call to reach those Durable Objects and places them near them, which is why it must never move into
+ * the Registry or anything placed beside it. A persona's acceptance founds no scope, and its Profile
+ * is placed wherever the invocation handling its mail runs, which matters to nobody. Then it wakes the
+ * certificate order of every galaxy the Registry names, accepted or already
+ * ({@link wakeCertificates}), and writes the display names.
+ * The completion line is logged last, so a reader counts what this acceptance caused by its id.
+ */
+async function carryOutAcceptance(
+  env: Env, hooks: ScopeLifecycleHooks, sub: string, result: StandingAcceptance,
+  names: { nickname?: unknown; name?: unknown }, operationId: string,
+): Promise<void> {
+  const log = debug('nebula-auth.worker.acceptMembership');
   if (result.outcome === 'accepted') {
     await putRefreshRecords(env, result.sessions);
     if (result.teardown.length > 0) await hooks.teardown(result.teardown, 'creation', operationId);
   }
   // Already accepted orders too: ordering is idempotent, and a Worker that died before the wake
   // leaves nothing else to retry it. The Registry names only galaxies whose rows stand.
-  if (result.outcome === 'accepted' || result.outcome === 'already-accepted') {
-    await wakeCertificates(registry(env), hooks, result.galaxies, operationId);
-  }
-  const nickname = normalizeDisplayName(body.nickname);
-  const name = normalizeDisplayName(body.name);
-  if (nickname && (result.outcome === 'accepted' || result.outcome === 'already-accepted')) {
+  await wakeCertificates(registry(env), hooks, result.galaxies, operationId);
+  const nickname = normalizeDisplayName(names.nickname);
+  const name = normalizeDisplayName(names.name);
+  if (nickname) {
     try {
-      await (await profileForSub(env, sub))?.setDisplayNames({ nickname, ...(name ? { name } : {}) });
+      await rawRpcStub('PROFILE', result.profileId).setDisplayNames({ nickname, ...(name ? { name } : {}) });
     } catch (e) {
-      // Best-effort (see `profileForSub`): the membership is already accepted and refusing now would
-      // strand the person outside an account they agreed to join. Loud in the log, silent to them.
+      // Best-effort: the membership is already accepted, and refusing now would strand the person
+      // outside an account they agreed to join. Their byline reads "Someone" until they set a name.
       log.warn('display-name write failed (continuing)', { sub, error: e });
     }
   }
-  log.info('accepted', {
-    operationId, outcome: result.outcome,
-    ...(result.outcome === 'accepted' || result.outcome === 'already-accepted' ? { scope: result.scope } : {}),
-  });
-  return result;
+  log.info('accepted', { operationId, outcome: result.outcome, scope: result.scope });
 }
 
 /** What {@link acceptPersonaInvite} did with one message. */
@@ -634,8 +641,8 @@ export type PersonaMailOutcome =
   | { outcome: 'accepted' | 'already-accepted'; scope: string; sub: string };
 
 /**
- * Accept the invite a message to a persona's address carries: the third acceptance writer, beside
- * the link page's `POST` and Home's Accept, and through the same helper. A persona is a member
+ * Accept the invite a message to a persona's address carries: an acceptance writer beside the link
+ * page's `POST` and Home's Accept, and through the same helper. A persona is a member
  * nobody sits behind, so the Worker's mail handler presses its Accept (`docs/vision/auth.md`
  * § *A Galaxy's `.dev` Star*).
  *
@@ -704,7 +711,7 @@ async function membershipCookie(
 }
 
 /**
- * `POST /auth/accept-membership` — Home's Accept for a pending row, the second acceptance writer.
+ * `POST /auth/accept-membership` — Home's Accept for a pending row.
  * The body names the membership's scope, which picks its refresh cookie; the record behind that
  * cookie decides, never the name.
  */
@@ -733,14 +740,8 @@ export async function handlePendingMembership(request: Request, env: Env): Promi
   const card = await registry(env).getMembershipCard(resolved.record.sub) as
     { universeGalaxyStarId: string; accepted: boolean; invited?: boolean; invitedByName?: string } | null;
   if (!card) return errorResponse(404, 'not_found', 'No such membership');
-  const log = debug('nebula-auth.worker.pendingMembership');
-  let names: { nickname?: string; name?: string } = {};
-  try {
-    names = (await (await profileForSub(env, resolved.record.sub))?.readDisplayNames() ?? {}) as typeof names;
-  } catch (e) {
-    log.warn('display-name read failed (continuing)', { sub: resolved.record.sub, error: e });
-  }
-  log.debug('card answered', { sub: resolved.record.sub, scope: card.universeGalaxyStarId });
+  const names = await displayNames(resolved.record.profileId);
+  debug('nebula-auth.worker.pendingMembership').debug('card answered', { sub: resolved.record.sub, scope: card.universeGalaxyStarId });
   return Response.json({
     ...card,
     ...(names.nickname ? { nickname: names.nickname } : {}),
@@ -788,70 +789,130 @@ export async function handleHomeSummary(request: Request, env: Env): Promise<Res
   return Response.json({ groups: summaries, pending, held });
 }
 
-// ── signup (spend the ticket, claim, log in) ─────────────────────────────────────────────────────
+// ── signup: the form that founds an account ──────────────────────────────────────────────────────
 
-/** What each ticket-claim refusal tells the person, kept beside the mapping that uses it. */
-const SIGNUP_REFUSALS: Record<Exclude<TicketClaimResult, { ok: true }>['reason'], string> = {
-  invalid_ticket: 'Signup ticket is missing or expired',
-  invalid_slug: 'Invalid universe slug format',
-  invalid_app_slug: 'Invalid app slug format',
-  reserved_slug: 'That name is reserved',
-  slug_taken: 'That name is already claimed',
-};
+/** The names the signup form asks for, and what each says when it is blank. Every one is needed. */
+const SIGNUP_NAMES = {
+  nickname: 'Type a nickname.',
+  accountName: 'Type a name for your account.',
+  appName: 'Type a name for your app.',
+} as const;
+
+/** What a browser hears when its ticket has expired, was ended, or founded an account since deleted. */
+const SIGNUP_TICKET_GONE = 'Your account may already exist. Sign in to check, or ask for a new link.';
+
+type SignupRefusal = Exclude<TicketClaimResult, { ok: true }>;
+
+/** What an address no host can spell says beside its field. */
+const UNUSABLE_ADDRESS =
+  `An address has up to ${MAX_SLUG_LENGTH} lowercase letters, numbers and single hyphens, and starts and ends with a letter or number.`;
 
 /**
- * The fallback signup page's claim: spend the signup ticket, claim the universe and its first app,
- * mint the session.
- *
- * ⚠️ **No link is sent and no address is read from the body.** The ticket the browser presents was
- * issued minutes ago to a click on mail that reached this address, so the mailbox is already proved
- * and the registry derives the claimer from the ticket row. `slug` and `appSlug`, the account and
- * its first app, are the only things the caller supplies, and the only things they may choose.
- *
- * The membership is minted UNACCEPTED like every other one — Home's consent card is what takes it up —
- * so the cookie set here grants nothing until its holder consents.
+ * What each refusal answers with: its status, the words the signup page shows, and the `field` of the
+ * form they are about, where they are about one. `shown` is the email the form showed, and `host` the
+ * account a refusal names, `northwind-traders.lumenize.dev`. It does not compile without an entry for
+ * every reason the Registry gives.
  */
-export async function handleSignupClaim(request: Request, env: Env): Promise<Response> {
-  const rawTicket = cookiesOf(request.headers.get('Cookie') || '').find((c) => c.name === SIGNUP_TICKET_COOKIE)?.value;
-  if (!rawTicket) return errorResponse(401, 'invalid_ticket', 'No signup ticket provided');
+const SIGNUP_REFUSALS: Record<SignupRefusal['reason'], {
+  status: number; field?: 'slug' | 'appSlug'; words: (d: { shown: string; host: string }) => string;
+}> = {
+  invalid_ticket: { status: 403, words: () => SIGNUP_TICKET_GONE },
+  wrong_email: { status: 409, words: ({ shown }) => `This page was for ${shown}, and you've since opened a link for another email.` },
+  already_founded: { status: 409, field: 'slug', words: ({ host }) => `You already have ${host}.` },
+  already_yours: { status: 409, field: 'slug', words: () => 'You already have this account.' },
+  slug_taken: { status: 409, field: 'slug', words: () => 'Someone else already has that address. Choose another.' },
+  invalid_slug: { status: 400, field: 'slug', words: () => UNUSABLE_ADDRESS },
+  invalid_app_slug: { status: 400, field: 'appSlug', words: () => UNUSABLE_ADDRESS },
+  reserved_slug: { status: 400, field: 'slug', words: () => 'Lumenize keeps that address for itself. Choose another.' },
+  galaxy_cap: { status: 403, words: () => GALAXY_CAP_MESSAGE },
+};
 
-  let slug: unknown;
-  let appSlug: unknown;
-  try { ({ slug, appSlug } = await request.json() as { slug?: unknown; appSlug?: unknown }); } catch { /* handled below */ }
-  if (typeof slug !== 'string' || slug.length === 0) {
-    return errorResponse(400, 'invalid_request', 'Missing slug');
+/** The signup ticket a request's browser holds, hashed, or `undefined` when it holds none. */
+async function signupTicketHash(request: Request): Promise<string | undefined> {
+  const ticket = cookiesOf(request.headers.get('Cookie') || '').find((c) => c.name === SIGNUP_TICKET_COOKIE)?.value;
+  return ticket ? hashString(ticket) : undefined;
+}
+
+/**
+ * `POST /auth/signup-ticket/read` — whose account the signup form will found: the email the browser's
+ * ticket proves, and the nickname that person already has. The ticket's cookie is hidden from the
+ * page, so without this the form could not show the email or send it. Writes nothing.
+ */
+export async function handleSignupTicketRead(request: Request, env: Env): Promise<Response> {
+  const ticketHash = await signupTicketHash(request);
+  if (!ticketHash) return errorResponse(401, 'invalid_ticket', SIGNUP_TICKET_GONE);
+  const ticket = await registry(env).readSignupTicket(ticketHash) as ReturnType<AuthRegistry['readSignupTicket']>;
+  if (!ticket) return errorResponse(403, 'invalid_ticket', SIGNUP_TICKET_GONE);
+  const { nickname } = await displayNames(ticket.profileId);
+  return Response.json({ email: ticket.email, ...(nickname ? { nickname } : {}) });
+}
+
+/**
+ * `POST /auth/signup` — the form that founds an account and its first app, by the ticket in the
+ * browser's cookie. The body names the email the form showed, the nickname, and a name and an address
+ * for the account and for the app. The Registry founds the account for the ticket's own email and
+ * accepts its membership in the same call, so nothing waits on Home and no second letter is sent.
+ *
+ * **The work finishes even when the browser has gone,** which is what `waitUntil` is for: Cloudflare
+ * cancels a request's work when its browser disconnects. It is imported from `cloudflare:workers`,
+ * since the route table is compiled once and has no request's context.
+ */
+export async function handleSignup(request: Request, env: Env, hooks: ScopeLifecycleHooks): Promise<Response> {
+  const ticketHash = await signupTicketHash(request);
+  if (!ticketHash) return errorResponse(401, 'invalid_ticket', SIGNUP_TICKET_GONE);
+
+  const body = await readJsonBody(request);
+  const text = (field: string) => (typeof body[field] === 'string' ? body[field].trim() : '');
+  if (!text('email')) return errorResponse(400, 'invalid_request', 'Missing email');
+  for (const [field, words] of Object.entries(SIGNUP_NAMES)) {
+    if (!text(field)) return errorResponse(400, 'missing_name', words, { field });
   }
 
-  const ticketHash = await hashString(rawTicket);
-  // `appSlug` goes through unchecked: the Registry's refusal is the one the direct claim gives too.
-  const claimed = await registry(env).claimUniverseWithTicket(ticketHash, slug, appSlug) as TicketClaimResult;
+  const founding = foundAccount(env, hooks, ticketHash, {
+    email: text('email'), nickname: text('nickname'),
+    slug: text('slug'), accountName: text('accountName'), appSlug: text('appSlug'), appName: text('appName'),
+  });
+  // Its failure is answered below, by the router, so this copy reports none.
+  waitUntil(founding.catch(() => {}));
+  return founding;
+}
+
+/**
+ * Found the account, then do what founding owes, each step after the one it depends on. A failure
+ * after the Registry's call leaves an account that stands, and the same form sent again does every
+ * step but the teardown.
+ */
+async function foundAccount(
+  env: Env, hooks: ScopeLifecycleHooks, ticketHash: string,
+  form: { email: string; nickname: string; slug: string; accountName: string; appSlug: string; appName: string },
+): Promise<Response> {
+  const operationId = crypto.randomUUID();
+  const { slug, appSlug, email } = form;
+  const claimed = await registry(env).claimUniverseWithTicket(ticketHash, { slug, appSlug, email, operationId }) as TicketClaimResult;
   if (!claimed.ok) {
-    // The registry answers with a REASON, not a status — an HTTP code is this side's business, and
-    // `SIGNUP_REFUSALS` does not compile without a message for every reason (`raw-comm.md`).
-    const status = claimed.reason === 'slug_taken' ? 409
-      : claimed.reason === 'invalid_ticket' ? 403
-        : 400;
-    return errorResponse(status, claimed.reason, SIGNUP_REFUSALS[claimed.reason]);
+    const { ok, reason, ...details } = claimed;
+    const host = 'account' in claimed ? new URL(hostOrigin({ kind: 'scope', scope: claimed.account }, deploymentOrigin(env))).host : '';
+    const { status, field, words } = SIGNUP_REFUSALS[reason];
+    return errorResponse(status, reason, words({ shown: email, host }), { ...details, ...(field ? { field } : {}) });
   }
 
-  const rawRefreshToken = generateRandomString(32);
-  const puts = await registry(env).recordSessions(
-    [{ sub: claimed.sub, tokenHash: await hashString(rawRefreshToken) }],
-    new Date(Date.now() + REFRESH_TOKEN_TTL * 1000).toISOString(),
-    crypto.randomUUID(),
-  ) as RefreshPut[];
-  await putRefreshRecords(env, puts);
+  // Everything below names the account and app the Registry answered with, never the form's: a form
+  // sent again may carry an address edited since.
+  const { sub, galaxy, acceptance } = claimed;
+  const account = acceptance.scope;
+  const [refreshToken] = await openSessions(env, [sub], operationId);
+  await carryOutAcceptance(env, hooks, sub, acceptance, { nickname: form.nickname }, operationId);
+  // After the teardown just above, which would wipe them.
+  await Promise.all([
+    hooks.holdName({ instanceName: account, tier: 'universe' }, { name: form.accountName, sub }, operationId),
+    hooks.holdName({ instanceName: galaxy, tier: 'galaxy' }, { name: form.appName, sub }, operationId),
+  ]);
+  debug('nebula-auth.worker.signup').info('signed up', { operationId, outcome: acceptance.outcome, account, galaxy });
 
-  const headers = new Headers();
-  headers.append('Set-Cookie', refreshCookie(claimed.universeGalaxyStarId, rawRefreshToken));
-  // The ticket is spent server-side; expire the browser's copy too so a stale one cannot ride along
-  // to a later visit and read as live.
-  headers.append('Set-Cookie', expiredSignupTicketCookie());
-  headers.set('Content-Type', 'application/json');
-  return new Response(
-    JSON.stringify({ scope: claimed.universeGalaxyStarId, redirect: PLATFORM_PAGES.arrival }),
-    { status: 200, headers },
-  );
+  // The ticket's cookie stays, since a second press needs it.
+  return Response.json({ account, app: parseId(galaxy).galaxy }, {
+    headers: { 'Set-Cookie': refreshCookie(account, refreshToken!) },
+  });
 }
 
 // ── coming-soon (demand signal for an unbuilt surface) ───────────────────────────────────────────
@@ -1085,7 +1146,8 @@ export async function handleRefreshToken(request: Request, env: Env): Promise<Re
  * `POST /auth/logout` — end every session the browser's cookies name (§ *Logging out* in the task
  * that built it). Every refresh cookie the request carries is expired, which costs no Registry read;
  * the revocations are bounded at {@link RESOLVE_BOUND}, and a truncation is logged at warn. With
- * `everywhere`, every session of each address those cookies name ends, on every device.
+ * `everywhere`, every session of each address those cookies name ends, on every device. The signup
+ * ticket this browser holds ends too, whether or not a refresh cookie came with it.
  *
  * ⚠️ **A DERIVED session never reaches here.** This call ends every cookie it receives, so from a
  * derived session it would end the ORIGINATOR's: an impersonated client holds no refresh cookie of
@@ -1104,14 +1166,16 @@ export async function handleLogout(request: Request, env: Env): Promise<Response
   for (const { name } of cookiesOf(cookieHeader)) {
     if (name.startsWith(REFRESH_COOKIE_PREFIX)) headers.append('Set-Cookie', expiredRefreshCookie(name.slice(REFRESH_COOKIE_PREFIX.length)));
   }
+  const ticketHash = await signupTicketHash(request);
+  if (ticketHash) headers.append('Set-Cookie', expiredSignupTicketCookie());
   const all = refreshCookies(cookieHeader);
   if (all.length > RESOLVE_BOUND) log.warn('truncated', { operationId, received: all.length, bound: RESOLVE_BOUND });
   const hashes = await Promise.all(all.slice(0, RESOLVE_BOUND).map((c) => hashString(c.token)));
   let subs: string[] = [];
   try {
-    // A request with no refresh cookie has nothing to revoke, so it never wakes the singleton.
-    if (hashes.length > 0) {
-      ({ subs } = await registry(env).logoutSessions(hashes, everywhere === true, operationId) as { subs: string[] });
+    // A request with neither cookie has nothing to end, so it never wakes the singleton.
+    if (hashes.length > 0 || ticketHash) {
+      ({ subs } = await registry(env).logoutSessions(hashes, everywhere === true, operationId, ticketHash) as { subs: string[] });
     }
   } catch (err) {
     log.warn('revoke failed (continuing)', { operationId, error: err });

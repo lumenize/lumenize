@@ -1,14 +1,15 @@
 <script setup lang="ts">
 /**
- * The data-use notice — one component, rendered at both placements.
+ * The data-use notice — one component, wherever it is shown.
  *
- * It appears where a person COMMITS to something: the self-signup consent modal (directly under
- * "Only accept if you initiated this signup"), and the universe page's create-app form. Not on a login page —
+ * It appears where a person COMMITS to something: the signup form, the self-signup consent modal
+ * (directly under "Only accept if you initiated this signup"), and the universe page's create-app
+ * form. Not on a login page —
  * an Account or App owner owns their own tenants' data relationship, and a per-tenant notice is
  * theirs to write, not ours to impose.
  *
  * ⚠️ **Informational, and it stores nothing.** There is no checkbox here and no recorded consent:
- * the modal's checkbox acknowledges the "only accept if" warning above it, and nothing about this
+ * the consent modal's checkbox acknowledges the "only accept if" warning above it, and nothing about this
  * notice is written anywhere. Adding a recorded consent would be schema and ceremony for something
  * that gates nothing — the time to build it is when a customer requires it.
  *

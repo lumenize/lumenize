@@ -14,7 +14,8 @@
  * account who holds what an admin granted them and no dominion.
  */
 
-import { mesh } from '@lumenize/mesh';
+import { mesh, rawRpc } from '@lumenize/mesh';
+import type { HeldName } from '@lumenize/mesh/auth';
 import { debug } from '@lumenize/debug';
 import { ScopedMeshDO } from '@lumenize/mesh';
 import { Resources } from '@lumenize/resources';
@@ -55,5 +56,15 @@ export class Universe extends ScopedMeshDO implements ResourcesHost {
    */
   get resourcesResults(): ResourcesResults {
     return this.#resources.results;
+  }
+
+  /**
+   * Keep the name its founder typed for this account on the signup form — the auth layer's `holdName`
+   * hook. `@rawRpc()`, never `@mesh()`: any member could otherwise leave a name for another to save
+   * as theirs.
+   */
+  @rawRpc()
+  holdName(held: HeldName): void {
+    this.#resources.holdName(held);
   }
 }

@@ -1,13 +1,14 @@
 /**
- * One logout ends every session the browser's cookies name, and acceptance has exactly two writers.
+ * One logout ends every session the browser's cookies name, and only an Accept accepts.
  *
  *  - **The logout is the symmetric twin of mint-all.** One consume set a cookie per membership of the
  *    address; one logout ends all of them, so "log out" on a shared machine means "not still signed
  *    in over there". `everywhere` widens it to every session of each address those cookies name, on
  *    every device — what someone who lost a laptop needs.
- *  - **The writer story, whole.** The link page's `POST` and Home's `accept-membership` both write
- *    `acceptedAt`, through the Registry's one method; a plain login's consume, the page's lookup and
- *    the refresh do not. Each arm is asserted separately, because one "acceptance works" test passes
+ *  - **What writes `acceptedAt` and what does not.** The link page's `POST` and Home's
+ *    `accept-membership` both do, through the Registry's one method; a plain login's consume, the
+ *    page's lookup and the refresh do not. The signup form also does, and
+ *    `founding-an-account.test.ts` holds that; `persona-mail.test.ts` holds the mail handler's. Each arm is asserted separately, because one "acceptance works" test passes
  *    while another arm quietly also writes.
  *
  * In-lane because each arm's observable is a Registry row; the `/live` scenarios drive the same
@@ -114,7 +115,7 @@ describe('one logout ends every session the browser\'s cookies name', () => {
   });
 });
 
-describe('acceptance has two writers: the link page and Home', () => {
+describe('an Accept on the link page or on Home accepts, and nothing else here does', () => {
   it('an invite page\'s Accept: YES', async () => {
     const u = uni();
     const admin = await foundUniverse(SELF, u, addr());

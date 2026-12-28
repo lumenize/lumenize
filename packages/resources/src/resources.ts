@@ -39,10 +39,10 @@ import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { NebulaClient } from './nebula-client';
 import { getParserValidatorFacet } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
-import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
+import type { HeldName, InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
 import { isAgentSub, toRecordedClaims, InvalidArgumentError, createQuotaExceededError, createTimeoutError } from '@lumenize/mesh/client';
 import type { NodeGrant, OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
-import { ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, ANYONE, buildOrgTreeView, checkSlugUniqueness, getNodeAncestors, getNodeDescendants, isPermissionTier, isV4Uuid, nodeOf, profileIdInTree, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
+import { ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, ANYONE, buildOrgTreeView, checkSlugUniqueness, getNodeAncestors, getNodeDescendants, nameOfAbout, isPermissionTier, isV4Uuid, nodeOf, profileIdInTree, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
 import type { TreeChange } from './org-tree';
 import { AS_LATEST_COLUMNS, END_OF_TIME, LATEST_ROW_SQL, metaOfRow, MOMENT_SHAPE, OLDEST_MOMENT_KEY, ORG_NODE_TYPE, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
@@ -542,6 +542,13 @@ export interface ResourcesRequests {
    * with `OntologyStaleError` naming the version that replaced the run.
    */
   installOntologyVersion(row: OntologyVersionRow): Promise<InstallOntologyVersionAnswer>;
+  /**
+   * The name the caller typed for this scope on the signup form, until this scope has one, and
+   * `undefined` otherwise. It is held for one membership ({@link Resources.holdName}), so anyone
+   * else is answered `undefined` too, an admin of the scope included. The page that asks saves it as
+   * that person's own write. It names no type, so it takes no ontology version.
+   */
+  heldName(): string | undefined;
 }
 
 /** One file a page asks to read: the resource that holds it, and the file's id or its display copy's. */
@@ -646,6 +653,9 @@ const ASK_BOUND_MS = 10_000;
 const FAILING_ROW_CAP = 1_000;
 const rowKey = (version: string) => `ontology:${version}`;
 
+/** Where {@link Resources.holdName} keeps the name typed for this scope at signup, until it has one. */
+const HELD_NAME_KEY = 'resources:heldName';
+
 /**
  * Every table and storage key the plane's parts own, which a wipe drops before rebuilding them:
  * `Snapshots`, which holds the org tree's nodes with every other resource, and `Subscriptions`.
@@ -659,7 +669,7 @@ const rowKey = (version: string) => `ontology:${version}`;
  * matches the set exactly: a table a part adds reds it until someone decides whether it goes here.
  */
 const PLANE_TABLES = ['Subscriptions', 'Snapshots'] as const;
-const PLANE_KEYS = [OLDEST_MOMENT_KEY] as const;
+const PLANE_KEYS = [OLDEST_MOMENT_KEY, HELD_NAME_KEY] as const;
 
 /** What an index covers, as its `CREATE INDEX` says it: the text from its table on, which `sqlite_master` keeps as written. */
 function indexBody(createSql: string): string {
@@ -1154,7 +1164,23 @@ export class Resources {
         this.#closeConnections(this.#wipe());
       },
       installOntologyVersion: (row) => this.#installForInstaller(row),
+      heldName: () => {
+        const held = this.#ctx.storage.kv.get<HeldName>(HELD_NAME_KEY);
+        return held !== undefined && held.sub === this.#lmz().callContext.originAuth?.claims?.sub ? held.name : undefined;
+      },
     };
+  }
+
+  /**
+   * Keep the name someone typed for this scope on the signup form until this scope has one. That
+   * page holds no access token, and a name's record says who typed it, so the first page here that
+   * runs as `held.sub` asks for it ({@link ResourcesRequests.heldName}) and saves it itself. Keeps
+   * nothing where `_About` already has a name. Host code calls it in-process; it is on neither
+   * surface a host hands the wire.
+   */
+  holdName(held: HeldName): void {
+    if (nameOfAbout(this.#snapshots.latestRow(ABOUT_ID)?.value)) return;
+    this.#ctx.storage.kv.put(HELD_NAME_KEY, held);
   }
 
   /**
@@ -3386,8 +3412,13 @@ export class Resources {
    * next batch, which its next subscribe or connection sends. `change` is the tree's report of a
    * write to a node, which says whether the write changed the tree's shape, and names the `sub` of
    * a grant it set or removed.
+   *
+   * A commit that names this scope also drops the name {@link holdName} keeps, first and in the
+   * commit's own task.
    */
   #announce(mutations: Map<string, Snapshot>, change?: TreeChange): void {
+    // This scope has a name now, so a held one is over for good, whoever saved which.
+    if (nameOfAbout(mutations.get(ABOUT_ID)?.value)) this.#ctx.storage.kv.delete(HELD_NAME_KEY);
     const moment = mutations.values().next().value?.meta.validFrom;
     try {
       if (moment) {

@@ -425,6 +425,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
   const UNGATED: Record<string, string> = {
     unsubscribeCurrentSubscribers: 'a stale page must still be able to drop its row',
     resetDevData: 'checks dominion over its host itself, and names no type',
+    heldName: 'answers one name to the one membership it is held for, and names no type',
     installOntologyVersion: 'admits only the installer, and is what changes the version',
   };
   it('every member of the door is gated, or says why not', async () => {

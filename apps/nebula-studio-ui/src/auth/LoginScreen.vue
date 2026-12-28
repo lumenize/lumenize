@@ -27,6 +27,7 @@ import { parseHost, deploymentOriginOfPage } from '@lumenize/mesh/client';
 import ConsentModal from './ConsentModal.vue';
 import AddressFields from './AddressFields.vue';
 import { pendingFor } from './home-logic';
+import { post, UNREACHABLE } from './post';
 
 const returnTo = pageQuery('login', 'return_to');
 
@@ -76,7 +77,7 @@ async function acceptPending(names: { nickname: string; name?: string }) {
     if (!resp.ok) { error.value = body.error_description ?? 'Could not accept that. Try again.'; consent.value = undefined; return; }
     leaveTo(returnTo!);
   } catch {
-    error.value = 'Could not reach the server. Try again.';
+    error.value = UNREACHABLE;
   } finally {
     accepting.value = false;
   }
@@ -90,14 +91,6 @@ const creating = ref(pageQuery('login', 'create') !== undefined);
 const busy = ref(false);
 const sent = ref(false);
 const error = ref('');
-
-async function post(path: string, body: unknown): Promise<Response> {
-  return fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-}
 
 async function submit() {
   error.value = '';
@@ -118,7 +111,7 @@ async function submit() {
     }
     sent.value = true;
   } catch {
-    error.value = 'Could not reach the server. Try again.';
+    error.value = UNREACHABLE;
   } finally {
     busy.value = false;
   }
