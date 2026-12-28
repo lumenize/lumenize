@@ -30,7 +30,7 @@
 import assert from 'node:assert/strict';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
-import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, CONSOLE_401 } from '../lib/browser';
 import { sharedApp } from '../lib/shared-app';
 
 export const needsContainer = false;
@@ -78,10 +78,7 @@ export async function run(stack: DevStack): Promise<void> {
       ],
       `expected exactly the three session probes' 401s, got ${JSON.stringify(inst.failedRequests)}`,
     );
-    // The status text is the protocol's: HTTP/1.1 locally sends "Unauthorized", and a deployed
-    // Worker answering over HTTP/2 sends none, so Chrome prints "401 ()".
-    const line = /^Failed to load resource: the server responded with a status of 401 \((Unauthorized)?\)$/;
-    assert.ok(inst.consoleErrors.length === 3 && inst.consoleErrors.every((l) => line.test(l)),
+    assert.ok(inst.consoleErrors.length === 3 && inst.consoleErrors.every((l) => CONSOLE_401.test(l)),
       `expected only the browser's line for each 401, got ${JSON.stringify(inst.consoleErrors)}`);
     console.error('  ✓ limb 3 — each page cost exactly its session probe');
   } finally {

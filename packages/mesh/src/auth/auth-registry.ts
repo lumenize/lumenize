@@ -14,10 +14,11 @@
  *   executeScopeDeletion / issueInvites, each handed the call's verified claims, which it checks and
  *   records.
  * - **Worker token layer (raw RPC)**: requestMagicLink / lookupLink / consumeLink / recordSessions /
- *   acceptMembership / currentRefreshRecords / getScopeSummary / logoutSessions / setIdentityAdmin /
+ *   acceptMembership / currentSessions / getScopeSummary / logoutSessions / setIdentityAdmin /
  *   getIdentityScope (the mint's authorization read, accepted-only) /
  *   getAcceptedSubAt (who holds a persona's address at its Star, accepted-only) /
- *   readSignupTicket / claimUniverseWithTicket (the form that founds an account) — the login channel
+ *   requestSignupLink / tradeLinkForTicket / tradeSessionForTicket / readSignupTicket /
+ *   endSignupTicket / claimUniverseWithTicket (the form that founds an account) — the login channel
  *   and the refresh-token lifecycle. The Worker generates the raw refresh token (cookie) and passes only its
  *   hash; this DO writes the index.
  *
@@ -40,9 +41,10 @@ import {
 } from './types';
 import type {
   AccessEntry, EmailMessage, InviteMintResult, InviteeError, InviteeMintResult,
-  ConsumeMembership, ConsumePlan, EmailScopes, InviteeRequest, InvitedByStamp, MagicLinkPurpose, LinkLookup,
+  ConsumeMembership, ConsumePlan, EmailScopes, InviteeRequest, InvitedByStamp, MagicLinkPurpose, LinkLookup, LinkRefusal,
+  SignupTicketView, TicketRefusal,
   ScopeNode, ScopeSummary, Tier,
-  AuthClaims, RefreshTokenKV, SessionRecord,
+  AuthClaims, CurrentSession, RefreshTokenKV, SessionCookie, SessionRecord,
   AcceptanceCredential, AcceptanceOutcome, RefreshPut, ScopeTarget,
 } from './types';
 import { parseId, isValidSlug, isPlatformScope, hasDominionOver, descendantRange } from './parse-id';
@@ -93,6 +95,25 @@ function universeSlugRefusal(slug: string): 'invalid_slug' | 'reserved_slug' | u
 function appSlugRefusal(appSlug: unknown): 'invalid_app_slug' | undefined {
   return typeof appSlug === 'string' && isValidSlug(appSlug) ? undefined : 'invalid_app_slug';
 }
+
+/** What a `MagicLinks` row says to the methods that take its token. */
+interface StoredLink { email: string; scope?: string; purpose: MagicLinkPurpose; returnTo?: string; spent: boolean }
+
+/** A page that takes a link's token. */
+type LinkPage = 'magicLink' | 'signup';
+
+const SIGN_IN = { page: 'magicLink', letter: 'magic-link', failed: "We couldn't send your sign-in email. Try again." } as const;
+
+/**
+ * What a link of each purpose is for: the one page that takes it, and the letter it goes in, with what
+ * the page that asked shows when the send failed. An invite's letter is its own (`invite-entry.ts`).
+ */
+const LINKS = {
+  login: SIGN_IN,
+  claim: SIGN_IN,
+  invite: { page: 'magicLink' },
+  signup: { page: 'signup', letter: 'signup', failed: "We couldn't send your sign-up email. Try again." },
+} as const satisfies Record<MagicLinkPurpose, { page: LinkPage; letter?: EmailMessage['type']; failed?: string }>;
 
 /** One affected scope in a scope-deletion plan — enough for the client to teardown the right DOs. */
 export interface AffectedScope {
@@ -613,7 +634,7 @@ export class AuthRegistry extends DurableObject {
       if (this.#resumeClaimIfOwner(slug, lc, link, this.#scopeHome(slug, origin))) {
         // Deliver it exactly as a first claim does, awaited, so neither the answer nor its timing
         // tells a resume from an original, and a failed send fails both the same way.
-        return this.#deliverMagicLink(link.rawToken, lc, slug, origin);
+        return this.#deliverMagicLink(link.rawToken, lc, slug, origin, 'claim');
       }
       throw new RegistryError(409, 'slug_taken', `Universe "${slug}" is already claimed`);
     }
@@ -646,7 +667,7 @@ export class AuthRegistry extends DurableObject {
     });
     log.info('Universe claimed', { email: lc, sub, universe: slug, galaxy, devStar: `${galaxy}.dev` });
 
-    return this.#deliverMagicLink(link.rawToken, lc, slug, origin);
+    return this.#deliverMagicLink(link.rawToken, lc, slug, origin, 'claim');
   }
 
   /**
@@ -662,27 +683,49 @@ export class AuthRegistry extends DurableObject {
   }
 
   /**
-   * Issue a signup ticket for an address whose mailbox was just proved.
-   *
-   * Called from the consume when the plan resolves to zero memberships: the person is new, so there
-   * is nothing to enter and nowhere to send them but the signup form. The ticket is what lets that
-   * form found an account without a second email.
-   *
-   * Returns the RAW ticket — the only time it exists in plaintext, exactly as the magic-link and
-   * invite channels do. The caller puts it in a short-lived cookie and never stores it.
+   * Write the signup ticket `ticketHash` for an address something has just proved. The Worker makes
+   * the ticket and sends its hash, so a caller here checks its proof and writes with no `await`
+   * between: a logout "everywhere" that ends an email's tickets can then never see one written after
+   * it by a proof it cancelled.
    */
-  async issueSignupTicket(email: string, spendTokenHash?: string): Promise<string> {
-    const rawTicket = generateRandomString(32);
-    const ticketHash = await hashString(rawTicket);
-    const expiresAt = new Date(Date.now() + SIGNUP_TICKET_TTL * 1000).toISOString();
+  #writeTicket(lcEmail: string, ticketHash: string, proof: 'signup-link' | 'login-link' | 'session'): void {
     this.ctx.storage.sql.exec(
       'INSERT OR REPLACE INTO SignupTickets (ticketHash, email, expiresAt) VALUES (?, ?, ?)',
-      ticketHash, normalizeEmail(email), expiresAt,
+      ticketHash, lcEmail, new Date(Date.now() + SIGNUP_TICKET_TTL * 1000).toISOString(),
     );
-    // The link that proved the address is spent once its ticket exists, so a replay issues no second.
-    if (spendTokenHash) this.#spendLink(spendTokenHash);
-    debug('nebula-auth.Registry.signup.ticketIssued').info('Signup ticket issued', { email: normalizeEmail(email) });
-    return rawTicket;
+    debug('nebula-auth.Registry.signup.ticketIssued').info('Signup ticket issued', { email: lcEmail, proof });
+  }
+
+  /**
+   * Trade a signup link for a ticket, whatever the email already holds. It takes no other kind of
+   * link, so a sign-in link or an invitation is never spent on founding an account. The link stays
+   * live, because some mail systems open a link to check it; it ends with its thirty minutes, or when
+   * an account is founded for its email. Nothing but the ticket is written: the email counts as proved
+   * once its account is founded, and nobody is signed in.
+   */
+  tradeLinkForTicket(tokenHash: string, ticketHash: string): SignupTicketView | TicketRefusal {
+    const link = this.#linkFor('signup', tokenHash);
+    if (!link) return { refused: 'invalid_token' };
+    if (link === 'elsewhere') return { refused: 'not_a_signup_link' };
+    this.#writeTicket(link.email, ticketHash, 'signup-link');
+    return this.#ticketView(link.email);
+  }
+
+  /**
+   * Trade a session for a ticket for its own email: the refresh cookie the caller names by `scope`.
+   * A membership nobody has accepted yet will do, since its cookie also came from a link to that
+   * mailbox, and it stays unaccepted.
+   *
+   * ⚠️ **A session someone else opened is refused, by its record's `actor`.** A ticket has no place for
+   * an actor, so an account founded through a persona's session would name the persona alone. The
+   * check decides what to issue, as the impersonation mint's does, and never what a call may do.
+   */
+  tradeSessionForTicket(cookie: SessionCookie, ticketHash: string): SignupTicketView | TicketRefusal {
+    const session = this.#sessionOf(cookie);
+    if (!session) return { refused: 'no_session' };
+    if (session.record.actor) return { refused: 'opened_by_another' };
+    this.#writeTicket(session.email, ticketHash, 'session');
+    return this.#ticketView(session.email);
   }
 
   /** The ticket behind a hash, or `null` for an unknown or expired one: both buy nothing. */
@@ -697,16 +740,38 @@ export class AuthRegistry extends DurableObject {
     };
   }
 
-  /**
-   * What the signup form shows about the ticket its browser holds: the email it proves, and the
-   * Profile to read a nickname from, for an email with an accepted membership. Writes nothing.
-   * `null` for an unknown or expired ticket.
-   */
-  readSignupTicket(ticketHash: string): { email: string; profileId?: string } | null {
+  /** What the signup page is told about the ticket its browser holds, or `null` for an unknown or
+   *  expired one. Writes nothing. */
+  readSignupTicket(ticketHash: string): SignupTicketView | null {
     const ticket = this.#ticketRow(ticketHash);
-    if (!ticket) return null;
-    const accepted = this.#membershipsForAddress(ticket.email).find((m) => m.accepted);
-    return { email: ticket.email, ...(accepted ? { profileId: accepted.profileId } : {}) };
+    return ticket && { ...this.#ticketView(ticket.email), ...(ticket.made ? { made: true } : {}) };
+  }
+
+  /** The {@link SignupTicketView} of a ticket for `lcEmail` that has founded nothing yet. */
+  #ticketView(lcEmail: string): SignupTicketView {
+    const accepted = this.#membershipsForAddress(lcEmail).find((m) => m.accepted);
+    return {
+      email: lcEmail, accounts: this.#accountsFoundedBy(lcEmail),
+      ...(accepted ? { profileId: accepted.profileId } : {}),
+    };
+  }
+
+  /**
+   * The accounts an email founded itself, oldest first: the universes where it holds an accepted admin
+   * membership that nobody invited it to. An admin its founder invited has founded nothing. Neither
+   * has a tenant, whose membership sits at a Star, nor the superuser, whose sits at the platform root.
+   */
+  #accountsFoundedBy(lcEmail: string): string[] {
+    return this.#sql`
+      SELECT m.universeGalaxyStarId AS scope FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
+      WHERE e.email = ${lcEmail} AND m.scopeAdmin = 1 AND m.invitedBySub IS NULL AND m.acceptedAt IS NOT NULL
+        AND instr(m.universeGalaxyStarId, '.') = 0 AND m.universeGalaxyStarId <> ${PLATFORM_SCOPE}
+      ORDER BY m.createdAt, m.universeGalaxyStarId`.map((r) => r.scope as string);
+  }
+
+  /** End the ticket a browser holds, for a person who wants to sign up with another email. */
+  endSignupTicket(ticketHash: string): void {
+    this.ctx.storage.sql.exec('DELETE FROM SignupTickets WHERE ticketHash = ?', ticketHash);
   }
 
   /**
@@ -754,11 +819,7 @@ export class AuthRegistry extends DurableObject {
     if (refusal) return { ok: false, reason: refusal };
     if (!this.checkSlugAvailable(slug)) {
       // Theirs only if they founded it: an invited member is told what a stranger is.
-      const founded = this.#sql`
-        SELECT 1 FROM Memberships m JOIN Emails e ON e.emailId = m.emailId
-        WHERE e.email = ${lc} AND m.universeGalaxyStarId = ${slug}
-          AND m.scopeAdmin = 1 AND m.invitedBySub IS NULL AND m.acceptedAt IS NOT NULL`;
-      return founded.length > 0
+      return this.#accountsFoundedBy(lc).includes(slug)
         ? { ok: false, reason: 'already_yours', account: slug }
         : { ok: false, reason: 'slug_taken' };
     }
@@ -871,7 +932,7 @@ export class AuthRegistry extends DurableObject {
       // awaiting it would make the answer's TIMING recover the bit its identical body hides.
       // `#deliverMagicLink` logs a failed send itself, and the catch keeps it from going unhandled.
       if (this.#resumeClaimIfOwner(universeGalaxyStarId, lc, link, this.#scopeHome(universeGalaxyStarId, origin))) {
-        void this.#deliverMagicLink(link.rawToken, lc, universeGalaxyStarId, origin).catch(() => {});
+        void this.#deliverMagicLink(link.rawToken, lc, universeGalaxyStarId, origin, 'claim').catch(() => {});
       }
       throw new RegistryError(409, 'slug_taken', `Star "${universeGalaxyStarId}" is already claimed`);
     }
@@ -890,7 +951,7 @@ export class AuthRegistry extends DurableObject {
     });
     log.info('Star claimed', { email: lc, sub, star: universeGalaxyStarId });
 
-    return this.#deliverMagicLink(link.rawToken, lc, universeGalaxyStarId, origin);
+    return this.#deliverMagicLink(link.rawToken, lc, universeGalaxyStarId, origin, 'claim');
   }
 
   /**
@@ -1072,6 +1133,15 @@ export class AuthRegistry extends DurableObject {
     // so any divergence here is an oracle telling a stranger what an address reaches. The platform
     // membership used to be minted on THIS path; it now rides the consume, behind mailbox proof.
     return this.#createMagicLinkAndSend(lc, 'login', origin, returnTo);
+  }
+
+  /**
+   * Mail a signup link, which opens the form that founds an account. It mints nothing and reads
+   * nothing about the address, as {@link requestMagicLink} does not, so the answer is the same for a
+   * stranger, a member and a configured bootstrap address.
+   */
+  async requestSignupLink(email: string, origin: string): Promise<{ message: string; magicLinkUrl?: string }> {
+    return this.#createMagicLinkAndSend(email, 'signup', origin);
   }
 
   /**
@@ -1316,19 +1386,23 @@ export class AuthRegistry extends DurableObject {
     }));
   }
 
-  /** A link row the token names, or `null` for an unknown, expired or cancelled one. */
-  #linkRow(tokenHash: string): {
-    email: string; scope?: string; purpose: MagicLinkPurpose; returnTo?: string; spent: boolean;
-  } | null {
+  /**
+   * The link a token names, for `page`: `null` for an unknown, expired or cancelled one, and
+   * `'elsewhere'` for one that another page takes, which is left as it was. A link does only what its
+   * email said, so a signup link signs nobody in and a sign-in link founds nothing.
+   */
+  #linkFor(page: LinkPage, tokenHash: string): StoredLink | 'elsewhere' | null {
     const rows = this.#sql`
       SELECT email, universeGalaxyStarId, purpose, returnTo, spentAt, expiresAt FROM MagicLinks
       WHERE tokenHash = ${tokenHash} AND cancelledAt IS NULL`;
     if (rows.length === 0 || new Date().toISOString() > (rows[0].expiresAt as string)) return null;
     const row = rows[0];
+    const purpose = row.purpose as MagicLinkPurpose;
+    if (LINKS[purpose].page !== page) return 'elsewhere';
     return {
       email: normalizeEmail(row.email as string),
       scope: (row.universeGalaxyStarId as string | null) ?? undefined,
-      purpose: row.purpose as MagicLinkPurpose,
+      purpose,
       returnTo: (row.returnTo as string | null) ?? undefined,
       spent: row.spentAt != null,
     };
@@ -1338,12 +1412,13 @@ export class AuthRegistry extends DurableObject {
    * What a link's page shows, before anything is consumed: the address, whether the link is spent,
    * the unaccepted membership at the scope the link names, and an accepted membership to pre-fill
    * display names from. **Writes nothing** — no mailbox is proved and no membership minted — so a
-   * scanner, or a page's script, loading the link changes nothing. `null` for an unknown or expired
-   * token.
+   * scanner, or a page's script, loading the link changes nothing. A spent link is answered, since its
+   * page says so.
    */
-  lookupLink(tokenHash: string): LinkLookup | null {
-    const link = this.#linkRow(tokenHash);
-    if (!link) return null;
+  lookupLink(tokenHash: string): LinkLookup | LinkRefusal {
+    const link = this.#linkFor('magicLink', tokenHash);
+    if (!link) return { refused: 'invalid_token' };
+    if (link === 'elsewhere') return { refused: 'signup_link' };
     debug('nebula-auth.Registry.login.lookup').debug('Link looked up', {
       email: link.email, purpose: link.purpose, linkScope: link.scope, spent: link.spent,
     });
@@ -1369,19 +1444,22 @@ export class AuthRegistry extends DurableObject {
   /**
    * The consuming half of a link's page `POST`: refuse a spent link, prove the mailbox, and return
    * everything the Worker needs to mint cookies — WITHOUT minting any itself, and without spending
-   * the link, which {@link recordSessions} or {@link issueSignupTicket} does once the sessions or the
-   * ticket exist. A failure before then leaves the link live, so the person can retry it.
+   * the link, which {@link recordSessions} does once the sessions exist. A failure before then leaves
+   * the link live, so the person can retry it.
+   *
+   * **An email with no membership gets a signup ticket instead,** `ticketHash`, written here in the
+   * call that checked the link, and the link is spent with it. The plan then says `ticketed`. A caller
+   * whose email always holds a membership gives no hash.
    *
    * ⚠️ **The split is forced by where the raw tokens live.** Under mint-all the number of sessions is
    * not known until the address resolves, so the Worker needs this answer first, then mints N raw
    * values (which only it ever holds, for the cookies) and records their hashes.
-   *
-   * Returns `null` for an unknown or expired token, and `{ spent: true }` for a used one.
    */
-  async consumeLink(tokenHash: string): Promise<({ spent: false } & ConsumePlan) | { spent: true } | null> {
-    const link = this.#linkRow(tokenHash);
-    if (!link) return null;
-    if (link.spent) return { spent: true };
+  consumeLink(tokenHash: string, ticketHash?: string): ConsumePlan | LinkRefusal {
+    const link = this.#linkFor('magicLink', tokenHash);
+    if (!link) return { refused: 'invalid_token' };
+    if (link === 'elsewhere') return { refused: 'signup_link' };
+    if (link.spent) return { refused: 'link_used' };
 
     // Mailbox proof has landed. A configured bootstrap address gets its platform membership here —
     // purpose-agnostic, so whichever link carried the click, and UNACCEPTED like every other mint.
@@ -1391,13 +1469,16 @@ export class AuthRegistry extends DurableObject {
     // it safe to hand back every membership it holds rather than only the one a scope named.
     this.#proveMailbox(link.email);
 
-    // `purpose` is recorded and reported, never returned: it tells a reader of the activity log
-    // whether this click came from a claim, an invite or a login link, and decides nothing.
+    // `purpose` is reported, never returned: among the links that sign someone in, it tells a reader of
+    // the activity log a claim, an invite and a login apart, and decides nothing.
     debug('nebula-auth.Registry.login.resolved').info('Consume resolved', { purpose: link.purpose, linkScope: link.scope });
-    return {
-      spent: false, email: link.email, linkScope: link.scope, returnTo: link.returnTo,
-      memberships: this.#membershipsForAddress(link.email),
-    };
+    const memberships = this.#membershipsForAddress(link.email);
+    const ticketed = memberships.length === 0 && ticketHash !== undefined;
+    if (ticketed) {
+      this.#writeTicket(link.email, ticketHash, 'login-link');
+      this.#spendLink(tokenHash);
+    }
+    return { email: link.email, linkScope: link.scope, returnTo: link.returnTo, memberships, ticketed };
   }
 
   /** Record that whoever is behind `lcEmail` reads its mail. An address with no row yet records nothing. */
@@ -1762,13 +1843,13 @@ export class AuthRegistry extends DurableObject {
   }
 
   /**
-   * The link a `rawToken` resolves to: the platform host's link page, on the port of the request that
-   * minted it, so a local stack's link lands where its caller is. Every emailed link opens this page,
-   * invites included, and the page changes nothing until its `POST`.
+   * The link a `rawToken` resolves to: a page on the platform host, on the port of the request that
+   * minted it, so a local stack's link lands where its caller is. {@link LINKS} says which page. Every
+   * link that signs someone in opens the link page, which changes nothing until its `POST`.
    */
-  #magicLinkUrl(rawToken: string, origin: string): string {
+  #magicLinkUrl(rawToken: string, origin: string, purpose: MagicLinkPurpose): string {
     const platform = hostOrigin({ kind: 'platform' }, deploymentOrigin(this.env), origin);
-    return platformPageUrl(platform, 'magicLink', { token: rawToken });
+    return platformPageUrl(platform, LINKS[purpose].page, { token: rawToken });
   }
 
   /** A scope's own host, `/`-terminated, on the minting request's port — where a claim or invite returns. */
@@ -1779,8 +1860,10 @@ export class AuthRegistry extends DurableObject {
   /** Send (or, in test mode, return) the link. **Async** — call AFTER the transaction commits. */
   async #deliverMagicLink(
     rawToken: string, lcEmail: string, universeGalaxyStarId: string | undefined, origin: string,
+    purpose: Exclude<MagicLinkPurpose, 'invite'>,
   ): Promise<{ message: string; magicLinkUrl?: string }> {
-    const magicLinkUrl = this.#magicLinkUrl(rawToken, origin);
+    const { letter: type, failed } = LINKS[purpose];
+    const magicLinkUrl = this.#magicLinkUrl(rawToken, origin, purpose);
     if (this.#isTestMode) {
       return { message: 'Magic link generated (test mode)', magicLinkUrl };
     }
@@ -1788,16 +1871,16 @@ export class AuthRegistry extends DurableObject {
     // scope-less link reports the one thing that IS true of it — it belongs to no instance.
     const instanceName = universeGalaxyStarId ?? SCOPELESS_INSTANCE_TAG;
     try {
-      await this.#sendEmail({ type: 'magic-link', to: lcEmail, instanceName, magicLinkUrl });
+      await this.#sendEmail({ type, to: lcEmail, instanceName, magicLinkUrl });
     } catch (err) {
       // The provider refused or never answered, so no mail is coming. The link row is already
       // committed, and every caller's retry writes a fresh one and sends again, so the person is told
       // to retry rather than handed a bare 500. A bounce AFTER the provider accepts never reaches
       // here; that is `tasks/roadmap-backlog.md` § internal email reliability.
       debug('nebula-auth.Registry.email').error('Magic-link send failed', {
-        to: lcEmail, instanceName, error: err,
+        type, to: lcEmail, instanceName, error: err,
       });
-      throw new RegistryError(502, 'email_send_failed', "We couldn't send your sign-in email. Try again.");
+      throw new RegistryError(502, 'email_send_failed', failed);
     }
     return { message: 'Check your email for the magic link' };
   }
@@ -1810,14 +1893,14 @@ export class AuthRegistry extends DurableObject {
    * a `transactionSync` themselves (see `claimUniverse` / `claimStar`).
    */
   async #createMagicLinkAndSend(
-    email: string, purpose: MagicLinkPurpose, origin: string, returnTo?: string,
+    email: string, purpose: 'login' | 'signup', origin: string, returnTo?: string,
   ): Promise<{ message: string; magicLinkUrl?: string }> {
     const lc = normalizeEmail(email);
     const link = await this.#prepareMagicLink();
-    // Scope-less by construction: this path serves the front door only. The claim paths need a
-    // scope on their link and compose their own rows, per the note above.
+    // Scope-less by construction: this path serves the login and signup pages only. The claim paths
+    // need a scope on their link and compose their own rows, per the note above.
     this.#insertMagicLinkRow(link.tokenHash, lc, undefined, purpose, link.expiresAt, returnTo);
-    return this.#deliverMagicLink(link.rawToken, lc, undefined, origin);
+    return this.#deliverMagicLink(link.rawToken, lc, undefined, origin, purpose);
   }
 
   /**
@@ -1947,7 +2030,7 @@ export class AuthRegistry extends DurableObject {
         this.#insertMagicLinkRow(
           tokenHash, email, universeGalaxyStarId, 'invite', expiresAt, this.#scopeHome(universeGalaxyStarId, origin),
         );
-        const inviteUrl = this.#magicLinkUrl(rawToken, origin);
+        const inviteUrl = this.#magicLinkUrl(rawToken, origin, 'invite');
 
         // ADR-016-adjacent issuance attribution: an `invited` outcome MINTS a membership (an
         // authority change), and every outcome mints a login-channel token and sends mail on
@@ -2178,12 +2261,22 @@ export class AuthRegistry extends DurableObject {
     if (ended > 0) debug('nebula-auth.Registry.signup.ticketsEnded').info('Signup tickets ended by a logout', { operationId, ended, everywhere });
   }
 
+  /** The session behind each refresh cookie a request carries, `null` where it is none. Writes nothing;
+   *  its caller bounds the count. */
+  currentSessions(cookies: SessionCookie[]): Array<CurrentSession | null> {
+    return cookies.map((cookie) => this.#sessionOf(cookie));
+  }
+
   /**
-   * The current record behind each hash, `null` where the index holds none — Home's read of the
-   * cookies a request carries. Writes nothing; its caller bounds the count.
+   * The session a refresh cookie is: the current record behind its token, and the email of its
+   * membership. `null` for a token the index does not hold, and for one whose membership is not at the
+   * scope the cookie is named for, since the browser chooses the name. Two emails can belong to one
+   * account, so only the Registry can say whose a cookie is.
    */
-  currentRefreshRecords(tokenHashes: string[]): Array<RefreshTokenKV | null> {
-    return tokenHashes.map((h) => this.#currentRefreshRecord(h));
+  #sessionOf({ scope, tokenHash }: SessionCookie): CurrentSession | null {
+    const record = this.#currentRefreshRecord(tokenHash);
+    const email = record?.universeGalaxyStarId === scope ? this.#emailForSub(record.sub) : null;
+    return record && email ? { record, email } : null;
   }
 
   /**

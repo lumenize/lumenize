@@ -22,7 +22,7 @@ import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import {
   foundUniverse, expectNoSession, cookieValue, proveNewAddress as proveAddress, submitSignup, authUrl, consumeLink,
-  requestMagicLink, refresh, refreshCookie, plainLogin,
+  postAs, requestMagicLink, refresh, refreshCookie, plainLogin, ticketCookie, ticketFor,
 } from './test-helpers';
 import { SIGNUP_TICKET_COOKIE, COMING_SOON_TAGS } from '../../src/auth/types';
 
@@ -33,15 +33,7 @@ const getRegistry = (): any => env.AUTH_REGISTRY.getByName('registry');
 const proveNewAddress = (email: string) => proveAddress(SELF, email);
 const signup = (proved: { email: string; ticket?: string }, form: Record<string, unknown>) => submitSignup(SELF, proved, form);
 
-/** `POST` a same-origin route carrying `cookies`. */
-function post(path: string, cookies: string[], body: unknown = {}): Promise<Response> {
-  return SELF.fetch(new Request(authUrl(path), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(cookies.length ? { Cookie: cookies.join('; ') } : {}) },
-    body: JSON.stringify(body),
-  }));
-}
-const ticketCookie = (ticket: string) => `${SIGNUP_TICKET_COOKIE}=${ticket}`;
+const post = (path: string, cookies: string[], body: unknown = {}) => postAs(SELF, path, cookies, body);
 
 /** What the signup page is told about its ticket. */
 async function readTicket(ticket?: string): Promise<{ status: number; body: any }> {
@@ -167,14 +159,14 @@ describe('the signup ticket authorizes the signup form, and nothing else', () =>
 describe('the signup page reads whose account it will found', () => {
   it('names the ticket\'s email, and no nickname for a person who has none', async () => {
     const { ticket, email } = await proveNewAddress(addr());
-    expect(await readTicket(ticket)).toEqual({ status: 200, body: { email } });
+    expect(await readTicket(ticket)).toEqual({ status: 200, body: { email, accounts: [] } });
   });
 
   it('names the nickname the person already has', async () => {
     const proved = await proveNewAddress(addr());
     await signup(proved, { slug: uni(), nickname: 'Robin' });
-    const ticket = await getRegistry().issueSignupTicket(proved.email);
-    expect(await readTicket(ticket)).toEqual({ status: 200, body: { email: proved.email, nickname: 'Robin' } });
+    const { ticket } = await ticketFor(SELF, proved.email);
+    expect((await readTicket(ticket)).body).toMatchObject({ email: proved.email, nickname: 'Robin' });
   });
 });
 
@@ -210,7 +202,7 @@ describe('logging out ends the signup ticket', () => {
     const scope = uni();
     await foundUniverse(SELF, scope, person);
     const { tokenFor } = await plainLogin(SELF, person);
-    const elsewhere = await getRegistry().issueSignupTicket(person);
+    const { ticket: elsewhere } = await ticketFor(SELF, person);
     const cookie = refreshCookie(scope, tokenFor(scope));
     await post('logout', [cookie]);
     expect(await live(elsewhere)).toBe(true);

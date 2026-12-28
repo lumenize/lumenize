@@ -136,7 +136,8 @@ export function scopeUrlOf(stack: Pick<DevStack, 'baseUrl' | 'origin'>, scope: s
 
 /**
  * Boot a fresh local `wrangler dev` on the apps/nebula config. Wipes `.wrangler/state` first so
- * every scope starts fresh (the ui-smoke "wipe, don't migrate" model — this IS the local wipe).
+ * every scope starts fresh (the ui-smoke "wipe, don't migrate" model — this IS the local wipe),
+ * unless `keepState` asks for what the last boot stored.
  * `HARNESS_LOCAL=1` adds `--local`, which drops the remote AI binding. Signs with BLUE by
  * default; pins `PRIMARY_JWT_KEY:BLUE` so the worker verifies BLUE-minted tokens.
  */
@@ -161,6 +162,9 @@ export async function bootDevStack(
      * A name the generated `Env` does not declare is refused, so a renamed one cannot boot unread.
      */
     vars?: Record<string, string>;
+    /** Start from what the last boot stored, for a scenario that ends one stack and boots another
+     *  whose `vars` differ, as a deploy that changes a secret does. */
+    keepState?: boolean;
   } = {},
 ): Promise<DevStack> {
   const withContainer = opts.withContainer ?? true;
@@ -184,7 +188,7 @@ export async function bootDevStack(
   // Fresh DO store each run — `wrangler dev --local` persists `.wrangler/state`, and
   // `CREATE TABLE IF NOT EXISTS` does NOT migrate a stale schema (onStart's schema setup throws
   // SQLITE_MISMATCH). This wipe is the harness's local reset primitive.
-  rmSync(resolve(NEBULA_DIR, '.wrangler/state'), { recursive: true, force: true });
+  if (!opts.keepState) rmSync(resolve(NEBULA_DIR, '.wrangler/state'), { recursive: true, force: true });
   // wrangler HARD-ERRORS if the declared `assets.directory` (the Studio SPA dist) is absent;
   // an empty dir satisfies it with zero build (the harness drives the API, not the SPA).
   mkdirSync(resolve(STUDIO_UI_DIR, 'dist'), { recursive: true });

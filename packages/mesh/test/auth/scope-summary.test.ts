@@ -244,3 +244,30 @@ describe('the summary is the whole picture, bounded', () => {
     expect(await expand({ ...await verifiedClaims(other.access_token), aud: u })).toEqual([]);
   });
 });
+
+describe('the summary names an email beside each membership this browser holds a cookie for', () => {
+  /** The two lists Home reads beside its groups. */
+  async function cookiesRead(cookies: string[]): Promise<{ held: any[]; pending: any[] }> {
+    const resp = await SELF.fetch(new Request(authUrl('home-summary'), {
+      method: 'POST', headers: { Cookie: cookies.join('; '), 'Content-Type': 'application/json' }, body: '{}',
+    }));
+    expect(resp.status).toBe(200);
+    const { held, pending } = await resp.json() as { held: any[]; pending: any[] };
+    return { held, pending };
+  }
+
+  it('for two emails in one account, and for a browser whose one membership is pending', async () => {
+    const u = uni();
+    const [founder, collaborator, invited] = [addr(), addr(), addr()];
+    const owner = await foundUniverse(SELF, u, founder, 'crm');
+    const helper = await inviteAndLogin(SELF, `${u}.crm`, owner.access_token, collaborator);
+    expect(await cookiesRead([refreshCookie(u, owner.refreshToken), refreshCookie(`${u}.crm`, helper.refreshToken)])).toEqual({
+      held: [{ scope: u, scopeAdmin: true, email: founder }, { scope: `${u}.crm`, scopeAdmin: false, email: collaborator }],
+      pending: [],
+    });
+
+    await issueInvitesAs(owner.access_token, u, [{ email: invited }]);
+    const { tokenFor } = await plainLogin(SELF, invited);
+    expect(await cookiesRead([refreshCookie(u, tokenFor(u))])).toEqual({ held: [], pending: [{ scope: u, email: invited }] });
+  });
+});

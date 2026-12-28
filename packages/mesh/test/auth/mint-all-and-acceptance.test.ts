@@ -165,7 +165,7 @@ describe('one click, a session per membership', () => {
     };
     const chosen = selectSessionsToMint({
       email: 'x@example.com', linkScope: 'brand-new',
-      memberships: [...older, fresh],
+      memberships: [...older, fresh], ticketed: false,
     });
     expect(chosen).toHaveLength(MINT_ALL_COOKIE_CAP);         // the cap holds…
     expect(chosen[0].universeGalaxyStarId).toBe('brand-new'); // …and the link's scope is never the one cut

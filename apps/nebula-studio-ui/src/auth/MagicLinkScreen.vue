@@ -16,7 +16,7 @@ import { onMounted, ref } from 'vue';
 import { pageQuery, forgetQuery, leaveTo, platformUrl } from '../view-state';
 import ConsentModal from './ConsentModal.vue';
 import HostWait from '../HostWait.vue';
-import { post, UNREACHABLE } from './post';
+import { drain, post, UNREACHABLE } from './post';
 
 interface Lookup {
   email: string;
@@ -34,9 +34,6 @@ const error = ref('');
 const invalid = ref(false);
 /** Where the answer sent this page, entered once its host answers. */
 const waitingFor = ref<string | undefined>();
-
-/** Read and discard a body — see HomeScreen's `drain` for why. */
-const drain = (resp: Response) => resp.text().catch(() => { /* nothing to drain is fine */ });
 
 /** The page's one consuming request: Continue, or Accept with the names the consent screen took. */
 async function consume(names: { nickname?: string; name?: string } = {}) {

@@ -8,9 +8,10 @@
  * scope and admin bit of each live cookie it read. One browser can hold several people's sessions, so
  * each Profile gets a card of its own.
  *
- * Home acts on nothing. Every row links to the host that can act on it: entering a scope, adding an
- * app on its account's page, deleting an account there. Its only requests are the summary and the
- * consent pair, which live on this host because they are about the cookies.
+ * Home acts on no scope. Every row links to the host that can act on it: entering a scope, adding an
+ * app on its account's page, deleting an account there. Its only requests are the summary, the consent
+ * pair, and the two that say whom the signup page is for. They live on this host because they are
+ * about the cookies.
  *
  * ⚠️ **A row's decisions are NOT made in this template.** Which modal a row opens, whether it is
  * clickable, whether it needs a fresh login, and whether the whole screen fast-forwards all come from
@@ -35,24 +36,13 @@ import Plus from '~icons/lucide/plus';
 import Trash2 from '~icons/lucide/trash-2';
 import ConsentModal from './ConsentModal.vue';
 import { mayGoStraightIn } from './routes';
-import { post, UNREACHABLE } from './post';
+import { answerTo, drain, post, UNREACHABLE } from './post';
 import HostWait from '../HostWait.vue';
 import {
   modalFlavorFor, surfaceFor, rendersExpanded, homeFastForward, needsFreshLogin, offersAccountActions, offersAppDelete,
-  setupAppFor,
+  setupAppFor, signedInEmails,
   type HomeSummary, type ScopeNode,
 } from './home-logic';
-
-/**
- * Read and discard a response body so the load completes.
- *
- * ⚠️ **Not hygiene — this is what stops a PHANTOM network error.** A `fetch` whose body is never
- * read leaves the load open for Chromium to cancel, which surfaces as `net::ERR_ABORTED` on a
- * request that actually succeeded. Anything watching the network then cannot tell it from a real
- * failure, which would force a blanket "ignore failed requests" filter and blind the very check
- * that catches a screen quietly 404ing its own bundle (`harness/scenarios/auth-pages-render.ts`).
- */
-const drain = (resp: Response) => resp.text().catch(() => { /* nothing to drain is fine */ });
 
 const home = ref<HomeSummary | undefined>();
 const error = ref('');
@@ -78,7 +68,7 @@ const setupUrl = computed(() => {
 const orphanPending = computed<ScopeNode[]>(() => {
   const listed = new Set((home.value?.groups ?? [])
     .flatMap((g) => g.summary.emails.flatMap((e) => e.memberships.map((m) => m.scope))));
-  return (home.value?.pending ?? []).filter((scope) => !listed.has(scope)).map((scope) => {
+  return (home.value?.pending ?? []).map(({ scope }) => scope).filter((scope) => !listed.has(scope)).map((scope) => {
     const depth = scope.split('.').length;
     return { scope, tier: depth === 1 ? 'universe' : depth === 2 ? 'galaxy' : 'star', accepted: false } as ScopeNode;
   });
@@ -152,6 +142,23 @@ async function accept(names: { nickname: string; name?: string }) {
     // A page on its way out stays busy, so Accept cannot be clicked again while the host is awaited.
     if (!leaving) accepting.value = false;
   }
+}
+
+const starting = ref(false);
+/**
+ * To the signup page, for the person signed in here. The press replaces whatever proof the browser
+ * held of an email, since a link opened earlier would otherwise decide whose account this is. With
+ * several people signed in, or a session the server no longer takes, the page asks which email.
+ */
+async function startAccount() {
+  if (!home.value || starting.value) return;
+  starting.value = true;
+  const [one, ...others] = signedInEmails(home.value);
+  const traded = one && !others.length && !(await answerTo<unknown>('/auth/signup-ticket/from-session', { scope: one.scope })).refused;
+  const { refused } = traded ? {} : await answerTo('/auth/signup-ticket/drop');
+  if (!refused) { leaveTo(platformUrl('signup')); return; }
+  error.value = refused.error_description;
+  starting.value = false;
 }
 
 onMounted(async () => {
@@ -289,11 +296,10 @@ onMounted(async () => {
           </section>
         </div>
       </div>
-      <!-- Home acts on nothing, so both of these are links to the pages that do. -->
       <div class="flex items-center justify-between">
-        <a class="btn btn-ghost btn-sm gap-1" :href="platformUrl('login', { create: true })" data-testid="home-create-account">
+        <button type="button" class="btn btn-ghost btn-sm gap-1" :disabled="starting" data-testid="home-create-account" @click="startAccount">
           <Plus class="size-4" /> Create a new account
-        </a>
+        </button>
         <a class="btn btn-ghost btn-sm gap-1" :href="platformUrl('logout')" data-testid="home-logout">
           <LogOut class="size-4" /> Log out
         </a>

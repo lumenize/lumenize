@@ -74,9 +74,9 @@ export async function run(stack: DevStack): Promise<void> {
   const studioUrl = `${vite.scopeUrl(app)}/`;
   const accountUrl = `${vite.scopeUrl(UNIVERSE)}/`;
   try {
-    // Later on both forms, so the account keeps no name and its page opens About again.
+    // Neither the account nor the app keeps a name, so the account's page opens About.
     const o = await instrumentedPage(browser);
-    await signUpInBrowser(o, vite.viteBaseUrl, { universe: UNIVERSE, appSlug: 'notes', email: uniqueTestEmail(), nickname: 'Esme', testToken, later: true });
+    await signUpInBrowser(o, vite.viteBaseUrl, { universe: UNIVERSE, appSlug: 'notes', email: uniqueTestEmail(), nickname: 'Esme', testToken, nameless: true });
     const { page } = o;
     await page.getByPlaceholder('Describe a change…').waitFor({ state: 'visible', timeout: 30_000 });
 

@@ -144,7 +144,7 @@ describe("a persona's invite is accepted from its mail", () => {
     ['no link', null, 'the message carries no link'],
     ['a link that is no URL', 'click here', 'the message carries no link'],
     ['a URL with no token', 'https://platform.lumenize.localhost/auth/magic-link', 'the message carries no link'],
-    ['a token nobody issued', 'https://platform.lumenize.localhost/auth/magic-link?token=nope', 'the link is unknown or has expired'],
+    ['a token nobody issued', 'https://platform.lumenize.localhost/auth/magic-link?token=nope', 'the link was refused: invalid_token'],
   ])('drops a message to a persona carrying %s', async (_name, link, reason) => {
     const c = await cast();
     await c.invite(c.address('gerry'));

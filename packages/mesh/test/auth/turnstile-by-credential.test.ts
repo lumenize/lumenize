@@ -30,7 +30,7 @@ import { recordingHooks } from './test-worker-and-dos';
  *  - `none`        — nothing at all. Carries Turnstile.
  *  - `cookie`      — a refresh cookie, or the signup ticket. Both reached this browser only by a
  *                    consume of mail that arrived at the address.
- *  - `one-time`    — a token from an email, posted by the link's page. The token IS the proof.
+ *  - `one-time`    — a token from an email, posted by the page its link opened. The token IS the proof.
  *  - `none-exempt` — presents nothing, and is deliberately un-gated. Needs a reason on the line.
  *
  * There is no `bearer`: no route under `/auth/` reads an access token.
@@ -42,6 +42,7 @@ const CLASSIFICATION: Record<string, Credential> = {
   'POST /auth/claim-universe': 'none',
   'POST /auth/claim-star': 'none',
   'POST /auth/email-magic-link': 'none',
+  'POST /auth/email-signup-link': 'none',
 
   // ── Presents a cookie that a proved mailbox put there ──────────────────────────────────────────
   'POST /auth/refresh-token': 'cookie',
@@ -54,10 +55,14 @@ const CLASSIFICATION: Record<string, Credential> = {
   // The signup form and the read that fills it: the signup ticket, issued to a consume within the hour.
   'POST /auth/signup': 'cookie',
   'POST /auth/signup-ticket/read': 'cookie',
+  'POST /auth/signup-ticket/drop': 'cookie',
+  // A ticket traded for one refresh cookie, which the body names by its scope.
+  'POST /auth/signup-ticket/from-session': 'cookie',
 
   // ── Presents a one-time token from an email ────────────────────────────────────────────────────
   'POST /auth/magic-link/lookup': 'one-time',
   'POST /auth/magic-link': 'one-time',
+  'POST /auth/signup-ticket/from-link': 'one-time',
 
   // ── Presents nothing, deliberately un-gated ────────────────────────────────────────────────────
   // Serving static HTML mints nothing, sends nothing, and never reaches the singleton — the assets
@@ -140,6 +145,7 @@ describe('Turnstile placement is derived from the credential, not from neighbour
       'POST /auth/claim-universe': 'mints',
       'POST /auth/claim-star': 'mints',
       'POST /auth/email-magic-link': 'sends',
+      'POST /auth/email-signup-link': 'sends',
       'POST /auth/coming-soon': 'logs',
       ...Object.fromEntries(Object.values(PLATFORM_PAGES).map((path) => [`GET ${path}`, 'serves' as const])),
     };

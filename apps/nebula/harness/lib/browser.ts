@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page, type Request } from 'playwright';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { hostOrigin } from '@lumenize/mesh/client';
+import { ABOUT_ID } from '@lumenize/resources/client';
+import { connectDriver } from './harness';
 import { hearBrowser } from './page-check';
 import { until } from './until';
 import { within } from './within';
@@ -223,73 +225,94 @@ export async function captureArtifacts(inst: InstrumentedPage, label: string): P
 }
 
 /**
- * Sign a NEW account up through the rendered auth screens, exactly as a person does: the login
- * form's create-account affordance taking the account's and its first app's addresses, the letter
- * that really arrives, the link followed AS SENT, consent with a nickname on the link's own page.
- * The claim's link returns to the account's page, whose form asks for the account's name; the
- * founder clicks their app there, and Studio's form asks for the app's. Each form is answered with
- * the name given, the slug made into words by default, or with Later on both when `later` is set,
- * leaving each showing its slug. Ends in the app's Studio. Performs only steps production performs
- * — a helper here MUST NOT bridge a difference between this stack and production (`live.md`).
+ * Sign a NEW account up through the rendered pages, exactly as a person does: their email on the
+ * signup page, the letter that really arrives, the link followed AS SENT, the form that founds the
+ * account and its first app, and the page the app is waited for on, which opens Studio by itself. An
+ * account and an app are each named `accountName` and `appName`, their slugs made into words by
+ * default. Ends in the app's Studio, showing the app's name.
+ *
+ * The form founds neither without a name. So `nameless` takes both names off again as the owner, and
+ * presses Later on the form Studio then opens, which leaves each showing its slug.
+ *
+ * Performs only steps production performs — a helper here MUST NOT bridge a difference between this
+ * stack and production (`live.md`).
  */
 export async function signUpInBrowser(
   inst: InstrumentedPage,
   viteBaseUrl: string,
   opts: {
     universe: string; appSlug: string; email: string; nickname: string; testToken: string;
-    accountName?: string; appName?: string; later?: boolean;
+    accountName?: string; appName?: string; nameless?: boolean;
   },
 ): Promise<void> {
   const { page } = inst;
-  await page.goto(`${viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /Create a new account/ }).click();
-  await page.getByPlaceholder('you@example.com').fill(opts.email);
-  await page.getByPlaceholder('acme').fill(opts.universe);
-  await page.getByPlaceholder('crm').fill(opts.appSlug);
-  // Armed BEFORE the click, filtered by the unique recipient only (`live.md`).
-  const waiter = waitForEmail({ testToken: opts.testToken, to: opts.email, timeout: 120_000 });
-  let link: string;
+  const { universe, appSlug, email } = opts;
+  const appName = opts.appName ?? nameOfSlug(appSlug);
+  await openSignupForm(page, viteBaseUrl, opts);
+  await fillSignupForm(page, {
+    nickname: opts.nickname, accountName: opts.accountName ?? nameOfSlug(universe), slug: universe, appName, appSlug,
+  });
+  await submitSignupForm(page, { universe, email });
+  const origin = process.env.HARNESS_TARGET_URL === undefined ? LOCAL_ORIGIN : TEST_ORIGIN;
+  const galaxy = `${universe}.${appSlug}`;
+  const studio = new URL(hostOrigin({ kind: 'scope', scope: galaxy }, origin, viteBaseUrl)).hostname;
+  // A deployed app's host answers once its certificate is issued. A local host answers at once.
+  await page.waitForURL((u) => u.hostname === studio, { timeout: NEW_HOST_TIMEOUT_MS });
+  await shows(page, 'studio-app-name', appName);
+  if (!opts.nameless) return;
+  const owner = await connectDriver({ baseUrl: viteBaseUrl, origin }, {
+    scope: universe, session: await sessionInBrowser(page, viteBaseUrl, universe, universe),
+  });
   try {
-    await page.getByRole('button', { name: 'Create account', exact: true }).click();
-    await page.getByText(/Check your email/).waitFor({ state: 'visible', timeout: 30_000 });
-    claimedUniverses.push({ universe: opts.universe, email: opts.email }); // the harness deletes it
-    link = extractMagicLink(await waiter.emailPromise);
+    for (const { resources } of [owner.client, owner.client.at({ bindingName: 'GALAXY', instanceName: galaxy })]) {
+      const about = await resources.read('_About', ABOUT_ID);
+      assert.ok(about, 'every mesh node holds an _About');
+      const { name: _name, ...rest } = about.value as { name?: string };
+      await resources.transaction({ [ABOUT_ID]: { op: 'update', typeName: '_About', ifUnchangedSince: about.meta.validFrom, value: rest } });
+    }
   } finally {
-    waiter.cleanup();
+    owner.dispose();
   }
-  if (!link.startsWith(viteBaseUrl)) throw new Error(`emailed link names ${new URL(link).origin}, page is ${viteBaseUrl}`);
-  await page.goto(link, { waitUntil: 'domcontentloaded' });
-  await page.getByTestId('consent-checkbox').check();
-  await page.getByTestId('consent-nickname').fill(opts.nickname);
-  await page.getByTestId('consent-accept').click();
-  const deployed = process.env.HARNESS_TARGET_URL !== undefined;
-  const hostOf = (scope: string) => new URL(hostOrigin({ kind: 'scope', scope }, deployed ? TEST_ORIGIN : LOCAL_ORIGIN, viteBaseUrl)).hostname;
-  const galaxy = `${opts.universe}.${opts.appSlug}`;
-  // The account's host answers as soon as the account exists, in both venues.
-  await page.waitForURL((u) => u.hostname === hostOf(opts.universe), { timeout: 30_000 });
-  await answerAboutForm(page, opts.later ? 'later' : (opts.accountName ?? nameOfSlug(opts.universe)));
-  // A deployed app's host answers once its certificate is issued. The founder waits that out on the
-  // app's setup page, which opens Studio by itself. A local host answers at once.
-  await page.locator(`[data-testid="universe-app"][data-scope="${galaxy}"]`).click({ timeout: 30_000 });
-  await page.waitForURL((u) => u.hostname === hostOf(galaxy), { timeout: NEW_HOST_TIMEOUT_MS });
-  await answerAboutForm(page, opts.later ? 'later' : (opts.appName ?? nameOfSlug(opts.appSlug)));
+  await answerAboutForm(page, 'later');
 }
 
 /**
- * Bring a person with no account to the signup form as they come to it: `email` typed on the login
- * page, the letter that really arrives followed AS SENT, and its button pressed. Resolves with the
- * link once the form shows whose account it will be.
+ * Bring a person to the form that founds an account, and resolve with the link that led there once
+ * the form shows whose account it will be. They type `email` on the signup page, and the letter that
+ * really arrives is followed AS SENT, straight onto the form. In a browser where someone else is
+ * signed in, the page opens on their form, so it is asked for another email first.
  */
-export async function openSignupForm(page: Page, viteBaseUrl: string, opts: { email: string; testToken: string }): Promise<string> {
+export async function openSignupForm(page: Page, viteBaseUrl: string, { email, testToken }: { email: string; testToken: string }): Promise<string> {
+  await page.goto(`${viteBaseUrl}/auth/signup`, { waitUntil: 'domcontentloaded' });
+  const whose = page.getByTestId('signup-email');
+  await emailField(page).or(whose).waitFor({ state: 'visible', timeout: 30_000 });
+  if (await whose.isVisible()) await page.getByTestId('signup-another-email').click();
+  const link = await letterLink(testToken, email, () => askForLink(page, email));
+  await page.goto(link, { waitUntil: 'domcontentloaded' });
+  await shows(page, 'signup-email', email);
+  return link;
+}
+
+/** The field a page asks for an email in, on the login page and the signup page alike. */
+const emailField = (page: Page) => page.getByPlaceholder('you@example.com');
+
+/** Type `email` on the login or signup page `page` shows, press the button, and wait for it to say a link is on its way. */
+export async function askForLink(page: Page, email: string): Promise<void> {
+  await emailField(page).fill(email);
+  await page.getByRole('button', { name: /Email me a link/ }).click();
+  await page.getByText(/Check your email/).waitFor({ state: 'visible', timeout: 30_000 });
+}
+
+/**
+ * Sign in from the login page, as far as the press on the emailed link's own page, and resolve with the
+ * link, which was followed AS SENT. Where the press lands is the server's answer: Home, a page that asked
+ * for the login, or the signup form for someone new.
+ */
+export async function signInByLetter(page: Page, viteBaseUrl: string, { email, testToken }: { email: string; testToken: string }): Promise<string> {
   await page.goto(`${viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
-  const link = await letterLink(opts.testToken, opts.email, async () => {
-    await page.getByPlaceholder('you@example.com').fill(opts.email);
-    await page.getByRole('button', { name: /Email me a link/ }).click();
-    await page.getByText(/Check your email/).waitFor({ state: 'visible', timeout: 30_000 });
-  });
+  const link = await letterLink(testToken, email, () => askForLink(page, email));
   await page.goto(link, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('link-continue').click();
-  await page.getByTestId('signup-email').filter({ hasText: opts.email }).waitFor({ state: 'visible', timeout: 30_000 });
   return link;
 }
 
@@ -348,21 +371,7 @@ export async function openAppInBrowser(
     return;
   }
   const { page } = inst;
-  await page.goto(`${viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
-  // ⚠️ `_scopeless`: the request names no scope, so its mail carries no scope tag.
-  const waiter = waitForEmail({ testToken: opts.testToken, instance: '_scopeless', to: app.ownerEmail, timeout: 120_000 });
-  let link: string;
-  try {
-    await page.getByPlaceholder('you@example.com').fill(app.ownerEmail);
-    await page.getByRole('button', { name: /Email me a link/ }).click();
-    await page.getByText(/Check your email/).waitFor({ state: 'visible', timeout: 30_000 });
-    link = extractMagicLink(await waiter.emailPromise);
-  } finally {
-    waiter.cleanup();
-  }
-  if (!link.startsWith(viteBaseUrl)) throw new Error(`emailed link names ${new URL(link).origin}, page is ${viteBaseUrl}`);
-  await page.goto(link, { waitUntil: 'domcontentloaded' });
-  await page.getByTestId('link-continue').click();
+  await signInByLetter(page, viteBaseUrl, { email: app.ownerEmail, testToken: opts.testToken });
   const host = new URL(hostOrigin({ kind: 'scope', scope: app.galaxy }, TEST_ORIGIN, viteBaseUrl)).hostname;
   await page.waitForURL((u) => u.hostname === host, { timeout: NEW_HOST_TIMEOUT_MS });
 }
@@ -382,18 +391,55 @@ export async function answerAboutForm(page: Page, answer: string | 'later'): Pro
   await page.getByTestId('about-name').waitFor({ state: 'hidden', timeout: 30_000 });
 }
 
-/**
- * The link in the letter `to` receives once `send` has sent it, with the letter's `&amp;`
- * read as `&`. The waiter starts before `send`, so a fast letter is not missed.
- */
-export async function letterLink(testToken: string, to: string, send: () => Promise<unknown>): Promise<string> {
+/** A letter as it arrived. */
+export type Letter = Awaited<ReturnType<typeof waitForEmail>['emailPromise']>;
+
+/** The letter `to` receives once `send` has sent it. The waiter starts before `send`, so a fast letter
+ *  is not missed. */
+export async function letterTo(testToken: string, to: string, send: () => Promise<unknown>): Promise<Letter> {
   const waiter = waitForEmail({ testToken, to, timeout: 120_000 });
   try {
     await send();
-    return extractMagicLink(await waiter.emailPromise).replace(/&amp;/g, '&');
+    return await waiter.emailPromise;
   } finally {
     waiter.cleanup();
   }
+}
+
+/** The link in `letter`, with the letter's `&amp;` read as `&`. */
+export const linkIn = (letter: Letter): string => extractMagicLink(letter).replace(/&amp;/g, '&');
+
+/** The link in the letter `to` receives once `send` has sent it. */
+export const letterLink = async (testToken: string, to: string, send: () => Promise<unknown>): Promise<string> =>
+  linkIn(await letterTo(testToken, to, send));
+
+/**
+ * Run `act`, and fail when it sends `to` a letter. The waiter starts before `act`, since a letter takes
+ * about a second to arrive and one sent early in `act` would otherwise come and go unheard. It listens
+ * for 8 seconds at least, 3 of them after `act` is done, and fails if it never got to listen at all.
+ */
+export async function noLetterDuring<T>(testToken: string, to: string, act: () => Promise<T>): Promise<T> {
+  const waiter = waitForEmail({ testToken, to, timeout: 600_000 });
+  const began = Date.now();
+  try {
+    const done = await act();
+    const quiet = new Promise<undefined>((resolve) => setTimeout(resolve, Math.max(3_000, began + 8_000 - Date.now()), undefined));
+    const letter = await Promise.race([waiter.emailPromise, quiet]);
+    assert.equal(letter?.subject, undefined, `${to} must be sent no letter`);
+    assert.ok(waiter.marks.wsOpenAt, 'the waiter never connected, so it could have heard no letter');
+    return done;
+  } finally {
+    waiter.cleanup();
+  }
+}
+
+/** What Chromium logs for a request answered 401. The status text is the protocol's: HTTP/1.1 sends
+ *  "Unauthorized" locally, and a deployed Worker answering over HTTP/2 sends none. */
+export const CONSOLE_401 = /^Failed to load resource: the server responded with a status of 401 \((Unauthorized)?\)$/;
+
+/** The email of each session the signup page offers to sign up with, in the order of the alphabet. */
+export async function offeredEmails(page: Page): Promise<string[]> {
+  return (await page.getByTestId('signup-signed-in').evaluateAll((all) => all.map((b) => (b as HTMLElement).dataset.email ?? ''))).sort();
 }
 
 /** `n` PNGs of `width`×`height`, each one color and no two alike, drawn in `page` and returned as base64. */

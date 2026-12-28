@@ -706,3 +706,58 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 | The form, and the waiting page's names | `g-*` · `p-*` |
 | `signup-to-first-app`, limb by limb | `s1` · `s3a` to `s3d` · `s7` · `s14` · `s15` · `s18a` to `s18d` · `s19` · `s20a` · `s20b` |
 | The other scenarios | `c2` never orders the certificate · `l6` logs no `sub` · `o5` sets a cookie that signs nobody in · `w4` and `w5` in `waiting-page` |
+
+### Phase 4: every way in leads to that form
+
+**What was built beyond the phase's words**
+
+- **`signupStep` decides what the page asks and what it draws.** It is a pure function in `signup-logic.ts`, and the page's template draws what it says.
+- **One table in the Registry says what a link is for.** `LINKS` holds, for each purpose, the page that takes it and the letter it goes in. `#linkFor` answers for one page, so a link that another page takes is refused and left as it was.
+- **A session's cookie is checked in one place.** `#sessionOf` checks that the cookie's name matches the membership its token belongs to, and finds the email. Home's summary, Home's Accept and the `from-session` trade all read it. The phase says that `from-session` uses `membershipCookie`, which this replaced.
+- **"New account" on Home falls back to asking.** When the server will not take the one session signed in, Home drops the ticket and the signup page asks for an email.
+- **Every request an auth page makes goes through `answerTo`,** which never throws, so a page hears a refusal and a dead connection the same way.
+
+**For the human**
+
+- `AddressFields.vue` is no longer used by anything, and it is still in the tree. The command that would delete it needs your OK.
+- `docs/vision/auth.md` says which credential the two new trades take. It no longer says that a signup holds no membership, since someone can now found a second account. `security.md` names the second route that mails a link.
+
+**Retro notes**
+
+- **A check that a letter does not come has to start before the letter could be sent.** `signup-one-email` waited for a second letter only after Studio had opened, by which time a stray one had come and gone. `noLetterDuring` starts listening before the form is sent, and fails if it never connected.
+- **A test that drains what it polls can lose the failure.** `takeMoves()` empties its list, and a `waitFor` around it threw away the move it was meant to catch. The test now collects the moves outside the poll.
+- **Several stacks started at once clash on a port.** The mutation runs that lost that race were refused with no verdict, and were run again one at a time.
+
+**For phase 5**
+
+- The claim's link is one row of `LINKS`. A Star's claim still uses it, so the row stays.
+- `auth-pages-render` sets up its consent screen through `claim-universe`, and `failed-send-says-try-again` uses it as the control in its fourth limb.
+
+**For phase 6**
+
+- `#endSignupTickets` finds the emails whose tickets to end through a membership. A person who has none yet is the usual one to press the report's button, so it has to take emails.
+
+**Close-out notes**
+
+- Row RM123 is obsolete. `signup-one-email` and `signup-to-first-app` send the form from a real browser.
+- **Things `/simplify` proposed and this phase left alone:**
+  - A form shared by the login and signup pages for "Email me a link". Each has its own words around it.
+  - A shared helper for a tab's own refresh, which several scenarios write out. They are outside this phase, so it is a candidate row, with the copies of `letterTo` in `dev-tab-frame`, `hosts-and-frames` and `logout-ends-every-host`.
+- The random file for `/simplify` was `apps/nebula/src/universe.ts`. It needed no edit.
+- When "Create a new account" fails on Home, its error replaces the whole page, as every error on Home does. The only thing left to press is "Sign in".
+
+**Runs:** the whole of `packages/mesh` (1229 passed) and of `tooling/email-test` (40 passed). In `apps/nebula`, `baseline` passed 1080. Its `unit`, `offline`, `frontend` and `dev-studio` projects passed 1048 between them. `signup-form.test.ts` passed 39 in `chromium`. `drive.ts` ran by name every scenario the phase rewrote, and every one that signs up through `signUpInBrowser` or opens a page it changed. All passed: `signup-one-email` · `whose-account-it-will-be` · `signup-to-first-app` · `home-lists-every-profile` · `failed-send-says-try-again` · `links-sign-in-once` · `links-sign-nobody-in` · `auth-pages-render` · `studio-signed-out-landing` · `delete-from-its-own-page` · `store-answers-in-values` · `persona-tabs` · `studio-app-settings` · `every-page-has-a-way-out` · `cast-from-a-tab` · `waiting-page` · `logout-everywhere` · `claim-lifecycle` · `pages-ask-for-names` · `studio-shows-names` · `escape-closes-dialogs` · `studio-overlays-by-url`. `shared-lists-turn` signed up through the new form, and its agent was still answering when the phase was committed. No full sweep ran, since the phase names none.
+
+**Mutations, all caught.** The first runs left some alive, and each led to a stronger test. They were about an account's founder who was demoted, two accounts made in the same instant, a refused "Use a different email" and a nickname typed over the one on file.
+
+| What it guards | Mutations |
+|---|---|
+| Which link and which session give a ticket | `t-any-link` · `l-signs-in` · `t-cancelled` · `t-empty-token` · `s-any-scope` · `s-accepted-only` · `s-persona` · `s-logged-out` |
+| What a trade writes | `t-spends` · `t-proves` · `t-bootstraps` · `t-signs-in` · `s-writes-first` · `c-login-ticket-unspent` · `c-ticketed` |
+| What the page is told, and dropping a ticket | `a-*` · `v-*` · `d-*` · `h-held-email` · `h-pending-email` |
+| Asking for a signup link, and finding it in the letter | `r-*` · `e-*` |
+| What the page asks, and in which order | `n-*` |
+| What each answer draws | `g-*` · `p-unreachable` |
+| `signup-one-email`, limb by limb | `o4` · `o5` · `o5l` · `o6` · `o8` · `o8r` · `o9s` · `o9w` · `o10` · `o11` · `o11a` · `o11b` |
+| `whose-account-it-will-be`, limb by limb | `w1` · `w2h` · `w2a` · `w2l` · `w3` · `w4` · `w4s` · `w5d` · `w5f` · `w6h` · `w6s` · `w7` · `w7a` |
+| The rewritten limbs of the other scenarios | `h5d` · `h5o` · `h5u` · `f4w` · `f4u` · `f4l` · `a1s` · `a1l` · `a1f` · `a2` · `a2n` · `a6` |

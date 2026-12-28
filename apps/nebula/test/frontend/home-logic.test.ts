@@ -180,7 +180,7 @@ describe('the fast-forward past Home', () => {
 describe("Home's fast-forward across the browser's profiles", () => {
   const home = (groups: ScopeNode[][], pending: string[] = []): HomeSummary => ({
     groups: groups.map((memberships, i) => ({ profileId: `p${i}`, summary: { emails: [{ email: `${i}@example.com`, memberships }] } })),
-    pending, held: [],
+    pending: pending.map((scope) => ({ scope, email: '0@example.com' })), held: [],
   });
   const account = node({ scope: 'acme', tier: 'universe', accepted: true, children: [node({ scope: 'acme.crm', tier: 'galaxy' })] });
 
@@ -275,12 +275,13 @@ describe('which pending membership a login page offers instead of the form', () 
   // A person who signed in without accepting an invite, then visited its host, arrives at the
   // login with `return_to` naming that host. Offering the login would bring them back to the same
   // 401; `invites-land-on-their-host` drives it live.
+  const [here, elsewhere] = ['acme.crm', 'other.web'].map((scope) => ({ scope, email: 'robin@example.com' }));
   it('the pending membership at the return host is offered', () => {
-    expect(pendingFor(['acme.crm', 'other.web'], 'acme.crm')).toBe('acme.crm');
+    expect(pendingFor([elsewhere, here], 'acme.crm')).toBe('acme.crm');
   });
 
   it('a pending membership elsewhere, or no return host at all, offers nothing', () => {
-    expect(pendingFor(['other.web'], 'acme.crm')).toBeUndefined();
-    expect(pendingFor(['acme.crm'], undefined)).toBeUndefined();
+    expect(pendingFor([elsewhere], 'acme.crm')).toBeUndefined();
+    expect(pendingFor([here], undefined)).toBeUndefined();
   });
 });

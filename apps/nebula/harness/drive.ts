@@ -89,6 +89,7 @@ import * as studioTakesInNewPosts from './scenarios/studio-takes-in-new-posts';
 import * as agentInvites from './scenarios/agent-invites';
 import * as loginTwoMemberships from './scenarios/login-two-memberships';
 import * as signupOneEmail from './scenarios/signup-one-email';
+import * as whoseAccountItWillBe from './scenarios/whose-account-it-will-be';
 import * as inviteConsent from './scenarios/invite-consent';
 import * as superuserFrontDoor from './scenarios/superuser-front-door';
 import * as superuserJoin from './scenarios/superuser-join';
@@ -283,7 +284,8 @@ const SCENARIOS: Record<string, Scenario> = {
   'agent-invites': agentInvites,            // the agent invites under the asker's claims; only an app's admin can; outcomes are posted to the chat (no Docker)
   // ── prove-then-choose: the login re-order, driven end to end on real mail (no Docker) ──────────
   'login-two-memberships': loginTwoMemberships, // one email → a session per membership; the multi-membership dead end is gone
-  'signup-one-email': signupOneEmail,           // both newbie arms cost exactly ONE email — asserted by counting real mail
+  'signup-one-email': signupOneEmail,           // signing up costs exactly ONE email, whichever page it starts on — asserted by counting real mail
+  'whose-account-it-will-be': whoseAccountItWillBe, // the signup form shows whose account it will be, and founds it for no one else
   'invite-consent': inviteConsent,              // an invitation is an OFFER: Home, modal, consent — pre-accept + decline limbs
   'superuser-front-door': superuserFrontDoor,   // the superuser logs in like anyone else and consents to the platform root
   'superuser-join': superuserJoin,              // a coaching session: front door → Home → a user's app → working there as the user

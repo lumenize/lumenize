@@ -8,6 +8,7 @@
  * rather than silently swallowed.
  */
 import { ref } from 'vue';
+import { answerTo } from './auth/post';
 
 const props = defineProps<{ title: string; tag: string; blurb?: string }>();
 
@@ -15,21 +16,8 @@ const state = ref<'idle' | 'sending' | 'sent' | 'failed'>('idle');
 
 async function tellThem() {
   state.value = 'sending';
-  try {
-    const resp = await fetch('/auth/coming-soon', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tag: props.tag }),
-    });
-    // ⚠️ Drain the body before settling. The endpoint answers 204, and a `fetch` whose response is
-    // never read leaves the load open for Chromium to cancel — which surfaces as a
-    // `net::ERR_ABORTED` on a request that plainly succeeded, and reads as a broken endpoint to
-    // anything watching the network (it reddened `auth-pages-render`'s clean-requests limb).
-    await resp.text().catch(() => { /* nothing to drain is fine */ });
-    state.value = resp.ok ? 'sent' : 'failed';
-  } catch {
-    state.value = 'failed';
-  }
+  const { refused } = await answerTo('/auth/coming-soon', { tag: props.tag });
+  state.value = refused ? 'failed' : 'sent';
 }
 </script>
 

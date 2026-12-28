@@ -26,6 +26,10 @@
  *     `POST`, and it opened no socket. *Reds if Home gains an acting route.*
  *  4. **Someone whose one account holds one app goes straight into its Studio.** D, signed up alone,
  *     opens Home and lands on the app's host. *Reds if Home stops at the account's page instead.*
+ *  5. **Home's "New account" opens the signup page, which asks whose account it is for.** Two people
+ *     are signed in, so the press sends one request, to drop any proof of an email the browser holds,
+ *     and the page offers both. *Reds if the press leads anywhere else, or if it signs up whichever
+ *     person comes first.*
  *
  * `needsContainer = false` — auth, Home and Studio's shell only.
  */
@@ -35,7 +39,7 @@ import type { Page } from 'playwright';
 import type { DevStack } from '../lib/harness';
 import { inviteViaMesh, readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, offeredEmails, signUpInBrowser } from '../lib/browser';
 
 export const needsContainer = false;
 
@@ -131,9 +135,6 @@ export async function run(stack: DevStack): Promise<void> {
       "C's app, where A is a plain member, must offer no account action — the control");
     console.error("  ✓ limb 2 — the app A accepted in another browser was marked; A's own account was not, and offered its add and delete");
 
-    // Home acts on nothing, so its two controls are links: to the create form, and to log out.
-    assert.equal(await home.getByTestId('home-create-account').getAttribute('href'), `${origin}/auth/login?create=1`,
-      'Home must link to the create-account form');
     assert.equal(await home.getByTestId('home-logout').getAttribute('href'), `${origin}/auth/logout`, 'Home must link to log out');
 
     // ── LIMB 3: Home's page sends no request but the summary and the consent pair ──────────────
@@ -149,16 +150,19 @@ export async function run(stack: DevStack): Promise<void> {
     await z.page.waitForURL((u) => u.origin === vite.scopeUrl(`${ud}.crm`), { timeout: 30_000 });
     console.error("  ✓ limb 4 — D's Home stepped aside into the one app's Studio");
 
-    // ── LIMB 5: Home's create link opens the login page on its create form ─────────────────────
-    // The plain login page is the control: it shows no account field until someone asks for one.
-    const firstApp = (p: typeof home) => p.getByPlaceholder('crm');
+    // ── LIMB 5: "New account" opens the signup page, which asks whose it is for ────────────────
+    // The login page is the control: it asks for an email too, and is not the page looked for.
     await home.goto(`${origin}/auth/login`, { waitUntil: 'domcontentloaded' });
     await home.getByPlaceholder('you@example.com').waitFor({ state: 'visible', timeout: 15_000 });
-    assert.equal(await firstApp(home).count(), 0, 'the plain login page must open on the sign-in form — the control');
-    await home.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
+    assert.equal(await home.getByTestId('signup-signed-in').count(), 0, 'the login page must offer nobody a new account — the control');
+    await loadHome(home);
+    sent.length = 0;
     await home.getByTestId('home-create-account').click();
-    await firstApp(home).waitFor({ state: 'visible', timeout: 15_000 });
-    console.error("  ✓ limb 5 — Home's create link opened the create-account form; the plain login page did not");
+    await home.getByTestId('signup-signed-in').first().waitFor({ state: 'visible', timeout: 15_000 });
+    assert.equal(sent[0], 'POST /auth/signup-ticket/drop', `the press must drop what the browser held first: ${JSON.stringify(sent)}`);
+    assert.ok(!sent.some((s) => s.includes('from-session')), `with two people signed in nobody's session may be used unasked: ${JSON.stringify(sent)}`);
+    assert.deepEqual(await offeredEmails(home), [a, b].sort(), 'the signup page must offer each person signed in here');
+    console.error("  ✓ limb 5 — Home's \"New account\" opened the signup page, which offered both people signed in");
   } finally {
     await browser.close();
     await vite.close();

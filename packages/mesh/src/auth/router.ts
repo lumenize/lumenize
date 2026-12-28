@@ -25,7 +25,9 @@ import {
   handleRefreshToken,
   handleHomeSummary,
   handleLogout,
-  handleSignup, handleSignupTicketRead,
+  handleEmailSignupLink,
+  handleSignup,
+  handleSignupTicketDrop, handleSignupTicketFromLink, handleSignupTicketFromSession, handleSignupTicketRead,
   handlePendingMembership,
   handleComingSoon,
 } from './worker-token';
@@ -181,7 +183,11 @@ export function buildAuthRouteTable(
   const pendingMembershipStep: Step = (request) => handlePendingMembership(request, env);
   const acceptMembershipStep: Step = (request) => handleAcceptMembership(request, env, hooks);
   const logoutStep: Step = (request) => handleLogout(request, env);
+  const emailSignupLinkStep: Step = (request) => handleEmailSignupLink(request, env);
   const signupTicketReadStep: Step = (request) => handleSignupTicketRead(request, env);
+  const signupTicketFromLinkStep: Step = (request) => handleSignupTicketFromLink(request, env);
+  const signupTicketFromSessionStep: Step = (request) => handleSignupTicketFromSession(request, env);
+  const signupTicketDropStep: Step = (request) => handleSignupTicketDrop(request, env);
   const signupStep: Step = (request) => handleSignup(request, env, hooks);
   const comingSoonStep: Step = (request) => handleComingSoon(request, env);
 
@@ -210,6 +216,8 @@ export function buildAuthRouteTable(
       // for member, stranger and bootstrap address alike — the divergence is what would make it an
       // oracle, so nothing downstream may branch on the address.
       { path: `${P}/email-magic-link`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, turnstileGuard, emailMagicLinkStep] },
+      // The signup page's request, which answers as uniformly and for the same reason.
+      { path: `${P}/email-signup-link`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, turnstileGuard, emailSignupLinkStep] },
       // ── The link's page — credentialed by the link's token, so no Turnstile ──────────────────
       // The lookup writes nothing; the `POST` consumes. A garbage token is a singleton lookup, the
       // same faucet as a forged cookie, hence the limiter.
@@ -225,10 +233,13 @@ export function buildAuthRouteTable(
       { path: `${P}/pending-membership`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, pendingMembershipStep] },
       { path: `${P}/accept-membership`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, acceptMembershipStep] },
       { path: `${P}/logout`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, logoutStep] },
-      // The signup page's two: whose account the form will found, and the form itself. Credentialed
-      // by the signup-ticket cookie — issued to a click on mail that reached this address — so no
-      // Turnstile.
+      // The signup page's others, no Turnstile on any. The two trades are credentialed by what they
+      // trade, a signup link's token or one refresh cookie. The other three are credentialed by the
+      // ticket's cookie, which only a proof of its email ever set.
+      { path: `${P}/signup-ticket/from-link`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, signupTicketFromLinkStep] },
+      { path: `${P}/signup-ticket/from-session`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, signupTicketFromSessionStep] },
       { path: `${P}/signup-ticket/read`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, signupTicketReadStep] },
+      { path: `${P}/signup-ticket/drop`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, signupTicketDropStep] },
       { path: `${P}/signup`, method: 'POST', steps: [sameOriginGuard, connectionRateLimitGuard, signupStep] },
       // Demand signal for an unbuilt surface: a closed enum of tags in, a 204 out, nothing written
       // but a log line. ⚠️ It presents no credential yet carries no `turnstileGuard` — the one

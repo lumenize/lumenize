@@ -9,7 +9,7 @@ Nebula's authentication is passwordless, through Mesh's auth layer, `@lumenize/m
 
 :::info[Where the pieces live]
 
-There is **no per-scope auth DO**. Identity and all durable auth state live in one **singleton Registry DO** (the identity authority + single writer). The session routes run in the Worker's **`PlatformHost` entrypoint** (`routeAuthRequest`), which answers on the platform host alone: `email-magic-link`, the link page's `magic-link/lookup` and `magic-link`, `refresh-token`, `home-summary`, `pending-membership`, `accept-membership` and `logout`. What a session does — inviting, creating and deleting scopes, impersonating — is a mesh call to **`NebulaAuthFacade`**. The refresh record lives in **Workers KV** (`refresh:{tokenHash}`), read at the edge on refresh, with **one Registry read only when KV's answer would refuse**: a miss, or a membership still pending. A persona's host reads the Registry once more, on the refresh that opens its session (§ *A persona's page*). Identity is keyed by a registry-minted surrogate **`sub`** (never the email). Diagrams reference `NebulaClient`, the client-side class that manages connections.
+There is **no per-scope auth DO**. Identity and all durable auth state live in one **singleton Registry DO** (the identity authority + single writer). The session routes run in the Worker's **`PlatformHost` entrypoint** (`routeAuthRequest`), which answers on the platform host alone: `email-magic-link`, the link page's `magic-link/lookup` and `magic-link`, the signup page's `email-signup-link`, `signup-ticket/*` and `signup`, `refresh-token`, `home-summary`, `pending-membership`, `accept-membership` and `logout`. What a session does — inviting, creating and deleting scopes, impersonating — is a mesh call to **`NebulaAuthFacade`**. The refresh record lives in **Workers KV** (`refresh:{tokenHash}`), read at the edge on refresh, with **one Registry read only when KV's answer would refuse**: a miss, or a membership still pending. A persona's host reads the Registry once more, on the refresh that opens its session (§ *A persona's page*). Identity is keyed by a registry-minted surrogate **`sub`** (never the email). Diagrams reference `NebulaClient`, the client-side class that manages connections.
 
 :::
 
@@ -27,60 +27,65 @@ The platform host, `https://platform.lumenize.dev/`, is where login, Home and a 
 
 Login **never mints** a membership, with one exception: an address the deployment names as its bootstrap admin gets the platform's own membership, not yet taken up, when a login proves its mailbox. A magic-link login *verifies* an already-existing one — recording that the mailbox is proved and that this membership has been taken up — and finds nothing to sign in to if none exists — this is what closes stranger-self-join. Memberships are minted only at mint points:
 
-- **Universe** — open self-signup: `claim-universe` mints the claiming admin identity (`scopeAdmin=true`), the universe, and its first app with that app's `.dev` Star.
+- **Universe** — open self-signup: the signup form, `POST /auth/signup`, writes the universe and its first app with that app's `.dev` Star. It mints the founder's admin identity (`scopeAdmin=true`), taken up as it is written. It takes a signup ticket, which proves the founder's email.
 - **Galaxy** — a universe admin creates it through the facade's `createGalaxy`, which writes it together with its `.dev` Star; both are **parent-managed** (no local admin stamped — the parent admin's own scope is at or above them, so their token reaches them). The new Galaxy orders its host's certificate, and the host answers only once that is issued, two and a half to four minutes later, so the person waits on the app's setup page on the account's host, `https://acme.lumenize.dev/setup/crm`. It counts the seconds up and offers to fill in whatever is still empty: a logo and a description for the app and the account, and the person's own name and picture. It enters Studio once the host has answered several times in a row. With something typed and not saved, it asks first.
 - **Star** — a tenant Star is claimed by its own open self-signup, `claim-star`, which mints its claimer's admin membership at the Star.
 - **Invite** — someone already in a scope invites an email into it. An admin with dominion over the scope may invite anyone, and may ask that the invitee be an admin too. A plain member of a Star or a Universe may invite a peer into their own scope, as a plain member. Into an app, only an admin with dominion invites, and that invite also makes the invitee the admin of the app's `.dev` Star. Issuance pre-creates the invitee's membership, not yet taken up, and emails a magic link that lives 7 days, and Accept on its page records the take-up. Proving the mailbox is a property of the **address**, so someone who already proved it in another scope does not re-prove it here — only the new membership's take-up is recorded.
 
 ## First-time login (self-signup — founding a Universe)
 
-A new user arrives with no refresh cookie and no identity yet. They choose the addresses of an account and its first app (`claim-universe`), which mints the claiming admin identity and emails a magic link. The link opens a page that changes nothing. Its Accept proves the mailbox, sets the cookies, orders the first app's certificate, and lands the person on the account's page, whose host answers at once. That page asks for the account's name and lists the app. A click on the app opens Studio, which asks for the app's name. Until the app's host answers, the click leads to the app's setup page instead, `https://acme.lumenize.dev/setup/crm`, which opens Studio once it does. Someone who types a new email on the login page instead signs up with one form. Their link's page gives the browser a signup ticket and leads to `https://platform.lumenize.dev/auth/signup`, which asks for a nickname and for the account's and the app's names and addresses. Submitting it founds the account, accepts it, signs its founder in, and moves them to the app's setup page.
+Someone new types their email on the signup page, `https://platform.lumenize.dev/auth/signup`, and gets one letter. Its link opens the same page on a form, which shows whose account it will be. The form asks for a nickname, and for a name and an address for the account and for its first app. Submitting it founds the account, signs its founder in, and moves them to the app's setup page, `https://acme.lumenize.dev/setup/crm`. That page opens Studio once the app's host answers. Nothing is written for the person before they submit the form.
+
+**What the form needs is a signup ticket**, a cookie that proves one email for an hour. It founds one account and opens none. A browser gets one in a few ways:
+
+- **From a signup link.** Opening the link does not use it up, and signs nobody in, so a mail system that opens links changes nothing. It works for half an hour, or until an account is founded with that email.
+- **From a session.** "New account" on Home trades the browser's session for a ticket, so someone already signed in founds a second account with no letter.
+- **From a sign-in link,** when the email has nothing to sign in to. So someone new who starts on the login page also reaches the form, and also gets one letter.
 
 ```mermaid
 sequenceDiagram
     participant P as Platform host page
-    participant S as Account page
+    participant S as Setup page
     participant W as Auth Worker
     participant R as Registry DO
     participant KV as Workers KV
-    participant UN as Universe DO
+    participant N as Universe and Galaxy DOs
 
     rect rgba(220, 220, 255, 0.3)
-        Note over P,R: 1. Choose the account's and the first app's addresses — MINTS the claiming admin identity
-        P->>W: POST /auth/claim-universe { slug, appSlug, email }
-        W->>R: claimUniverse(slug, appSlug, email)
-        Note over R: register the universe, its first app and that app's .dev Star<br/>mint the admin membership (scopeAdmin, NOT yet taken up)<br/>create a MagicLink returning to the account's host
-        R-->>W: send magic-link email
-        W-->>P: Show "Check your email"
+        Note over P,R: 1. Ask for a signup link — writes the link and nothing else
+        P->>W: POST /auth/email-signup-link { email }
+        W->>R: requestSignupLink(email)
+        R-->>W: send the signup email
+        W-->>P: Show "Check your email", the same for every address
     end
 
     rect rgba(240, 220, 200, 0.3)
-        Note over P,R: 2. Open the link — a page, which changes nothing
-        P->>W: GET /auth/magic-link?token=...
-        W-->>P: the link page, which drops the token from its URL
-        P->>W: POST /auth/magic-link/lookup { token }
-        W->>R: lookupLink(tokenHash)
-        R-->>W: the address + the pending membership at the link's scope
-        W-->>P: the consent card — "Only accept if you initiated this signup"
+        Note over P,R: 2. Open the link — a ticket, and the form
+        P->>W: GET /auth/signup?token=...
+        W-->>P: the signup page, which drops the token from its URL
+        P->>W: POST /auth/signup-ticket/from-link { token }
+        W->>R: tradeLinkForTicket(tokenHash, ticketHash)
+        Note over R: write the ticket, and leave the link working
+        R-->>W: the email, any accounts it already founded, any nickname on file
+        W-->>P: Set-Cookie: the ticket + the form, for that email
     end
 
     rect rgba(255, 235, 200, 0.3)
-        Note over P,KV: 3. Accept — prove the mailbox, place the sessions, take the membership up
-        P->>W: POST /auth/magic-link { token, nickname, name }
-        W->>R: consumeLink(tokenHash)
-        Note over R: prove the mailbox once, globally<br/>return EVERY membership this address holds
+        Note over P,N: 3. Submit the form — found the account, and sign its founder in
+        P->>W: POST /auth/signup { email, nickname, account and app names and addresses }
+        W->>R: claimUniverseWithTicket(ticketHash, form)
+        Note over R: refuse a ticket for another email than the form shows<br/>write the universe, its first app and that app's .dev Star<br/>write the founder's admin membership, taken up<br/>prove the mailbox, and cancel the email's other signup links
+        R-->>W: the founder's sub
         W->>R: recordSessions
-        Note over R: record one session per membership, 24 at most<br/>spend the link, so a replay signs nobody in
-        W->>KV: put refresh:{tokenHash} per session
-        W->>R: acceptMembership
-        Note over W: the acceptance wakes the claim's Galaxy, which orders its certificate
-        W-->>P: one Set-Cookie per session + { redirect: the account's host }
+        W->>KV: put refresh:{tokenHash}
+        W->>N: wake the app's Galaxy, which orders its certificate, and leave both names
+        W-->>P: Set-Cookie: the session + { account, app }
     end
 
     rect rgba(200, 240, 200, 0.3)
-        Note over S,UN: 4. The account's page gets its access token and connects
+        Note over S,N: 4. The setup page gets its access token, connects and waits
         Note over P: the account's host answers at once, under the wildcard certificate
-        P->>S: navigate to https://acme.lumenize.dev/
+        P->>S: navigate to https://acme.lumenize.dev/setup/crm
         S->>W: POST https://platform.lumenize.dev/auth/refresh-token<br/>Origin: the account's host, with the cookies
         W->>KV: get refresh:{tokenHash} for each cookie at or above acme
         KV-->>W: { sub, universeGalaxyStarId, scopeAdmin, accepted, profileId, expiresAt }
@@ -88,9 +93,9 @@ sequenceDiagram
         W-->>S: access token, with CORS for the account's host
         Note over S: NebulaClient takes its scope from the token's aud
         S->>W: WebSocket upgrade at /gateway/ on the account's host (token in subprotocol)
-        W->>UN: Forward to the Universe acme, which the host names and which hosts the client
-        UN-->>S: WebSocket connected
-        Note over S,R: ask for the account's name, then list the app.<br/>A click on it counts up until https://crm.acme.lumenize.dev/ answers,<br/>and Studio connects there the same way
+        W->>N: Forward to the Universe acme, which the host names and which hosts the client
+        N-->>S: WebSocket connected
+        Note over S,N: save both names as the founder, and count up<br/>until https://crm.acme.lumenize.dev/ answers.<br/>Studio then connects there the same way
     end
 ```
 

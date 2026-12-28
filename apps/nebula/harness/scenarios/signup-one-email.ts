@@ -1,214 +1,180 @@
 /**
- * **A brand-new person spends ONE email, on either arm.**
+ * **A brand-new person spends ONE email, whichever page they start on, and it changes nothing until
+ * they send the form.**
  *
- * Signing up used to cost two: one link to prove the address, then — because the claim was a
- * separate unauthenticated call that issued its own link — a second one to enter what you had just
- * created. Both arms of the new design spend one, and they get there differently, so both are here:
+ * There are two ways to start, and each costs one letter:
  *
- *  - **The AFFORDANCE arm.** Someone who says up front that they are new uses "Create a new account",
- *    which takes the addresses of the account and its first app and sends the claim link in one
- *    call. The link opens a consent screen, and its Accept signs them in and lands on the account's
- *    page.
- *  - **The FALLBACK arm.** Someone who does not — who just types their address into the login form —
- *    proves their mailbox and turns out to have nothing to enter. The link page's Continue issues a
- *    **signup ticket** and lands on the signup form, which founds the account with that ticket and
- *    signs them straight in.
- *    No second link, because the mailbox was proved seconds ago by the click that issued the ticket.
+ *  - **The signup page.** Someone who says they are new types their email there. The letter's link
+ *    opens the form that founds an account, straight away.
+ *  - **The login page.** Someone who does not say so types their email there. They prove their
+ *    mailbox and turn out to have nothing to enter, so the link's Continue sends them to the same form.
  *
  * ⚠️ **"One email" is asserted by COUNTING REAL MAIL, which only a real run can do.** In-lane there
  * is no mailbox to count — a test reads a link out of a response body, so a second send would be
- * invisible. Here each arm arms a waiter for a SECOND letter after the first and asserts it times
- * out. That is the assertion; the rest is setup.
+ * invisible. Here each way in listens for a SECOND letter from before the form is sent until well after
+ * it is answered, and asserts none comes. That is the assertion; the rest is setup.
  *
- * Limbs, each isolated (`live.md` — per limb):
+ * Limbs, each isolated (`live.md` — per limb). A number once given is never used again; 1, 2, 3 and 7
+ * were for a sign-up that wrote the account before its email was proved:
  *
- *  1. **Affordance: one letter, whose page offers the new universe's consent, and whose Accept lands
- *     on the account's page.** *Reds if the claim stops sending, or if Accept lands anywhere but the
- *     account's host.*
- *  2. **Affordance: NO second letter.** *Reds against re-introducing a post-claim login send.*
- *  3. **Affordance: loading the link changes nothing, and Accept is what signs in and accepts.**
- *     The page's `GET` sets no cookie and leaves the link unspent and the membership pending; the
- *     cookie the Accept sets mints at once. *Reds against a `GET` that consumes, which would let a
- *     mail scanner accept on its owner's behalf.*
- *  4. **Fallback: a proved address with nothing to enter is sent to `/auth/signup` with a ticket.**
- *     *Reds against the ticket never being issued — the browser would arrive unable to claim.*
- *  5. **Fallback: the form founds the account in ONE step and signs its founder in, with no second
- *     letter and no Accept.** *Reds against the form sending a link, or leaving the membership to be
- *     accepted afterwards.*
- *  6. **The letter says Lumenize.** Limb 1's real magic-link email names Lumenize in its subject and
- *     body and Nebula nowhere, since Nebula is a code name. *Reds if the sender's `appName` goes
- *     back to the code name.*
- *  7. **A second submit from the same address re-sends the link, and the second letter's Accept
- *     lands on the account's page too.** A double click posts the same account twice, and the
- *     Registry resumes the unfinished claim rather than refusing it. *Reds if the resumed claim's
- *     link returns anywhere else, such as the first app's Studio.*
+ *  8. **The signup letter's link opens on the form, and its token stays nowhere.** The token is out of
+ *     the address bar and of every entry in the browser's history, and loading the page again keeps
+ *     the form. *Reds if the page keeps its token, or pushes an entry rather than replacing one, or
+ *     if a reload has only the URL to go by.*
+ *  9. **Opening the link changes nothing, however often it is opened.** Two other browsers open it
+ *     first, as a mail scanner would, and the person's then works. The email is proved, and the
+ *     account and its membership written, once each and only after the last ticket. *Reds if a trade
+ *     spends the link, or writes anything but a ticket.*
+ * 10. **No second letter comes.** *Reds against any letter sent for a founded account.*
+ * 11. **Once the account exists, the link says it no longer works.** The browser that is signed in is
+ *     linked to its account, and another browser to the login page. *Reds if founding leaves the link
+ *     working, or if the page guesses at an account for a browser that is not signed in.*
+ *  4. **From the login page: a proved address with nothing to enter is sent to `/auth/signup` with a
+ *     ticket.** *Reds against the ticket never being issued — the browser would arrive unable to
+ *     found anything.*
+ *  5. **From the login page: the form founds the account in ONE step and signs its founder in, with no
+ *     second letter and no Accept.** *Reds against the form sending a link, or leaving the membership
+ *     to be accepted afterwards.*
+ *  6. **Both letters say Lumenize,** in their subject and body, and Nebula nowhere, since Nebula is a
+ *     code name. *Reds if the sender's `appName` goes back to the code name.*
  *
  * `needsContainer = false` — auth only, never a build.
  */
 import assert from 'node:assert/strict';
-import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
-import type { DevStack } from '../lib/harness';
-import { readDevVar } from '../lib/harness';
-import { testSlug } from '../lib/test-scopes';
-import {
-  requestUniverseClaim, refreshTokenForScope, setCookieHeaders, consumeLink, submitSignup, lookupLink, refreshFromPage, refreshCookie,
-  scopeOriginFrom,
-} from '../../test/lib/email-login';
+import type { Page } from 'playwright';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
+import type { DevStack } from '../lib/harness';
+import { readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
+import { testSlug } from '../lib/test-scopes';
+import { loggedAfter, newestLogged, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
+import {
+  launchChromium, bootStudioVite, askForLink, fillSignupForm, submitSignupForm, letterTo, linkIn, noLetterDuring, shows, textOf, type Letter,
+} from '../lib/browser';
+import {
+  refreshTokenForScope, requestMagicLink, setCookieHeaders, consumeLink, submitSignup, refreshFromPage, refreshCookie,
+} from '../../test/lib/email-login';
 
 export const needsContainer = false;
+export const bootVars = { DEBUG: 'nebula-auth.Registry.identity,nebula-auth.Registry.signup,nebula-auth.Registry.claimUniverseWithTicket' };
 
-/**
- * Assert that NO further mail reaches `to` within `ms`.
- *
- * ⚠️ The timeout is the pass condition, so it is deliberately short — this waits out the window a
- * second send would land in, and every second here is paid on every run. A real second send arrives
- * in ~1s (measured, `testing.md`), so 8s is generous without being slow.
- */
-async function assertNoSecondLetter(testToken: string, to: string, label: string): Promise<void> {
-  const waiter = waitForEmail({ testToken, to, timeout: 8_000 });
-  try {
-    const arrived = await waiter.emailPromise.then(() => true).catch(() => false);
-    assert.equal(arrived, false, `${label}: a SECOND email was sent — signup must cost exactly one`);
-  } finally {
-    waiter.cleanup();
-  }
+/** A letter names Lumenize, and never the code name. */
+function namesLumenize(letter: Letter, which: string): void {
+  assert.match(letter.subject ?? '', /Lumenize/, `the ${which} letter's subject must name Lumenize: ${letter.subject}`);
+  assert.match(letter.html ?? '', /Lumenize/, `the ${which} letter's body must name Lumenize`);
+  assert.doesNotMatch(`${letter.subject ?? ''} ${letter.html ?? ''} ${letter.text ?? ''}`, /Nebula/, `the ${which} letter must not name the code name`);
 }
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
-  const origin = stack.baseUrl.replace(/\/$/, '');
+  const browser = await launchChromium();
+  const vite = await bootStudioVite(stack.baseUrl);
+  const origin = vite.viteBaseUrl;
+  try {
+    // ══ FROM THE SIGNUP PAGE ═════════════════════════════════════════════════════════════════════
+    {
+      const person = uniqueTestEmail();
+      const universe = testSlug('one');
+      const page = await (await browser.newContext()).newPage();
+      /** Open the link as it was sent, and wait for the form to say whose account it will be. */
+      const opensOnForm = async (tab: Page) => {
+        await tab.goto(link, { waitUntil: 'domcontentloaded' });
+        await shows(tab, 'signup-email', person);
+      };
 
-  // ══ THE AFFORDANCE ARM ═════════════════════════════════════════════════════════════════════════
-  {
-    const person = uniqueTestEmail();
-    const universe = testSlug('aff');
+      await page.goto(`${origin}/auth/signup`, { waitUntil: 'domcontentloaded' });
+      const letter = await letterTo(testToken, person, () => askForLink(page, person));
+      namesLumenize(letter, 'signup');
+      const link = linkIn(letter);
+      const token = new URL(link).searchParams.get('token');
+      assert.ok(token, "the letter's link must carry a token");
 
-    // ── LIMB 1: one letter, landing on Home ────────────────────────────────────────────────────
-    const waiter = waitForEmail({ testToken, instance: universe, to: person, timeout: 60_000 });
-    let link: string;
-    let letter: Awaited<typeof waiter.emailPromise>;
-    try {
-      const claimed = await requestUniverseClaim({ baseUrl: origin, universe, appSlug: 'first', email: person });
-      assert.notEqual(claimed, null, 'the affordance claim was refused — the slug should be free');
-      letter = await waiter.emailPromise;
-      link = extractMagicLink(letter);
-    } finally {
-      waiter.cleanup();
-    }
+      for (let i = 0; i < 2; i++) {
+        const scanner = await (await browser.newContext()).newPage();
+        await opensOnForm(scanner);
+        await scanner.context().close();
+      }
 
-    // ── LIMB 6: the letter says Lumenize, and never the code name ──────────────────────────────
-    assert.match(letter.subject ?? '', /Lumenize/, `the subject must name Lumenize: ${letter.subject}`);
-    assert.match(letter.html ?? '', /Lumenize/, 'the body must name Lumenize');
-    assert.doesNotMatch(`${letter.subject ?? ''} ${letter.html ?? ''} ${letter.text ?? ''}`, /Nebula/,
-      'a letter must not name the code name');
-    console.error('  ✓ limb 6 — the letter names Lumenize and never Nebula');
+      // ── LIMB 8: straight onto the form, and the token stays nowhere ──────────────────────────────
+      await opensOnForm(page);
+      const { entries } = await (await page.context().newCDPSession(page)).send('Page.getNavigationHistory');
+      assert.ok(entries.length > 1, 'the history must hold the pages the person came through');
+      assert.deepEqual(entries.filter((e) => e.url.includes(token)).map((e) => new URL(e.url).pathname), [],
+        'no entry in the history may hold the token');
+      assert.equal(page.url(), `${origin}/auth/signup`, 'the token must leave the address bar');
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await shows(page, 'signup-email', person);
+      console.error('  ✓ limb 8 — one letter opened on the form, whose token is in neither the address bar nor the history; a reload kept it');
 
-    // ── LIMB 3, first half: loading the link changes nothing ──────────────────────────────────
-    const loaded = await fetch(link);
-    await loaded.text();
-    assert.deepEqual(setCookieHeaders(loaded), [], "the link page's GET must set no cookie");
-    const shown = await lookupLink(link);
-    assert.equal(shown.spent, false, "the link page's GET spent the link");
-    assert.equal(shown.pending?.scope, universe, 'the link page must offer consent to the new universe');
-
-    // ── LIMB 1: Accept lands on the account's page ─────────────────────────────────────────────
-    const clicked = await consumeLink(link, fetch, { nickname: 'Aff' });
-    assert.equal(clicked.status, 200, `the claim's Accept failed (${clicked.status})`);
-    const { redirect } = await clicked.clone().json() as { redirect?: string };
-    const accountPage = `${scopeOriginFrom(origin, universe)}/`;
-    assert.equal(redirect, accountPage,
-      "a claim's Accept must land on the account's page, never on Home or the first app's Studio");
-    console.error(`  ✓ limb 1 — affordance: one letter, consent for ${universe}, Accept lands on ${accountPage}`);
-
-    // ── LIMB 2: no second letter ───────────────────────────────────────────────────────────────
-    await assertNoSecondLetter(testToken, person, 'affordance arm');
-    console.error('  ✓ limb 2 — affordance: no second email');
-
-    // ── LIMB 3, second half: the Accept's cookie mints at once ─────────────────────────────────
-    const token = refreshTokenForScope(setCookieHeaders(clicked), universe);
-    assert.ok(token, "the claim's Accept set no cookie for the universe it created");
-    const afterAccept = await refreshFromPage(origin, universe, refreshCookie(universe, token!));
-    assert.equal(afterAccept.status, 200,
-      `the Accept's own cookie must mint at once (${afterAccept.status}): ${await afterAccept.text()}`);
-    console.error('  ✓ limb 3 — affordance: the GET changed nothing; the Accept signed in and accepted');
-  }
-
-  // ══ THE FALLBACK ARM ═══════════════════════════════════════════════════════════════════════════
-  {
-    const person = uniqueTestEmail();
-    const universe = testSlug('fbk');
-
-    // ── LIMB 4: a proved address with nothing to enter gets a ticket and the slug screen ────────
-    const waiter = waitForEmail({ testToken, instance: '_scopeless', to: person, timeout: 60_000 });
-    let link: string;
-    try {
-      const requested = await fetch(`${origin}/auth/email-magic-link`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' },
-        body: JSON.stringify({ email: person }),
+      // ── LIMBS 9 AND 10: only the form writes anything, and it sends nothing ──────────────────────────────────────────────────
+      await fillSignupForm(page, { nickname: 'Robin', accountName: 'Northwind Traders', slug: universe, appName: 'Orders' });
+      await noLetterDuring(testToken, person, async () => {
+        await submitSignupForm(page, { universe, email: person });
+        await page.waitForURL((u) => u.origin === vite.scopeUrl(`${universe}.orders`), { timeout: NEW_HOST_TIMEOUT_MS });
       });
-      assert.equal(requested.status, 200, `the scope-less request was refused (${requested.status})`);
-      link = extractMagicLink(await waiter.emailPromise);
-    } finally {
-      waiter.cleanup();
+      console.error('  ✓ limb 10 — the form founded the account and sent no second letter');
+      const about = (message: string) => (l: DebugLine) => l.message === message && l.data.email === person;
+      await waitForDebugLines(stack, (all) => all.some(about('Account founded')), 'the account being founded');
+      await settleForAbsence();
+      const lines = await waitForDebugLines(stack, (all) => all.some(about('Account founded')), 'the account being founded');
+      const tickets = lines.filter(about('Signup ticket issued'));
+      assert.equal(tickets.length, 3, `each opening must have given a ticket: ${JSON.stringify(tickets)}`);
+      for (const message of ['Mailbox proved', 'Membership minted', 'Account founded']) {
+        const said = lines.filter(about(message));
+        assert.equal(said.length, 1, `${JSON.stringify(message)} must be logged once: ${JSON.stringify(said)}`);
+        assert.ok(loggedAfter(said[0], newestLogged(tickets)!), `${JSON.stringify(message)} must come after the last opening of the link`);
+      }
+      console.error('  ✓ limb 9 — the link worked for a third browser, and nothing was proved or written until the form was sent');
+
+      // ── LIMB 11: the link says it no longer works ──────────────────────────────────────────────
+      const after = await page.context().newPage();
+      await after.goto(link, { waitUntil: 'domcontentloaded' });
+      await after.getByTestId('signup-dead-link').waitFor({ state: 'visible', timeout: 30_000 });
+      const account = vite.scopeUrl(universe);
+      assert.equal(await textOf(after, 'signup-dead-link'), `This link no longer works. You already have ${new URL(account).host}.`);
+      assert.equal(await after.getByTestId('signup-account-link').getAttribute('href'), `${account}/`, 'the line must link to the account');
+      const stranger = await (await browser.newContext()).newPage();
+      await stranger.goto(link, { waitUntil: 'domcontentloaded' });
+      await stranger.getByTestId('signup-dead-link').waitFor({ state: 'visible', timeout: 30_000 });
+      assert.equal(await textOf(stranger, 'signup-dead-link'), 'This link no longer works. If you already signed up, sign in.');
+      console.error('  ✓ limb 11 — the used link says so, with a link to the account where it is signed in and to the login page elsewhere');
+      await stranger.context().close();
+      await page.context().close();
     }
 
-    const clicked = await consumeLink(link);
-    assert.equal(clicked.status, 200, `the Continue failed (${clicked.status})`);
-    const { redirect } = await clicked.clone().json() as { redirect?: string };
-    assert.equal(redirect, '/auth/signup', 'a proved address with no memberships must land on the slug screen');
-    const ticket = setCookieHeaders(clicked)
-      .find((c) => c.startsWith(`${SIGNUP_TICKET_COOKIE}=`))?.split(';')[0].split('=')[1];
-    assert.ok(ticket, 'no signup ticket was issued — the slug screen would have no way to claim');
-    console.error('  ✓ limb 4 — fallback: /auth/signup with a signup ticket');
+    // ══ FROM THE LOGIN PAGE ══════════════════════════════════════════════════════════════════════
+    {
+      const person = uniqueTestEmail();
+      const universe = testSlug('fbk');
 
-    // ── LIMB 5: the ticket claims in one step, and no second letter is sent ─────────────────────
-    const claimed = await submitSignup(origin, clicked, { email: person, slug: universe, appSlug: 'first' });
-    assert.equal(claimed.status, 200, `the signup form was refused (${claimed.status}): ${await claimed.clone().text()}`);
-    const session = refreshTokenForScope(setCookieHeaders(claimed), universe);
-    assert.ok(session, 'the form set no session — the whole point is that it signs you in');
-    const entered = await refreshFromPage(origin, universe, refreshCookie(universe, session));
-    assert.equal(entered.status, 200, `the form's cookie must mint at once, with no Accept after it (${entered.status}): ${await entered.text()}`);
+      // ── LIMB 4: a proved address with nothing to enter gets a ticket and the signup form ─────────
+      const letter = await letterTo(testToken, person, () => requestMagicLink({ baseUrl: origin, email: person }));
+      const clicked = await consumeLink(linkIn(letter));
+      assert.equal(clicked.status, 200, `the Continue failed (${clicked.status})`);
+      const { redirect } = await clicked.clone().json() as { redirect?: string };
+      assert.equal(redirect, '/auth/signup', 'a proved address with no memberships must land on the signup form');
+      const ticket = setCookieHeaders(clicked)
+        .find((c) => c.startsWith(`${SIGNUP_TICKET_COOKIE}=`))?.split(';')[0].split('=')[1];
+      assert.ok(ticket, 'no signup ticket was issued — the form would have no way to found anything');
+      console.error('  ✓ limb 4 — from the login page: /auth/signup with a signup ticket');
 
-    await assertNoSecondLetter(testToken, person, 'fallback arm');
-    console.error('  ✓ limb 5 — fallback: claimed and signed in on one email, no second letter');
+      // ── LIMB 6: each letter says Lumenize, and never the code name ───────────────────────────────
+      namesLumenize(letter, 'sign-in');
+      console.error('  ✓ limb 6 — both letters name Lumenize and never Nebula');
+
+      // ── LIMB 5: the ticket founds in one step, and no second letter is sent ──────────────────────
+      const founded = await noLetterDuring(testToken, person, () => submitSignup(origin, clicked, { email: person, slug: universe, appSlug: 'first' }));
+      assert.equal(founded.status, 200, `the signup form was refused (${founded.status}): ${await founded.clone().text()}`);
+      const session = refreshTokenForScope(setCookieHeaders(founded), universe);
+      assert.ok(session, 'the form set no session — the whole point is that it signs you in');
+      const entered = await refreshFromPage(origin, universe, refreshCookie(universe, session));
+      assert.equal(entered.status, 200, `the form's cookie must mint at once, with no Accept after it (${entered.status}): ${await entered.text()}`);
+
+      console.error('  ✓ limb 5 — from the login page: founded and signed in on one email, no second letter');
+    }
+    console.error('  ── both ways in cost exactly one email');
+  } finally {
+    await vite.close().catch(() => {});
+    await browser.close().catch(() => {});
   }
-
-  // ══ THE RESUMED CLAIM ══════════════════════════════════════════════════════════════════════════
-  {
-    const person = uniqueTestEmail();
-    const universe = testSlug('again');
-
-    // ── LIMB 7: the second submit's letter lands on the account's page too ─────────────────────
-    const first = waitForEmail({ testToken, instance: universe, to: person, timeout: 60_000 });
-    try {
-      const claimed = await requestUniverseClaim({ baseUrl: origin, universe, appSlug: 'first', email: person });
-      assert.notEqual(claimed, null, 'the first claim was refused — the slug should be free');
-      await first.emailPromise;
-    } finally {
-      first.cleanup();
-    }
-    // The same POST the form sends, again from the same address. The first claim's entry already
-    // asks the harness to delete the account.
-    const second = waitForEmail({ testToken, instance: universe, to: person, timeout: 60_000 });
-    let link: string;
-    try {
-      const again = await fetch(`${origin}/auth/claim-universe`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug: universe, appSlug: 'first', email: person }),
-      });
-      assert.equal(again.status, 200, `the same address's second submit must resume its claim (${again.status}): ${await again.text()}`);
-      link = extractMagicLink(await second.emailPromise);
-    } finally {
-      second.cleanup();
-    }
-    const clicked = await consumeLink(link, fetch, { nickname: 'Again' });
-    assert.equal(clicked.status, 200, `the resumed claim's Accept failed (${clicked.status})`);
-    const { redirect } = await clicked.clone().json() as { redirect?: string };
-    const accountPage = `${scopeOriginFrom(origin, universe)}/`;
-    assert.equal(redirect, accountPage, "a resumed claim's Accept must land on the account's page");
-    console.error(`  ✓ limb 7 — a second submit re-sent the link, and its Accept lands on ${accountPage}`);
-  }
-
-  console.error('  ── both newbie arms cost exactly one email');
 }

@@ -95,7 +95,7 @@ import { readDevVar, connectDriver, waitForHost, NEW_HOST_TIMEOUT_MS } from '../
 import { testSlug } from '../lib/test-scopes';
 import { until } from '../lib/until';
 import {
-  launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, openSignupForm, fillSignupForm, submitSignupForm, holdFrames, letterLink,
+  launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, openSignupForm, signInByLetter, fillSignupForm, submitSignupForm, holdFrames, letterLink,
   sessionInBrowser, textOf, shows,
 } from '../lib/browser';
 import { refreshCookieName } from '../../test/lib/email-login';
@@ -190,8 +190,8 @@ export async function run(stack: DevStack): Promise<void> {
     const urls = urlsShown(page);
 
     // ── LIMBS 1 and 2: one email, one letter followed AS SENT, and the form ────────────────────
-    const link = await openSignupForm(page, vite.viteBaseUrl, { email: person, testToken });
-    assert.equal(await textOf(page, 'signup-email'), person, 'the form must show whose account it will be');
+    const link = await signInByLetter(page, vite.viteBaseUrl, { email: person, testToken });
+    await shows(page, 'signup-email', person);
     // The page has drawn its form, so an install made before its mount would be in the page by now.
     assert.equal(await page.locator('#lumenize-ui').count(), 0, 'the signup page must hold no toast list');
     console.error('  ✓ limb 1 — one email and the link\'s button led to the form, which shows whose account it will be');
@@ -461,7 +461,8 @@ export async function run(stack: DevStack): Promise<void> {
       await refused(second, 'signup-refusal', `This page was for ${invited}, and you've since opened a link for another email.`);
       const typed = await typedOn(second);
       await second.getByTestId('signup-continue-as').click();
-      assert.deepEqual([await textOf(second, 'signup-email'), await typedOn(second)], [other, typed], 'the form must go on as the other email, with everything typed kept');
+      await shows(second, 'signup-email', other);
+      assert.deepEqual(await typedOn(second), typed, 'everything typed must be kept');
     }
     console.error('  ✓ limb 18 — each refusal said why and kept everything typed, and the form went on as the email whose link was opened last');
 

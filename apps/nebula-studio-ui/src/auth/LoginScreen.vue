@@ -7,10 +7,8 @@
  * to *before* anyone proved anything, which answered a question no unauthenticated caller should be
  * able to ask. There is deliberately nothing here that branches on who the address turns out to be.
  *
- * The "create an account" affordance is the declared-newbie path: it takes the addresses of the
- * account and its first app up front and sends the claim link, so a new user spends one email instead of two, and the
- * claim writes the app they came to build. Someone who does not declare themselves gets the same
- * single email and lands on the signup page instead.
+ * Someone new is offered the signup page instead. One who types their email here anyway loses nothing:
+ * their link proves the email, and Continue takes them to the form that founds their account.
  *
  * **`return_to` is passed along, never trusted here.** A page sent here by a missing session names
  * itself in `return_to`; this page hands it to `email-magic-link`, which checks it against the
@@ -22,12 +20,11 @@
  * holds and, when one is the membership at the host `return_to` names, offers its consent instead.
  */
 import { onMounted, ref } from 'vue';
-import { pageQuery, leaveTo } from '../view-state';
+import { pageQuery, leaveTo, platformUrl } from '../view-state';
 import { parseHost, deploymentOriginOfPage } from '@lumenize/mesh/client';
 import ConsentModal from './ConsentModal.vue';
-import AddressFields from './AddressFields.vue';
-import { pendingFor } from './home-logic';
-import { post, UNREACHABLE } from './post';
+import { pendingFor, type HomeSummary } from './home-logic';
+import { answerTo } from './post';
 
 const returnTo = pageQuery('login', 'return_to');
 
@@ -50,44 +47,24 @@ const accepting = ref(false);
 onMounted(async () => {
   const scope = returnScope();
   if (!scope) return;
-  try {
-    const home = await fetch('/auth/home-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    if (!home.ok) { await home.text().catch(() => {}); return; }
-    const { pending } = await home.json() as { pending: string[] };
-    const target = pendingFor(pending, scope);
-    if (!target) return;
-    const card = await fetch('/auth/pending-membership', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: target }),
-    });
-    if (!card.ok) { await card.text().catch(() => {}); return; }
-    const c = await card.json() as { invited?: boolean; invitedByName?: string; nickname?: string; name?: string };
-    consent.value = { scope: target, invited: c.invited === true, invitedByName: c.invitedByName, nickname: c.nickname, name: c.name };
-  } catch { /* the login form is the fallback */ }
+  // The login form is the fallback, so a refusal here says nothing.
+  const { answer: home } = await answerTo<HomeSummary>('/auth/home-summary');
+  const target = home && pendingFor(home.pending, scope);
+  if (!target) return;
+  const { answer: card } = await answerTo<{ invited?: boolean; invitedByName?: string; nickname?: string; name?: string }>('/auth/pending-membership', { scope: target });
+  if (card) consent.value = { scope: target, invited: card.invited === true, invitedByName: card.invitedByName, nickname: card.nickname, name: card.name };
 });
 
 async function acceptPending(names: { nickname: string; name?: string }) {
   if (!consent.value) return;
   accepting.value = true;
-  try {
-    const resp = await fetch('/auth/accept-membership', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scope: consent.value.scope, ...names }),
-    });
-    const body = await resp.json().catch(() => ({})) as { error_description?: string };
-    if (!resp.ok) { error.value = body.error_description ?? 'Could not accept that. Try again.'; consent.value = undefined; return; }
-    leaveTo(returnTo!);
-  } catch {
-    error.value = UNREACHABLE;
-  } finally {
-    accepting.value = false;
-  }
+  const { refused } = await answerTo<unknown>('/auth/accept-membership', { scope: consent.value.scope, ...names });
+  accepting.value = false;
+  if (refused) { error.value = refused.error_description; consent.value = undefined; return; }
+  leaveTo(returnTo!);
 }
 
 const email = ref('');
-const accountSlug = ref('');
-const appSlug = ref('');
-/** Open on the create form when the link here asked for it, as Home's does. */
-const creating = ref(pageQuery('login', 'create') !== undefined);
 const busy = ref(false);
 const sent = ref(false);
 const error = ref('');
@@ -95,26 +72,9 @@ const error = ref('');
 async function submit() {
   error.value = '';
   busy.value = true;
-  try {
-    const resp = creating.value
-      // Each address IS its id — nothing is derived from it, so what the user typed is what they get,
-      // and a second attempt with the same account address resumes rather than colliding.
-      ? await post('/auth/claim-universe', {
-        slug: accountSlug.value.trim(), appSlug: appSlug.value.trim(), email: email.value.trim(),
-      })
-      : await post('/auth/email-magic-link', { email: email.value.trim(), ...(returnTo ? { return_to: returnTo } : {}) });
-
-    if (!resp.ok) {
-      const body = await resp.json().catch(() => ({})) as { error_description?: string };
-      error.value = body.error_description ?? 'Something went wrong. Try again.';
-      return;
-    }
-    sent.value = true;
-  } catch {
-    error.value = UNREACHABLE;
-  } finally {
-    busy.value = false;
-  }
+  const { refused } = await answerTo('/auth/email-magic-link', { email: email.value.trim(), ...(returnTo ? { return_to: returnTo } : {}) });
+  busy.value = false;
+  if (refused) error.value = refused.error_description; else sent.value = true;
 }
 </script>
 
@@ -149,17 +109,13 @@ async function submit() {
           />
         </fieldset>
 
-        <AddressFields v-if="creating" v-model:account="accountSlug" v-model:app="appSlug" />
-
         <button class="btn btn-primary w-full" type="submit" :disabled="busy">
-          {{ busy ? 'Sending…' : creating ? 'Create account' : 'Email me a link' }}
+          {{ busy ? 'Sending…' : 'Email me a link' }}
         </button>
 
-        <p v-if="error" class="text-error text-sm">{{ error }}</p>
+        <p v-if="error" class="text-error text-sm" role="alert">{{ error }}</p>
 
-        <button type="button" class="btn btn-ghost btn-sm w-full" @click="creating = !creating">
-          {{ creating ? 'I already have an account' : 'Create a new account' }}
-        </button>
+        <p class="text-sm text-center">New here? <a class="link" :href="platformUrl('signup')" data-testid="login-to-signup">Sign up</a></p>
       </form>
     </div>
   </div>

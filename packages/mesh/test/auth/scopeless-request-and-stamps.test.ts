@@ -4,10 +4,11 @@
  *
  * Three properties, each with its own arm below:
  *
- *  - **The request answers uniformly.** `POST /auth/email-magic-link` is unauthenticated, so any
- *    difference between what a member, a stranger and a bootstrap address get back is an oracle
- *    telling a caller what an address reaches. The design deletes `discover` precisely to close that,
- *    and it would be pointless if its replacement leaked the same fact through response shape.
+ *  - **The request answers uniformly.** `POST /auth/email-magic-link` and `POST /auth/email-signup-link`
+ *    are unauthenticated, so any difference between what a member, a stranger and a bootstrap address
+ *    get back is an oracle telling a caller what an address belongs to. The design deletes `discover`
+ *    precisely to close that, and it would be pointless if a replacement leaked the same fact through
+ *    response shape.
  *  - **The platform membership is minted at CONSUME, never at request.** It used to be written by the
  *    unauthenticated request — an unauthenticated call writing a membership at the most powerful
  *    scope in the system. It now waits for a click on mail delivered to that address, and arrives
@@ -41,21 +42,21 @@ async function membershipsFor(email: string): Promise<any[]> {
   )]);
 }
 
-/** The scope-LESS request — the front door this phase adds. */
-async function requestScopelessLink(email: string): Promise<Response> {
-  return SELF.fetch(new Request(`https://example.com/auth/email-magic-link`, {
+/** The scope-LESS request a page mails a link with: the login page's, or the signup page's. */
+async function requestScopelessLink(email: string, route = 'email-magic-link'): Promise<Response> {
+  return SELF.fetch(new Request(`https://example.com/auth/${route}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email }),
   }));
 }
 
 describe('the scope-less request answers the same to everyone', () => {
-  it('member, stranger and bootstrap address get IDENTICAL bodies (no enumeration oracle)', async () => {
+  it.each(['email-magic-link', 'email-signup-link'])('%s: member, stranger and bootstrap address get IDENTICAL bodies (no enumeration oracle)', async (route) => {
     const member = addr();
     await foundUniverse(SELF, uni(), member); // gives `member` a real membership
 
     const bodies = await Promise.all([member, addr(), BOOTSTRAP].map(async (email) => {
-      const resp = await requestScopelessLink(email);
+      const resp = await requestScopelessLink(email, route);
       expect(resp.status).toBe(200);
       const body = await resp.json() as Record<string, unknown>;
       // The link URL is the one field that legitimately differs (it carries a fresh token), and it

@@ -36,7 +36,7 @@ import {
 } from './types';
 import type {
   AcceptanceCredential, AcceptanceOutcome, ComingSoonTag, ConsumeMembership, ConsumePlan, LinkLookup,
-  AuthClaims, RefreshPut, RefreshTokenKV, ScopeLifecycleHooks,
+  LinkRefusal, AuthClaims, CurrentSession, RefreshPut, RefreshTokenKV, ScopeLifecycleHooks, SessionCookie, SignupTicketView, TicketRefusal,
 } from './types';
 import { PLATFORM_PAGES } from './platform-pages';
 import type { AuthRegistry, StandingAcceptance, TicketClaimResult } from './auth-registry';
@@ -216,7 +216,7 @@ function signupTicketCookie(rawTicket: string): string {
   return `${SIGNUP_TICKET_COOKIE}=${rawTicket}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SIGNUP_TICKET_TTL}`;
 }
 
-/** The ticket cookie, expired, for a logout. */
+/** The ticket cookie, expired, for a logout and for "Use a different email". */
 function expiredSignupTicketCookie(): string {
   return `${SIGNUP_TICKET_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
 }
@@ -383,18 +383,10 @@ export async function mintAccessToken(
  * request is refused with 400 and no record is written. The consume sends the person there.
  */
 export async function handleEmailMagicLink(request: Request, env: Env): Promise<Response> {
-  let email: string;
-  let rawReturnTo: unknown;
-  try {
-    const body = await request.json() as { email?: string; return_to?: unknown };
-    email = body.email?.toLowerCase().trim() || '';
-    rawReturnTo = body.return_to;
-  } catch {
-    return errorResponse(400, 'invalid_request', 'Invalid JSON body');
-  }
-  // Validate the email HERE — a check that needs no registry data, so a malformed address never costs
-  // the singleton a hop (ADR-018), and the registry RPC has no refusal to return for it.
-  if (!isValidEmail(email)) return errorResponse(400, 'invalid_request', 'Valid email required');
+  const body = await readJsonBody(request);
+  const email = addressee(body);
+  if (email instanceof Response) return email;
+  const rawReturnTo = body.return_to;
   let returnTo: string | undefined;
   if (rawReturnTo !== undefined && rawReturnTo !== null && rawReturnTo !== '') {
     returnTo = checkedReturnTo(rawReturnTo, deploymentOrigin(env)) ?? undefined;
@@ -404,9 +396,33 @@ export async function handleEmailMagicLink(request: Request, env: Env): Promise<
   const origin = new URL(request.url).origin;
   // The link names no scope. The prover chooses among whatever memberships the address holds once
   // the link's page lands them on Home, or follows `return_to`.
+  return mailLink(() => registry(env).requestMagicLink(email, origin, returnTo));
+}
+
+/**
+ * `POST /auth/email-signup-link` — mail a link that opens the signup form. The answer is the same
+ * whatever the email already has, as {@link handleEmailMagicLink}'s is: neither reads anything about it.
+ */
+export async function handleEmailSignupLink(request: Request, env: Env): Promise<Response> {
+  const email = addressee(await readJsonBody(request));
+  if (email instanceof Response) return email;
+  return mailLink(() => registry(env).requestSignupLink(email, new URL(request.url).origin));
+}
+
+/**
+ * Whom a request asks a letter for. It is checked here because the check needs no registry data, so a
+ * malformed address never costs the singleton a hop (ADR-018).
+ */
+function addressee({ email }: Record<string, unknown>): string | Response {
+  const address = typeof email === 'string' ? email.toLowerCase().trim() : '';
+  return isValidEmail(address) ? address : errorResponse(400, 'invalid_request', 'Valid email required');
+}
+
+/** Answer a request for a letter: what `send` answered with the link's lifetime, or that it failed. */
+async function mailLink(send: () => Promise<unknown>): Promise<Response> {
   let result: { message: string; magicLinkUrl?: string };
   try {
-    result = await registry(env).requestMagicLink(email, origin, returnTo) as typeof result;
+    result = await send() as typeof result;
   } catch (err) {
     // A failed send is the one error this RPC answers with a status of its own. It arrives as a plain
     // `Error` named `RegistryError` (`raw-comm.md` § *Errors over raw Workers RPC*), so it is told
@@ -430,10 +446,10 @@ export async function handleEmailMagicLink(request: Request, env: Env): Promise<
  * so a lookup never creates a new invitee's Profile near whoever loaded the page.
  */
 export async function handleMagicLinkLookup(request: Request, env: Env): Promise<Response> {
-  const { token } = await readJsonBody(request);
-  if (typeof token !== 'string' || token.length === 0) return errorResponse(400, 'invalid_request', 'Missing token');
-  const lookup = await registry(env).lookupLink(await hashString(token)) as LinkLookup | null;
-  if (!lookup) return errorResponse(400, 'invalid_token', 'This link is invalid or has expired');
+  const tokenHash = await linkTokenHash(await readJsonBody(request));
+  if (tokenHash instanceof Response) return tokenHash;
+  const lookup = await registry(env).lookupLink(tokenHash) as LinkLookup | LinkRefusal;
+  if ('refused' in lookup) return proofRefused(lookup);
   // Logged after the Registry answered, so a line the lookup caused there precedes this one.
   debug('nebula-auth.worker.lookup').debug('looked up', { email: lookup.email, spent: lookup.spent });
   const names = await displayNames(lookup.profileId);
@@ -451,8 +467,26 @@ export async function handleMagicLinkLookup(request: Request, env: Env): Promise
   });
 }
 
-/** The page's answer when a link was already used, by its page's `POST` or a replay. */
-const LINK_USED = 'This link was already used. Sign in again for a new one.';
+/** The token of the link a page was opened by, hashed. */
+async function linkTokenHash({ token }: Record<string, unknown>): Promise<string | Response> {
+  if (typeof token !== 'string' || token.length === 0) return errorResponse(400, 'invalid_request', 'Missing token');
+  return hashString(token);
+}
+
+/** What is said of a link or a session that buys nothing where it was shown. */
+const PROOF_REFUSALS: Record<(LinkRefusal | TicketRefusal)['refused'], { status: number; words: string }> = {
+  invalid_token: { status: 400, words: 'This link is invalid or has expired' },
+  signup_link: { status: 400, words: 'This link is for signing up. Open it from your email.' },
+  link_used: { status: 409, words: 'This link was already used. Sign in again for a new one.' },
+  // The signup page shows none of these: it asks for an email instead.
+  not_a_signup_link: { status: 400, words: 'This link is not for signing up' },
+  no_session: { status: 401, words: 'Invalid refresh token' },
+  opened_by_another: { status: 403, words: 'Someone else opened this session, so it cannot found an account' },
+};
+
+function proofRefused({ refused }: LinkRefusal | TicketRefusal): Response {
+  return errorResponse(PROOF_REFUSALS[refused].status, refused, PROOF_REFUSALS[refused].words);
+}
 
 /**
  * `POST /auth/magic-link` — the link page's Continue, or its consent screen's Accept. Consumes the
@@ -473,23 +507,21 @@ export async function handleMagicLinkConsume(
   request: Request, env: Env, hooks: ScopeLifecycleHooks,
 ): Promise<Response> {
   const body = await readJsonBody(request);
-  const token = body.token;
-  if (typeof token !== 'string' || token.length === 0) return errorResponse(400, 'invalid_request', 'Missing token');
-  const tokenHash = await hashString(token);
+  const tokenHash = await linkTokenHash(body);
+  if (tokenHash instanceof Response) return tokenHash;
   const operationId = crypto.randomUUID();
 
-  const consumed = await registry(env).consumeLink(tokenHash) as ({ spent: false } & ConsumePlan) | { spent: true } | null;
-  if (!consumed) return errorResponse(400, 'invalid_token', 'This link is invalid or has expired');
-  if (consumed.spent) return errorResponse(409, 'link_used', LINK_USED);
-  const plan = consumed;
+  // Made before the Registry is asked, which writes it only for an email with no membership.
+  const rawTicket = generateRandomString(32);
+  const plan = await registry(env).consumeLink(tokenHash, await hashString(rawTicket)) as ConsumePlan | LinkRefusal;
+  if ('refused' in plan) return proofRefused(plan);
 
   const chosen = selectSessionsToMint(plan);
 
   // A proved address with nothing to enter is a new user: send them to sign up rather than to a Home
-  // screen that would render empty. The ticket rides along so that screen's claim can spend the proof
-  // THIS click just established instead of mailing a second link; the link is spent with it.
-  if (chosen.length === 0) {
-    const rawTicket = await registry(env).issueSignupTicket(plan.email, tokenHash);
+  // screen that would render empty. The ticket rides along so that the form there can spend the proof
+  // THIS click just established instead of mailing a second link; the link was spent with it.
+  if (plan.ticketed) {
     return new Response(JSON.stringify({ redirect: PLATFORM_PAGES.signup }), {
       status: 200,
       headers: new Headers({ 'Content-Type': 'application/json', 'Set-Cookie': signupTicketCookie(rawTicket) }),
@@ -672,8 +704,8 @@ export async function acceptPersonaInvite(
   try { token = mail.link ? new URL(mail.link).searchParams.get('token') : null; } catch { /* not a URL */ }
   if (!token) return dropped('the message carries no link');
   const tokenHash = await hashString(token);
-  const lookup = await registry(env).lookupLink(tokenHash) as LinkLookup | null;
-  if (!lookup) return dropped('the link is unknown or has expired');
+  const lookup = await registry(env).lookupLink(tokenHash) as LinkLookup | LinkRefusal;
+  if ('refused' in lookup) return dropped(`the link was refused: ${lookup.refused}`);
   if (lookup.spent) return dropped('the link was already used');
   if (lookup.email !== to) return dropped('the link was issued to another address');
   // The address is this persona's exactly when spelling it forward from the Star the Registry names
@@ -696,18 +728,22 @@ export async function acceptPersonaInvite(
   return { outcome: result.outcome, scope, sub: lookup.pending!.sub };
 }
 
-/** The refresh cookie a body's `scope` names, resolved to its record and checked against the name. */
-async function membershipCookie(
-  request: Request, env: Env, scope: unknown,
-): Promise<{ record: RefreshTokenKV } | Response> {
+/** The refresh cookie a body's `scope` names. */
+async function sessionCookie(request: Request, scope: unknown): Promise<SessionCookie | Response> {
   if (typeof scope !== 'string') return errorResponse(400, 'invalid_request', 'Missing scope');
   const cookie = refreshCookies(request.headers.get('Cookie') || '').find((c) => c.scope === scope);
   if (!cookie) return errorResponse(401, 'invalid_token', 'No refresh cookie for that scope');
+  return { scope, tokenHash: await hashString(cookie.token) };
+}
+
+/** The session behind the refresh cookie a body's `scope` names. */
+async function namedSession(request: Request, env: Env, scope: unknown): Promise<CurrentSession | Response> {
+  const cookie = await sessionCookie(request, scope);
+  if (cookie instanceof Response) return cookie;
   // Through the registry rather than the KV record: an UNACCEPTED session is the case these routes
   // serve, and the KV read path refuses those.
-  const record = await registry(env).getRefreshRecord(await hashString(cookie.token)) as RefreshTokenKV | null;
-  if (!record || record.universeGalaxyStarId !== scope) return errorResponse(401, 'invalid_token', 'Invalid refresh token');
-  return { record };
+  const [session] = await registry(env).currentSessions([cookie]) as Array<CurrentSession | null>;
+  return session ?? errorResponse(401, 'invalid_token', 'Invalid refresh token');
 }
 
 /**
@@ -719,12 +755,12 @@ export async function handleAcceptMembership(
   request: Request, env: Env, hooks: ScopeLifecycleHooks,
 ): Promise<Response> {
   const body = await readJsonBody(request);
-  const resolved = await membershipCookie(request, env, body.scope);
-  if (resolved instanceof Response) return resolved;
-  const result = await settleAcceptance(env, hooks, resolved.record.sub, 'refresh-cookie', body);
+  const session = await namedSession(request, env, body.scope);
+  if (session instanceof Response) return session;
+  const result = await settleAcceptance(env, hooks, session.record.sub, 'refresh-cookie', body);
   if (result.outcome === 'not-found') return errorResponse(404, 'not_found', 'No such membership');
   if (result.outcome === 'refused') return errorResponse(403, result.reason, result.message);
-  return Response.json({ accepted: result.outcome === 'accepted', scope: resolved.record.universeGalaxyStarId });
+  return Response.json({ accepted: result.outcome === 'accepted', scope: session.record.universeGalaxyStarId });
 }
 
 /**
@@ -735,13 +771,13 @@ export async function handleAcceptMembership(
  */
 export async function handlePendingMembership(request: Request, env: Env): Promise<Response> {
   const body = await readJsonBody(request);
-  const resolved = await membershipCookie(request, env, body.scope);
-  if (resolved instanceof Response) return resolved;
-  const card = await registry(env).getMembershipCard(resolved.record.sub) as
+  const session = await namedSession(request, env, body.scope);
+  if (session instanceof Response) return session;
+  const card = await registry(env).getMembershipCard(session.record.sub) as
     { universeGalaxyStarId: string; accepted: boolean; invited?: boolean; invitedByName?: string } | null;
   if (!card) return errorResponse(404, 'not_found', 'No such membership');
-  const names = await displayNames(resolved.record.profileId);
-  debug('nebula-auth.worker.pendingMembership').debug('card answered', { sub: resolved.record.sub, scope: card.universeGalaxyStarId });
+  const names = await displayNames(session.record.profileId);
+  debug('nebula-auth.worker.pendingMembership').debug('card answered', { sub: session.record.sub, scope: card.universeGalaxyStarId });
   return Response.json({
     ...card,
     ...(names.nickname ? { nickname: names.nickname } : {}),
@@ -762,6 +798,7 @@ const RESOLVE_BOUND = 2 * MINT_ALL_COOKIE_CAP;
  * The pending cookies are named beside it, so Home can offer each one's consent, and so are the
  * accepted ones with their admin bit, `held`, so Home can mark a row whose host this browser could
  * not open — the refresh mints only from that membership's own cookie or an admin cookie above it.
+ * Each names the email it belongs to, which is whom the signup page can found an account for.
  */
 export async function handleHomeSummary(request: Request, env: Env): Promise<Response> {
   const operationId = crypto.randomUUID();
@@ -769,19 +806,19 @@ export async function handleHomeSummary(request: Request, env: Env): Promise<Res
   const all = refreshCookies(request.headers.get('Cookie') || '');
   if (all.length > RESOLVE_BOUND) log.warn('truncated', { operationId, received: all.length, bound: RESOLVE_BOUND });
   const cookies = all.slice(0, RESOLVE_BOUND);
-  const hashes = await Promise.all(cookies.map((c) => hashString(c.token)));
+  const named = await Promise.all(cookies.map(async ({ scope, token }): Promise<SessionCookie> => ({ scope, tokenHash: await hashString(token) })));
   for (const c of cookies) log.debug('resolve', { operationId, scope: c.scope });
-  const records = hashes.length === 0 ? []
-    : await registry(env).currentRefreshRecords(hashes) as Array<RefreshTokenKV | null>;
+  const sessions = named.length === 0 ? [] : await registry(env).currentSessions(named) as Array<CurrentSession | null>;
   const profileIds = new Set<string>();
-  const pending: string[] = [];
-  const held: Array<{ scope: string; scopeAdmin: boolean }> = [];
-  records.forEach((record, i) => {
-    if (!record || record.universeGalaxyStarId !== cookies[i].scope) return;
-    if (!record.accepted) { pending.push(record.universeGalaxyStarId); return; }
-    held.push({ scope: record.universeGalaxyStarId, scopeAdmin: record.scopeAdmin });
-    profileIds.add(record.profileId);
-  });
+  const pending: Array<{ scope: string; email: string }> = [];
+  const held: Array<{ scope: string; scopeAdmin: boolean; email: string }> = [];
+  for (const session of sessions) {
+    if (!session) continue;
+    const { record: { universeGalaxyStarId: scope, scopeAdmin, accepted, profileId }, email } = session;
+    if (!accepted) { pending.push({ scope, email }); continue; }
+    held.push({ scope, scopeAdmin, email });
+    profileIds.add(profileId);
+  }
   if (profileIds.size === 0 && pending.length === 0) return errorResponse(401, 'invalid_token', 'No live session');
   const summaries = await Promise.all([...profileIds].map(async (profileId) => ({
     profileId, summary: await registry(env).getScopeSummary(profileId),
@@ -834,17 +871,64 @@ async function signupTicketHash(request: Request): Promise<string | undefined> {
 }
 
 /**
- * `POST /auth/signup-ticket/read` — whose account the signup form will found: the email the browser's
- * ticket proves, and the nickname that person already has. The ticket's cookie is hidden from the
- * page, so without this the form could not show the email or send it. Writes nothing.
+ * What the signup page is told about its ticket: the email it proves, the accounts that email founded,
+ * whether this ticket has made its own, and the nickname the person already has.
+ */
+async function ticketAnswer({ profileId, ...ticket }: SignupTicketView, init?: ResponseInit): Promise<Response> {
+  const { nickname } = await displayNames(profileId);
+  return Response.json({ ...ticket, ...(nickname ? { nickname } : {}) }, init);
+}
+
+/**
+ * `POST /auth/signup-ticket/read` — whose account the signup form will found. The ticket's cookie is
+ * hidden from the page, so without this the form could not show the email or send it. Writes nothing.
  */
 export async function handleSignupTicketRead(request: Request, env: Env): Promise<Response> {
   const ticketHash = await signupTicketHash(request);
   if (!ticketHash) return errorResponse(401, 'invalid_ticket', SIGNUP_TICKET_GONE);
-  const ticket = await registry(env).readSignupTicket(ticketHash) as ReturnType<AuthRegistry['readSignupTicket']>;
+  const ticket = await registry(env).readSignupTicket(ticketHash) as SignupTicketView | null;
   if (!ticket) return errorResponse(403, 'invalid_ticket', SIGNUP_TICKET_GONE);
-  const { nickname } = await displayNames(ticket.profileId);
-  return Response.json({ email: ticket.email, ...(nickname ? { nickname } : {}) });
+  return ticketAnswer(ticket);
+}
+
+/** Make a ticket, let `trade` have the Registry write its hash against a proof, and answer what
+ *  {@link handleSignupTicketRead} would, with the ticket's cookie. It replaces any ticket the browser held. */
+async function tradeForTicket(trade: (ticketHash: string) => Promise<unknown>): Promise<Response> {
+  const rawTicket = generateRandomString(32);
+  const traded = await trade(await hashString(rawTicket)) as SignupTicketView | TicketRefusal;
+  if ('refused' in traded) return proofRefused(traded);
+  return ticketAnswer(traded, { headers: { 'Set-Cookie': signupTicketCookie(rawTicket) } });
+}
+
+/**
+ * `POST /auth/signup-ticket/from-link` — trade the token of a signup link for a ticket. It signs
+ * nobody in, whatever the email already belongs to: a refresh cookie is named by its scope, so signing
+ * a second member of `acme` in here would make the first one's open tabs act as them.
+ */
+export async function handleSignupTicketFromLink(request: Request, env: Env): Promise<Response> {
+  const tokenHash = await linkTokenHash(await readJsonBody(request));
+  if (tokenHash instanceof Response) return tokenHash;
+  return tradeForTicket((ticketHash) => registry(env).tradeLinkForTicket(tokenHash, ticketHash));
+}
+
+/**
+ * `POST /auth/signup-ticket/from-session` — trade a session this browser holds, named by its
+ * membership's scope, for a ticket for that membership's email. The answer names the email.
+ */
+export async function handleSignupTicketFromSession(request: Request, env: Env): Promise<Response> {
+  const cookie = await sessionCookie(request, (await readJsonBody(request)).scope);
+  if (cookie instanceof Response) return cookie;
+  return tradeForTicket((ticketHash) => registry(env).tradeSessionForTicket(cookie, ticketHash));
+}
+
+/**
+ * `POST /auth/signup-ticket/drop` — "Use a different email": end the ticket and expire its cookie. The
+ * browser stays signed in wherever it was. One that holds no ticket hears the same.
+ */
+export async function handleSignupTicketDrop(request: Request, env: Env): Promise<Response> {
+  const ticketHash = await signupTicketHash(request);
+  if (ticketHash) await registry(env).endSignupTicket(ticketHash);
+  return new Response(null, { status: 204, headers: { 'Set-Cookie': expiredSignupTicketCookie() } });
 }
 
 /**

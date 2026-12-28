@@ -1,116 +1,187 @@
 <script setup lang="ts">
 /**
- * The form that founds an account and its first app. It asks for everything they need at once: a
- * nickname, and a name and an address for each. Submitting it is the acceptance, so nothing asks the
- * person to confirm it again, and it takes them to the page their app is waited for on.
+ * Where a person signs up: the pitch and a field for their email, and then, once something has proved
+ * an email, the form that founds an account and its first app. The form asks for everything they need
+ * at once: a nickname, and a name and an address for each. Submitting it is the acceptance, so nothing
+ * asks the person to confirm it again, and it takes them to the page their app is waited for on.
  *
- * **It shows whose account it will be, and sends that email with the form.** The proof is the
+ * **It always shows whose account it will be, and sends that email with the form.** The proof is the
  * browser's signup ticket, a cookie this page cannot read, so it asks the server whose it is. A link
  * opened in another tab can change the ticket, and the server then refuses the form instead of
- * founding this one's account for the other email.
+ * founding this one's account for the other email. `signup-logic.ts` decides what the page asks and
+ * what it then shows.
  *
  * **A refusal leaves everything typed as it was.** It shows beside the field it is about, and else
  * above the button. The server words every refusal and names the field.
  */
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue';
-import { leaveTo, platformUrl, scopeUrl } from '../view-state';
+import { forgetQuery, leaveTo, pageQuery, platformUrl, scopeUrl } from '../view-state';
 import { WORDS } from '../words';
 import DataUseNotice from '../DataUseNotice.vue';
 import NameAndAddress from '../NameAndAddress.vue';
-import { post, UNREACHABLE } from './post';
+import AccountLinks from './AccountLinks.vue';
+import { answerTo, type Refusal } from './post';
+import { signupStep, type SignupAnswers, type SignupTicket } from './signup-logic';
+
+const known = reactive<SignupAnswers>({ token: pageQuery('signup', 'token') });
+const step = computed(() => signupStep(known));
+/** Whose account the form founds, once the page shows the form. */
+const ticket = computed(() => ('ticket' in step.value ? step.value.ticket : undefined));
+/** The page with no proof of an email, once the page shows it. */
+const asking = computed(() => ('signedIn' in step.value ? step.value : undefined));
+/** Nobody here has an account yet, so the page says what Lumenize is for. */
+const isNew = computed(() => asking.value !== undefined || ticket.value?.accounts.length === 0);
 
 const form = reactive({ nickname: '', accountName: '', slug: '', appName: '', appSlug: '' });
 type Field = keyof typeof form;
 
-/** An answer that is not a yes. `field` is what it is about, where it is about one. `email` is the
- *  ticket's own, where the form showed another, and `account` is one this person already has. */
-interface Refusal { error?: string; error_description?: string; field?: Field; email?: string; account?: string }
-const refusal = ref<Refusal>();
-const words = computed(() => refusal.value?.error_description ?? 'Something went wrong. Try again.');
+/** `field` is what the refusal is about, where it is about one. `email` is the ticket's own, where the
+ *  form showed another, and `account` is one this person already has. */
+interface SignupRefusal extends Refusal { field?: Field; email?: string; account?: string }
+const refusal = ref<SignupRefusal>();
 /** What is wrong with `field`, if that is what the last refusal is about. */
-const wrong = (field: Field) => (refusal.value?.field === field ? words.value : undefined);
+const wrong = (field: Field) => (refusal.value?.field === field ? refusal.value.error_description : undefined);
+/** Whether a refusal answers the question, where a server error or too many requests only puts it off. */
+const isNo = ({ status = 500 }: Refusal) => status < 500 && status !== 429;
 
-/** Whose ticket this is, once the server has said. */
-const email = ref('');
-const reading = ref(true);
-/**
- * What the page shows:
- *  - `reading`: the server has not said whose ticket the browser holds.
- *  - `no-ticket`: it holds none that works, so the person needs a new link.
- *  - `unread`: the question met no answer, so the person can ask again.
- *  - `form`: it is `email`'s. A refusal of the form itself shows in it.
- */
-const view = computed<'reading' | 'no-ticket' | 'unread' | 'form'>(() => {
-  if (reading.value) return 'reading';
-  if (email.value) return 'form';
-  return refusal.value?.error === 'invalid_ticket' ? 'no-ticket' : 'unread';
+/** The nickname the page filled in itself. It belongs to the person it was filled in for, and one typed
+ *  over it stays. */
+let filledIn = '';
+/** Show the form for the person `ticket` belongs to. */
+function take(ticket: SignupTicket) {
+  if (form.nickname === filledIn) form.nickname = filledIn = ticket.nickname ?? '';
+  Object.assign(known, { token: undefined, dead: undefined, ticket } satisfies SignupAnswers);
+}
+
+/** Ask whatever `signupStep` says to, until it says what to show. A question the server put off shows
+ *  as its refusal, to try again. */
+async function ask() {
+  refusal.value = undefined;
+  for (let next = step.value; 'ask' in next; next = step.value) {
+    const { ask: route, ...body } = next;
+    const { answer, refused } = await answerTo<unknown>(route, body);
+    if (refused && !isNo(refused)) { refusal.value = refused; return; }
+    if (route === '/auth/home-summary') known.home = (answer as SignupAnswers['home']) ?? { held: [], pending: [] };
+    else if (answer) take(answer as SignupTicket);
+    else if (route === '/auth/signup-ticket/from-link') Object.assign(known, { token: undefined, dead: true, ticket: null } satisfies SignupAnswers);
+    else if (route === '/auth/signup-ticket/read') known.ticket = null;
+    else known.asksForEmail = true;
+  }
+}
+onMounted(() => {
+  // Before anything else, so neither the history nor a shared screen carries the token.
+  forgetQuery(['token']);
+  void ask();
 });
 
-/** The answer to `asked`, or the refusal it met. */
-async function answerTo<T>(asked: Promise<Response>): Promise<{ answer?: T; refused?: Refusal }> {
-  try {
-    const resp = await asked;
-    if (resp.ok) return { answer: await resp.json() as T };
-    return { refused: await resp.json().catch(() => ({})) as Refusal };
-  } catch {
-    return { refused: { error_description: UNREACHABLE } };
-  }
-}
-
-async function readTicket() {
-  reading.value = true;
-  const { answer, refused } = await answerTo<{ email: string; nickname?: string }>(post('/auth/signup-ticket/read'));
-  if (answer) {
-    email.value = answer.email;
-    form.nickname ||= answer.nickname ?? '';
-  }
-  refusal.value = refused;
-  reading.value = false;
-}
-onMounted(readTicket);
-
 const busy = ref(false);
+/** Whom a link was just sent to. */
+const sentTo = ref<string>();
+/** Ask the server for what a button stands for. A refusal shows on the page, and answers `undefined`. */
+async function press<T = void>(path: string, body?: object): Promise<{ answer: T } | undefined> {
+  busy.value = true;
+  refusal.value = sentTo.value = undefined;
+  const said = await answerTo<T>(path, body);
+  busy.value = false;
+  if (!said.refused) return said;
+  refusal.value = said.refused;
+}
+
+/** Sign up with an email that is signed in here. */
+async function continueWith(scope: string) {
+  const yes = await press<SignupTicket>('/auth/signup-ticket/from-session', { scope });
+  if (yes) take(yes.answer);
+}
+
+/** Back to the email field. Nobody is logged out, and everything typed stays for the next form. */
+async function useAnotherEmail() {
+  if (!await press('/auth/signup-ticket/drop')) return;
+  Object.assign(known, { ticket: null, asksForEmail: true } satisfies SignupAnswers);
+  void ask();
+}
+
+/** Show the form for whoever's link was opened last, with everything typed so far. */
+function continueAsOther() {
+  known.ticket = undefined;
+  void ask();
+}
+
+const email = ref('');
+async function sendLink(to: string) {
+  if (await press('/auth/email-signup-link', { email: to })) sentTo.value = to;
+}
+
 const card = useTemplateRef<HTMLElement>('card');
 async function submit() {
-  if (busy.value) return;
-  busy.value = true;
-  refusal.value = undefined;
-  const { answer, refused } = await answerTo<{ account: string; app: string }>(post('/auth/signup', { email: email.value, ...form }));
-  // Still busy, since the page is on its way out.
-  if (answer) return leaveTo(scopeUrl(answer.account, { page: 'setup', app: answer.app }));
-  busy.value = false;
-  refusal.value = refused;
+  if (busy.value || !ticket.value) return;
+  const yes = await press<{ account: string; app: string }>('/auth/signup', { email: ticket.value.email, ...form });
+  if (yes) {
+    busy.value = true; // the page is on its way out
+    leaveTo(scopeUrl(yes.answer.account, { page: 'setup', app: yes.answer.app }));
+    return;
+  }
   await nextTick();
   // The button is at the end of a long form, and what it says is wrong may be above the window.
   card.value?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center' });
-}
-
-/** Found the account for the email whose link was opened last, with everything typed so far. */
-function continueAs(other: string) {
-  email.value = other;
-  refusal.value = undefined;
 }
 </script>
 
 <template>
   <div ref="card" class="card bg-base-200 w-full max-w-md mx-auto" data-testid="signup-screen">
     <div class="card-body">
-      <h1 class="card-title">Create your account</h1>
-
-      <div v-if="view === 'reading'" class="flex justify-center p-8" aria-busy="true"><span class="loading loading-spinner loading-md"></span></div>
-
-      <div v-else-if="view === 'no-ticket'" class="space-y-3" data-testid="signup-no-ticket">
-        <p>{{ words }}</p>
-        <a class="btn btn-primary w-full" :href="platformUrl('login')">Sign in</a>
+      <div v-if="'ask' in step && refusal" class="space-y-3" data-testid="signup-unread">
+        <p class="text-error" role="alert">{{ refusal.error_description }}</p>
+        <button type="button" class="btn btn-primary w-full" @click="ask">Try again</button>
       </div>
 
-      <div v-else-if="view === 'unread'" class="space-y-3" data-testid="signup-unread">
-        <p class="text-error" role="alert">{{ words }}</p>
-        <button type="button" class="btn btn-primary w-full" @click="readTicket">Try again</button>
-      </div>
+      <div v-else-if="'ask' in step" class="flex justify-center p-8" aria-busy="true"><span class="loading loading-spinner loading-md"></span></div>
 
-      <form v-else class="space-y-6" @submit.prevent="submit">
-        <p class="text-base-content/70">For <span class="font-medium" data-testid="signup-email">{{ email }}</span></p>
+      <template v-else>
+        <h1 class="card-title" data-testid="signup-heading">{{ isNew ? 'Build the app you wish existed' : 'Create a new account' }}</h1>
+        <p v-if="isNew" data-testid="signup-pitch">
+          You just need a good idea. No coding or tech experience required. Describe what you want, and Lumenize builds it with you, with security built in.
+        </p>
+      </template>
+
+      <template v-if="asking">
+        <div v-if="sentTo" class="space-y-2" data-testid="signup-sent">
+          <p>Check your email — we sent a link to <span class="font-medium">{{ sentTo }}</span>.</p>
+          <p class="text-base-content/70 text-sm">The link works for about half an hour.</p>
+          <button type="button" class="link text-sm" @click="sentTo = undefined">Use a different email</button>
+        </div>
+
+        <form v-else class="space-y-3" @submit.prevent="sendLink(email.trim())">
+          <p v-if="asking.dead" class="text-error" role="alert" data-testid="signup-dead-link">
+            This link no longer works.
+            <template v-if="asking.accounts.length">You already have <AccountLinks :accounts="asking.accounts" />.</template>
+            <template v-else-if="!asking.signedIn.length">If you already signed up, <a class="link" :href="platformUrl('login')">sign in</a>.</template>
+          </p>
+
+          <div v-if="asking.signedIn.length" class="space-y-2">
+            <p class="text-sm">You're signed in here. Sign up with that email, or with another.</p>
+            <button v-for="one in asking.signedIn" :key="one.email" type="button" class="btn w-full" :disabled="busy"
+              data-testid="signup-signed-in" :data-email="one.email" @click="continueWith(one.scope)">Continue as {{ one.email }}</button>
+          </div>
+
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend">Email</legend>
+            <input v-model="email" type="email" required autocomplete="email" class="input w-full" placeholder="you@example.com" :disabled="busy" />
+            <p class="label">Use an email you own.</p>
+          </fieldset>
+          <p v-if="refusal" class="text-error text-sm" role="alert">{{ refusal.error_description }}</p>
+          <button class="btn btn-primary w-full" type="submit" :disabled="busy">{{ busy ? 'Sending…' : 'Email me a link' }}</button>
+          <p class="text-sm text-center">Already signed up? <a class="link" :href="platformUrl('login')" data-testid="signup-to-login">Sign in</a></p>
+        </form>
+      </template>
+
+      <form v-else-if="ticket" class="space-y-6" @submit.prevent="submit">
+        <div>
+          <p class="text-base-content/70">For <span class="font-medium" data-testid="signup-email">{{ ticket.email }}</span></p>
+          <button type="button" class="link text-sm" :disabled="busy" data-testid="signup-another-email" @click="useAnotherEmail">Use a different email</button>
+          <p v-if="ticket.accounts.length" class="pt-2" data-testid="signup-has-account">
+            You already have <AccountLinks :accounts="ticket.accounts" />.
+          </p>
+        </div>
 
         <section>
           <h2 class="font-bold">You</h2>
@@ -143,13 +214,16 @@ function continueAs(other: string) {
         <DataUseNotice />
 
         <div v-if="refusal && !refusal.field" class="space-y-2" data-testid="signup-refusal">
-          <p class="text-error text-sm" role="alert">{{ words }}</p>
-          <a v-if="refusal.error === 'invalid_ticket'" class="btn btn-sm" :href="platformUrl('login')" data-testid="signup-to-login">Sign in</a>
-          <div v-if="refusal.email" class="flex flex-wrap gap-2">
-            <button type="button" class="btn btn-sm" data-testid="signup-continue-as" @click="continueAs(refusal.email)">Continue as {{ refusal.email }}</button>
-            <a class="btn btn-sm" :href="platformUrl('login')" data-testid="signup-new-link">Get a new link for {{ email }}</a>
+          <p class="text-error text-sm" role="alert">{{ refusal.error_description }}</p>
+          <div v-if="refusal.email || refusal.error === 'invalid_ticket'" class="flex flex-wrap gap-2">
+            <button v-if="refusal.email" type="button" class="btn btn-sm" data-testid="signup-continue-as" @click="continueAsOther">Continue as {{ refusal.email }}</button>
+            <a v-else class="btn btn-sm" :href="platformUrl('login')" data-testid="signup-check-by-signing-in">Sign in</a>
+            <button type="button" class="btn btn-sm" data-testid="signup-new-link" @click="sendLink(ticket.email)">Get a new link for {{ ticket.email }}</button>
           </div>
         </div>
+        <p v-if="sentTo" role="status" data-testid="signup-sent-again">
+          We sent a link to <span class="font-medium">{{ sentTo }}</span>. Open it in this browser, then press Create account here.
+        </p>
 
         <button class="btn btn-primary w-full" type="submit" :disabled="busy" data-testid="signup-submit">
           {{ busy ? 'Creating…' : 'Create account' }}

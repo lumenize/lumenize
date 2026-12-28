@@ -27,7 +27,7 @@ import type { EmailMessage } from './types';
 // Typed message variants for method signatures
 // ============================================
 
-type MagicLinkMessage = Extract<EmailMessage, { type: 'magic-link' }>;
+type MagicLinkMessage = Extract<EmailMessage, { magicLinkUrl: string }>;
 type InviteExistingMessage = Extract<EmailMessage, { type: 'invite-existing' }>;
 type InviteNewMessage = Extract<EmailMessage, { type: 'invite-new' }>;
 
@@ -39,7 +39,7 @@ type InviteNewMessage = Extract<EmailMessage, { type: 'invite-new' }>;
 const INSTANCE_HEADER = 'X-Lumenize-Auth-Instance';
 
 /**
- * The link a message asks its reader to follow, as a header: a login link or an invite's. The
+ * The link a message asks its reader to follow, as a header: a login link, a signup link or an invite's. The
  * Worker's mail handler reads a persona's invite from it (`acceptPersonaInvite`), so it needs no
  * MIME parser and does not depend on how a provider encodes the HTML. It holds what the body's
  * button holds, so it is as private as the message. A message with no link to follow carries none.
@@ -50,29 +50,44 @@ export const AUTH_LINK_HEADER = 'X-Lumenize-Auth-Link';
 // Default templates (exported for composability)
 // ============================================
 
-export function defaultMagicLinkHtml(message: MagicLinkMessage, appName: string): string {
+/** What every letter looks like: a heading, a line, a button, and an optional closing line. */
+function letterHtml({ heading, text, url, button, closing }: { heading: string; text: string; url: string; button: string; closing?: string }): string {
   return `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
-<h2>Sign in to ${appName}</h2>
-<p>Click the link below to sign in. This link expires in 30 minutes.</p>
-<p><a href="${message.magicLinkUrl}" style="display:inline-block;padding:12px 24px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px">Sign in</a></p>
-<p style="color:#666;font-size:14px">If you didn't request this link, you can safely ignore this email.</p>
-</div>`;
+<h2>${heading}</h2>
+<p>${text}</p>
+<p><a href="${url}" style="display:inline-block;padding:12px 24px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px">${button}</a></p>
+${closing ? `<p style="color:#666;font-size:14px">${closing}</p>\n` : ''}</div>`;
+}
+
+/** How a letter somebody may not have asked for ends. */
+const NOT_YOU = "If you didn't request this link, you can safely ignore this email.";
+
+export function defaultMagicLinkHtml(message: MagicLinkMessage, appName: string): string {
+  return letterHtml({
+    heading: `Sign in to ${appName}`, text: 'Click the link below to sign in. This link expires in 30 minutes.',
+    url: message.magicLinkUrl, button: 'Sign in', closing: NOT_YOU,
+  });
+}
+
+export function defaultSignupHtml(message: MagicLinkMessage, appName: string): string {
+  return letterHtml({
+    heading: `Sign up for ${appName}`, text: 'Click the link below to name your account and your first app. This link expires in 30 minutes.',
+    url: message.magicLinkUrl, button: 'Sign up', closing: NOT_YOU,
+  });
 }
 
 export function defaultInviteExistingHtml(message: InviteExistingMessage, appName: string): string {
-  return `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
-<h2>You've been invited to ${appName}</h2>
-<p>You've been added to ${appName}. Come check it out!</p>
-<p><a href="${message.redirectUrl}" style="display:inline-block;padding:12px 24px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px">Go to ${appName}</a></p>
-</div>`;
+  return letterHtml({
+    heading: `You've been invited to ${appName}`, text: `You've been added to ${appName}. Come check it out!`,
+    url: message.redirectUrl, button: `Go to ${appName}`,
+  });
 }
 
 export function defaultInviteNewHtml(message: InviteNewMessage, appName: string): string {
-  return `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
-<h2>You've been invited to ${appName}</h2>
-<p>Click below to activate your account. This link expires in 7 days.</p>
-<p><a href="${message.inviteUrl}" style="display:inline-block;padding:12px 24px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px">Accept Invite</a></p>
-</div>`;
+  return letterHtml({
+    heading: `You've been invited to ${appName}`, text: 'Click below to activate your account. This link expires in 7 days.',
+    url: message.inviteUrl, button: 'Accept Invite',
+  });
 }
 
 /**
@@ -82,9 +97,8 @@ export function defaultInviteNewHtml(message: InviteNewMessage, appName: string)
  * `@lumenize/mesh`'s server surface. The registry DO reaches it via plain Workers RPC through the
  * `AUTH_EMAIL_SENDER` service binding.
  *
- * Of the five templates, subjects and `EmailMessage` variants copied verbatim, the three Nebula sends
- * stay: `magic-link`, `invite-new` and `invite-existing` (the invite entry discriminates the last two
- * by acceptance — `invite-entry.ts`).
+ * It sends a sign-in link (`magic-link`), a signup link (`signup`), and an invite, whose two kinds
+ * the invite entry tells apart by acceptance (`invite-new`, `invite-existing` — `invite-entry.ts`).
  */
 export class AuthEmailSender extends WorkerEntrypoint {
   from: string;
@@ -123,6 +137,10 @@ export class AuthEmailSender extends WorkerEntrypoint {
       case 'magic-link':
         subject = this.magicLinkSubject(message);
         html = this.magicLinkHtml(message);
+        break;
+      case 'signup':
+        subject = this.signupSubject(message);
+        html = this.signupHtml(message);
         break;
       case 'invite-existing':
         subject = this.inviteExistingSubject(message);
@@ -166,6 +184,10 @@ export class AuthEmailSender extends WorkerEntrypoint {
     return defaultMagicLinkHtml(message, this.appName);
   }
 
+  signupHtml(message: MagicLinkMessage): string {
+    return defaultSignupHtml(message, this.appName);
+  }
+
   inviteExistingHtml(message: InviteExistingMessage): string {
     return defaultInviteExistingHtml(message, this.appName);
   }
@@ -180,6 +202,10 @@ export class AuthEmailSender extends WorkerEntrypoint {
 
   magicLinkSubject(_message: MagicLinkMessage): string {
     return `Your ${this.appName} login link`;
+  }
+
+  signupSubject(_message: MagicLinkMessage): string {
+    return `Your ${this.appName} sign-up link`;
   }
 
   inviteExistingSubject(_message: InviteExistingMessage): string {

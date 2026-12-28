@@ -2,8 +2,8 @@
  * **Each page asks for its own scope's name: the account's page for the account's, Studio for the
  * app's, in the form the URL opens as `?about` — on a real stack, in real browsers, by real people.**
  *
- * The owner signs the account and its first app up in a browser and presses Later on the form
- * Studio opens for the app's name. Everyone else joins by a real email followed as sent: a
+ * The owner signs the account and its first app up in a browser, takes both names off again, and
+ * presses Later on the form Studio opens for the app's name. Everyone else joins by a real email followed as sent: a
  * collaborator by the node invite to the app's conversation, a member of the account who holds no
  * dominion by a scope invite to the account, and a Galaxy admin of the app by a scope invite. Every
  * page records each URL it shows, its own `replaceState` and `pushState` included.
@@ -187,7 +187,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── The owner: the account and `notes`, claimed through the rendered sign-up ────────────────
     const ownerEmail = uniqueTestEmail();
     const o = await person();
-    await signUpInBrowser(o, vite.viteBaseUrl, { universe: UNIVERSE, appSlug: 'notes', email: ownerEmail, nickname: 'Olive', testToken, later: true });
+    await signUpInBrowser(o, vite.viteBaseUrl, { universe: UNIVERSE, appSlug: 'notes', email: ownerEmail, nickname: 'Olive', testToken, nameless: true });
     const cookie = (await o.page.context().cookies()).find((c) => c.name === `__Host-refresh-token.${UNIVERSE}`);
     assert.ok(cookie, "the owner's sign-up set no refresh cookie for the account");
     const ownerOn = (scope: string) => refreshAccessToken(stack.baseUrl, { refreshToken: cookie.value, authScope: UNIVERSE }, scope);

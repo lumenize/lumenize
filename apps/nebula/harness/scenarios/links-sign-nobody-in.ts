@@ -38,12 +38,12 @@
  * there needs to be for limb 2.
  */
 import assert from 'node:assert/strict';
-import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { Page } from 'playwright';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, inviteViaMesh, readDevVar, waitForHost } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite } from '../lib/browser';
+import { launchChromium, bootStudioVite, letterLink } from '../lib/browser';
 import { waitForDebugLines, type DebugLine } from '../lib/stdio';
 import {
   provisionAndLogin, refreshAccessToken, requestUniverseClaim, requestMagicLink, consumeLink,
@@ -61,21 +61,10 @@ export async function run(stack: DevStack): Promise<void> {
   const vite = await bootStudioVite(stack.baseUrl);
   const origin = vite.viteBaseUrl;
   try {
-    /** The one letter a send produces, armed before the send and filtered by its unique recipient. */
-    const letterTo = async (to: string, send: () => Promise<unknown>): Promise<string> => {
-      const waiter = waitForEmail({ testToken, to, timeout: 120_000 });
-      try {
-        await send();
-        const mail = await waiter.emailPromise;
-        const href = /href="([^"]*\/auth\/magic-link\?token=[^"]*)"/.exec(mail.html ?? '')?.[1];
-        return href ? href.replace(/&amp;/g, '&') : extractMagicLink(mail);
-      } finally {
-        waiter.cleanup();
-      }
-    };
+    const linkTo = (to: string, send: () => Promise<unknown>) => letterLink(testToken, to, send);
     /** A universe of `email`'s own, accepted on its claim link's page under `nickname`. */
     const ownAccount = async (email: string, slug: string, nickname: string) => {
-      const link = await letterTo(email, () => requestUniverseClaim({ baseUrl: origin, universe: slug, appSlug: 'own', email }));
+      const link = await linkTo(email, () => requestUniverseClaim({ baseUrl: origin, universe: slug, appSlug: 'own', email }));
       const accepted = await consumeLink(link, fetch, { nickname });
       assert.equal(accepted.status, 200, `${nickname}'s own claim could not be accepted (${accepted.status})`);
     };
@@ -86,7 +75,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Before the waiter is armed: on a deployed target this app's host answers only once its certificate
     // is issued, which can outlast the waiter, and the invite dials it.
     await waitForHost(vite.scopeUrl(galaxy));
-    const invite = (email: string) => letterTo(email, () => inviteViaMesh(stack, atGalaxy, galaxy, [{ email }], 'Olive', { scopeUrl: vite.scopeUrl, platformOrigin: origin }));
+    const invite = (email: string) => linkTo(email, () => inviteViaMesh(stack, atGalaxy, galaxy, [{ email }], 'Olive', { scopeUrl: vite.scopeUrl, platformOrigin: origin }));
 
     const a = uniqueTestEmail();
     const b = uniqueTestEmail();
@@ -105,7 +94,7 @@ export async function run(stack: DevStack): Promise<void> {
     const aInvite = await invite(a);
     const bInvite = await invite(b);
     const cInvite = await invite(c);
-    const aMagic = await letterTo(a, () => requestMagicLink({ baseUrl: origin, email: a }));
+    const aMagic = await linkTo(a, () => requestMagicLink({ baseUrl: origin, email: a }));
 
     /** A page in a browser holding none of our cookies. */
     const freshPage = async (): Promise<Page> => (await browser.newContext()).newPage();
@@ -185,10 +174,10 @@ export async function run(stack: DevStack): Promise<void> {
     console.error("  ✓ limb 4 — no mailboxProved for A until Continue, and one after it");
     const summary = await page.evaluate(async () => {
       const res = await fetch('/auth/home-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      return res.json() as Promise<{ pending: string[] }>;
+      return res.json() as Promise<{ pending: Array<{ scope: string }> }>;
     });
     // The invite co-mints the galaxy's `.dev` membership beside it; the invite's own is what matters.
-    assert.ok(summary.pending.includes(galaxy),
+    assert.ok(summary.pending.some(({ scope }) => scope === galaxy),
       `the invite must still be pending — the image's GET must not have accepted it: ${JSON.stringify(summary.pending)}`);
     console.error('  ✓ limb 5 — Continue signed the browser in as A; the invite is still pending');
   } finally {

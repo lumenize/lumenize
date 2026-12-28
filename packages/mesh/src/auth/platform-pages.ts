@@ -32,8 +32,10 @@ export type PlatformPage = keyof typeof PLATFORM_PAGES;
 
 /** What a page reads from its query, for the pages that read anything. A flag is on or absent. */
 export interface PlatformPageQuery {
-  /** `return_to` is the whole URL a login sends the person back to; `create` opens the account form. */
-  login: { return_to?: string; create?: boolean };
+  /** The whole URL a login sends the person back to. */
+  login: { return_to?: string };
+  /** A signup link's token. Without one, the page asks for an email. */
+  signup: { token?: string };
   /** The emailed link's token. */
   magicLink: { token: string };
   /** `everywhere` arrives with ending the session on every device already chosen. */

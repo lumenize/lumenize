@@ -9,7 +9,7 @@
  */
 import { ref } from 'vue';
 import { pageQuery, leaveTo, platformUrl } from '../view-state';
-import { post, UNREACHABLE } from './post';
+import { drain, post, UNREACHABLE } from './post';
 
 const everywhere = ref(pageQuery('logout', 'everywhere') !== undefined);
 const busy = ref(false);
@@ -20,7 +20,7 @@ async function logout() {
   error.value = '';
   try {
     const resp = await post('/auth/logout', { everywhere: everywhere.value });
-    await resp.text().catch(() => { /* drained, see HomeScreen */ });
+    await drain(resp);
     if (!resp.ok) { error.value = 'Could not log you out. Try again.'; return; }
     leaveTo(platformUrl('login'));
   } catch {

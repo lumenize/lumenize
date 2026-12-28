@@ -33,13 +33,13 @@
  * `needsContainer = false` — auth, the Registry and the facade only.
  */
 import assert from 'node:assert/strict';
-import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { GALAXY_CAP_MESSAGE, MAX_GALAXIES_PER_OWNER, SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
 import type { Page } from 'playwright';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, inviteViaMesh, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite } from '../lib/browser';
+import { launchChromium, bootStudioVite, letterLink } from '../lib/browser';
 import {
   provisionAndLogin, refreshAccessToken, requestUniverseClaim, requestMagicLink, consumeLink, setCookieHeaders,
 } from '../../test/lib/email-login';
@@ -56,18 +56,7 @@ export async function run(stack: DevStack): Promise<void> {
   const vite = await bootStudioVite(stack.baseUrl);
   const origin = vite.viteBaseUrl;
   try {
-    /** The one letter a send produces, armed before the send and filtered by its unique recipient. */
-    const letterTo = async (to: string, send: () => Promise<unknown>): Promise<string> => {
-      const waiter = waitForEmail({ testToken, to, timeout: 120_000 });
-      try {
-        await send();
-        const mail = await waiter.emailPromise;
-        const href = /href="([^"]*\/auth\/magic-link\?token=[^"]*)"/.exec(mail.html ?? '')?.[1];
-        return href ? href.replace(/&amp;/g, '&') : extractMagicLink(mail);
-      } finally {
-        waiter.cleanup();
-      }
-    };
+    const linkTo = (to: string, send: () => Promise<unknown>) => letterLink(testToken, to, send);
     const freshPage = async (): Promise<Page> => (await browser.newContext()).newPage();
     const jar = async (page: Page) => (await page.context().cookies()).map((c) => c.name);
     /** The link in a fresh browser: the used page, and nothing in its jar. */
@@ -82,7 +71,7 @@ export async function run(stack: DevStack): Promise<void> {
     const owner = await provisionAndLogin({ baseUrl: origin, scope: galaxy, email: ownerEmail, testToken });
     const atUniverse = await refreshAccessToken(origin, owner.session, universe);
     const invite = (email: string) =>
-      letterTo(email, () => inviteViaMesh(stack, atUniverse, galaxy, [{ email }], 'Olive', { scopeUrl: vite.scopeUrl, platformOrigin: origin }));
+      linkTo(email, () => inviteViaMesh(stack, atUniverse, galaxy, [{ email }], 'Olive', { scopeUrl: vite.scopeUrl, platformOrigin: origin }));
 
     // ── LIMB 1: an invite is a magic link, its Accept signs in, its replay is refused ───────────
     const inviteLink = await invite(uniqueTestEmail());
@@ -101,7 +90,7 @@ export async function run(stack: DevStack): Promise<void> {
     console.error("  ✓ limb 1 — the invite's page dropped its token, its Accept signed in, and its replay was refused");
 
     // ── LIMB 2: a magic link's Continue signs in, and its replay is refused ────────────────────
-    const magic = await letterTo(ownerEmail, () => requestMagicLink({ baseUrl: origin, email: ownerEmail }));
+    const magic = await linkTo(ownerEmail, () => requestMagicLink({ baseUrl: origin, email: ownerEmail }));
     const second = await freshPage();
     await second.goto(magic, { waitUntil: 'domcontentloaded' });
     await second.getByTestId('link-continue').click();
@@ -119,7 +108,7 @@ export async function run(stack: DevStack): Promise<void> {
       driver.dispose();
     }
     const another = `${universe}b`;
-    const claimLink = await letterTo(ownerEmail, () =>
+    const claimLink = await linkTo(ownerEmail, () =>
       requestUniverseClaim({ baseUrl: origin, universe: another, appSlug: 'web', email: ownerEmail }));
     const capped = await freshPage();
     await capped.goto(claimLink, { waitUntil: 'domcontentloaded' });
@@ -133,16 +122,16 @@ export async function run(stack: DevStack): Promise<void> {
       "a refused Accept still sets the cookies of the owner's accepted memberships");
     const summary = await capped.evaluate(async () => {
       const res = await fetch('/auth/home-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      return res.json() as Promise<{ pending: string[] }>;
+      return res.json() as Promise<{ pending: Array<{ scope: string; email: string }> }>;
     });
-    assert.deepEqual(summary.pending, [another], 'the claim the cap refused must stay pending');
+    assert.deepEqual(summary.pending, [{ scope: another, email: ownerEmail }], 'the claim the cap refused must stay pending');
     await capped.context().close();
     await replayIsRefused(claimLink, 'the refused claim');
     console.error("  ✓ limb 3 — the cap refused the page's Accept by message, the claim stayed pending, and the link was spent");
 
     // ── LIMB 4: a link for an address with no memberships is spent with its ticket ─────────────
     const newcomer = uniqueTestEmail();
-    const ticketLink = await letterTo(newcomer, () => requestMagicLink({ baseUrl: origin, email: newcomer }));
+    const ticketLink = await linkTo(newcomer, () => requestMagicLink({ baseUrl: origin, email: newcomer }));
     const signup = await freshPage();
     await signup.goto(ticketLink, { waitUntil: 'domcontentloaded' });
     await signup.getByTestId('link-continue').click();
@@ -161,7 +150,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal((await again.json() as { error?: string }).error, 'link_used', `${what}: refused as used`);
       assert.deepEqual(setCookieHeaders(again), [], `${what}: the refusal must set no cookie`);
     };
-    await viaNode(await letterTo(ownerEmail, () => requestMagicLink({ baseUrl: origin, email: ownerEmail })), 'a magic link');
+    await viaNode(await linkTo(ownerEmail, () => requestMagicLink({ baseUrl: origin, email: ownerEmail })), 'a magic link');
     await viaNode(await invite(uniqueTestEmail()), 'an invite');
     console.error('  ✓ limb 5 — a spent magic link and a spent invite were each refused 409 link_used, with no cookie');
   } finally {

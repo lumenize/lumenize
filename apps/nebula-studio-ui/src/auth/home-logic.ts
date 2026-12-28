@@ -37,18 +37,39 @@ export interface ScopeSummary {
 }
 
 /** What `POST /auth/home-summary` answers: one summary per Profile the browser's cookies resolve
- *  to, and the scopes of the cookies whose memberships are still pending. */
+ *  to, and the memberships still pending. */
 export interface HomeSummary {
   groups: { profileId: string; summary: ScopeSummary }[];
-  pending: string[];
+  pending: Session[];
   /** The accepted cookies the summary read, with their admin bit. */
   held: HeldSession[];
 }
 
-/** A cookie Home's summary read: the scope its membership sits at, and whether it is an admin's. */
-export interface HeldSession {
+/** The scope a session's membership sits at, and whether it is an admin's: what decides which hosts
+ *  this browser can open. */
+export interface HeldScope {
   scope: string;
   scopeAdmin: boolean;
+}
+
+/** A session this browser holds: the scope of its membership, and whose it is. */
+export interface Session { scope: string; email: string }
+
+/** One whose membership is accepted. */
+export interface HeldSession extends Session, HeldScope {}
+
+/** Everyone signed in at this browser, once each, by the first of their sessions. */
+export function signedInEmails({ held, pending }: Pick<HomeSummary, 'held' | 'pending'>): Session[] {
+  const byEmail = new Map<string, Session>();
+  for (const { email, scope } of [...held, ...pending]) {
+    if (!byEmail.has(email)) byEmail.set(email, { email, scope });
+  }
+  return [...byEmail.values()];
+}
+
+/** The accounts this browser holds an admin's session for, `acme`. */
+export function accountsHeld({ held }: Pick<HomeSummary, 'held'>): string[] {
+  return held.filter((h) => h.scopeAdmin && !h.scope.includes('.') && h.scope !== PLATFORM_SCOPE).map((h) => h.scope);
 }
 
 /**
@@ -59,7 +80,7 @@ export interface HeldSession {
  * this browser holds no cookie for. A plain cookie above the row covers nothing — a plain membership
  * mints on its own host alone.
  */
-export function needsFreshLogin(row: ScopeNode, held: readonly HeldSession[]): boolean {
+export function needsFreshLogin(row: ScopeNode, held: readonly HeldScope[]): boolean {
   return !held.some((h) => h.scope === row.scope || (h.scopeAdmin && isAtOrAbove(h.scope, row.scope)));
 }
 
@@ -158,7 +179,7 @@ export function offersAppDelete(node: ScopeNode, account?: ScopeNode): boolean {
  * the account. Someone invited to the app alone holds none, and neither does a plain member of the
  * account. A workspace or a tenant has no setup page.
  */
-export function setupAppFor(scope: string, held: readonly HeldSession[]): { account: string; app: string } | undefined {
+export function setupAppFor(scope: string, held: readonly HeldScope[]): { account: string; app: string } | undefined {
   const { tier, universe: account, galaxy: app } = parseId(scope);
   if (tier !== 'galaxy' || !app) return undefined;
   return held.some((h) => h.scopeAdmin && isAtOrAbove(h.scope, account)) ? { account, app } : undefined;
@@ -211,14 +232,14 @@ export function homeFastForward(home: HomeSummary): string | undefined {
 }
 
 /**
- * The pending membership a login page should offer consent for instead of a login form, if any.
+ * The scope of the pending membership a login page should offer consent for instead of a login form, if any.
  *
  * A person who signed in through a plain link without accepting an invite holds that membership's
  * cookie, pending. Visiting the invite's host then fails its refresh, which sends them here with
  * `return_to` naming that host — so the membership at the host's scope is the one to consent to. A
  * pending membership anywhere else is not what they came for, and a login form is.
  */
-export function pendingFor(pending: readonly string[], returnScope: string | undefined): string | undefined {
-  return returnScope !== undefined && pending.includes(returnScope) ? returnScope : undefined;
+export function pendingFor(pending: readonly Session[], returnScope: string | undefined): string | undefined {
+  return pending.find((p) => p.scope === returnScope)?.scope;
 }
 

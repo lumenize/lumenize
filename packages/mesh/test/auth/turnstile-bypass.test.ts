@@ -74,8 +74,8 @@ describe('Turnstile gating (behavioural, per-test env spread)', () => {
       expect((await resp!.json() as any).error).toBe('turnstile_required');
     });
 
-  it('gates email-magic-link (the open scope-less route)', async () => {
-    const resp = await post('email-magic-link', { email: 'x@example.com' });
+  it.each(['email-magic-link', 'email-signup-link'])('gates %s, which mails a link to whoever is named', async (endpoint) => {
+    const resp = await post(endpoint, { email: 'x@example.com' });
     expect(resp?.status).toBe(403);
     expect((await resp!.json() as any).error).toBe('turnstile_required');
   });
@@ -91,7 +91,8 @@ describe('Turnstile gating (behavioural, per-test env spread)', () => {
     // this way, because it derives its set from the table itself.
     const posts = [
       'coming-soon', 'signup', 'refresh-token', 'logout', 'home-summary', 'pending-membership',
-      'accept-membership', 'magic-link', 'magic-link/lookup',
+      'accept-membership', 'magic-link', 'magic-link/lookup', 'signup-ticket/read', 'signup-ticket/from-link',
+      'signup-ticket/from-session', 'signup-ticket/drop',
     ];
     for (const path of posts) {
       const resp = await post(path);

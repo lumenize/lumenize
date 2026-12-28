@@ -95,6 +95,23 @@ export function registryStub(): any {
   return (env as any).AUTH_REGISTRY.getByName(REGISTRY_INSTANCE_NAME);
 }
 
+/** Run SQL in the Registry's own storage. */
+export function registrySql(query: string, ...params: unknown[]): Promise<any[]> {
+  return (runInDurableObject as any)(registryStub(), (_i: any, c: any) => [...c.storage.sql.exec(query, ...params)]);
+}
+
+/** `POST` a same-origin route as a browser holding `cookies` does. */
+export function postAs(self: Fetcher, path: string, cookies: string[], body: unknown = {}): Promise<Response> {
+  return self.fetch(new Request(authUrl(path), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(cookies.length ? { Cookie: cookies.join('; ') } : {}) },
+    body: JSON.stringify(body),
+  }));
+}
+
+/** The cookie a browser holds a signup ticket as. */
+export const ticketCookie = (ticket: string) => `${SIGNUP_TICKET_COOKIE}=${ticket}`;
+
 /**
  * Create a Galaxy and its `.dev` Star — the Registry's own method, handed the verified claims of the
  * admin's token, as `AuthFacade.createGalaxy` hands them once its pre-check passes. This lane
@@ -400,6 +417,31 @@ export async function proveNewAddress(self: Fetcher, email: string): Promise<{ e
   return { email, ticket: ticket!, location: (await resp.json() as { redirect: string }).redirect };
 }
 
+/** The signup link mailed to `email`, as test mode hands it back. */
+export async function signupLinkFor(self: Fetcher, email: string): Promise<string> {
+  const resp = await self.fetch(new Request(authUrl('email-signup-link'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
+  }));
+  expect(resp.status).toBe(200);
+  return (await resp.json() as { magicLinkUrl: string }).magicLinkUrl;
+}
+
+/** The signup page's trade of the link it was opened from. */
+export function tradeLink(self: Fetcher, linkUrl: string): Promise<Response> {
+  const token = new URL(linkUrl).searchParams.get('token');
+  return self.fetch(new Request(authUrl('signup-ticket/from-link'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+  }));
+}
+
+/** A browser holding a signup ticket for `email`, whatever that email already belongs to: a signup
+ *  link, mailed and traded. {@link proveNewAddress} is the login page's way in, for a new email alone. */
+export async function ticketFor(self: Fetcher, email: string): Promise<{ email: string; ticket: string }> {
+  const resp = await tradeLink(self, await signupLinkFor(self, email));
+  expect(resp.status).toBe(200);
+  return { email, ticket: cookieValue(resp, SIGNUP_TICKET_COOKIE)! };
+}
+
 /** The signup form's `POST`, from the browser `proved` describes: the ticket its cookie holds, and the
  *  email its form shows. `form` names the account's address, and any field a case fills in differently. */
 export function signupRequest(proved: { email: string; ticket?: string }, form: Record<string, unknown>): Request {
@@ -407,7 +449,7 @@ export function signupRequest(proved: { email: string; ticket?: string }, form: 
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(proved.ticket === undefined ? {} : { Cookie: `${SIGNUP_TICKET_COOKIE}=${proved.ticket}` }),
+      ...(proved.ticket === undefined ? {} : { Cookie: ticketCookie(proved.ticket) }),
     },
     body: JSON.stringify({
       email: proved.email, nickname: 'Robin', accountName: 'Northwind Traders', appSlug: 'first', appName: 'Orders', ...form,

@@ -30,8 +30,8 @@ type EmailMessageBase = {
  * soon, and each would otherwise be an override fighting a shared default, or Nebula vocabulary
  * pushed into the MIT package.
  *
- * Of the five variants copied verbatim, the three Nebula sends stay: `magic-link`, `invite-new` and
- * `invite-existing` (the invite entry picks between the last two by acceptance — `invite-entry.ts`).
+ * `magic-link` carries a sign-in link and `signup` a signup link. The invite entry picks between
+ * `invite-new` and `invite-existing` by acceptance (`invite-entry.ts`).
  *
  * Subject lines are controlled by `AuthEmailSender` via overridable methods — not part of this type.
  *
@@ -46,7 +46,7 @@ type EmailMessageBase = {
  * nothing pointing at the sender.)
  */
 export type EmailMessage =
-  | (EmailMessageBase & { type: 'magic-link'; magicLinkUrl: string })
+  | (EmailMessageBase & { type: 'magic-link' | 'signup'; magicLinkUrl: string })
   | (EmailMessageBase & { type: 'invite-existing'; redirectUrl: string })
   | (EmailMessageBase & { type: 'invite-new'; inviteUrl: string });
 
@@ -421,9 +421,11 @@ export const NEVER_WRITTEN_ETAG = '00000000000000000000000000';
 
 /**
  * What a `MagicLinks` row was issued FOR — a sign-in, a claim, an invite, or signing up. Explicit
- * rather than inferred from the scope column, which is NULL for the common case. For the first three
- * it is recorded for the activity log and decides nothing: where the consume sends the person is the
- * row's `returnTo`. An account founded with an email cancels that email's unused `signup` links.
+ * rather than inferred from the scope column, which is NULL for the common case. It decides which
+ * routes take the link: `signup` gives a signup ticket and signs nobody in, and the other three sign
+ * someone in and give no ticket. Among those three it is recorded for the activity log alone, and
+ * where the consume sends the person is the row's `returnTo`. An account founded with an email cancels
+ * that email's unused `signup` links.
  */
 export type MagicLinkPurpose = 'login' | 'claim' | 'invite' | 'signup';
 
@@ -448,14 +450,15 @@ export interface ConsumePlan {
   email: string;
   /**
    * The scope the link itself named, if any — a claim's or an invite's. Absent on a plain login link.
-   * Its unaccepted membership is the one the link's page accepts. The row's `purpose` decides nothing
-   * and stays a recorded fact on `MagicLinks` for the activity log.
+   * Its unaccepted membership is the one the link's page accepts.
    */
   linkScope?: string;
   /** Where the consume sends the person: a scope host the server checked or chose, or Home when absent. */
   returnTo?: string;
   /** Every membership the address holds, most recently created first. */
   memberships: ConsumeMembership[];
+  /** The address holds none, so the signup ticket the caller offered was written for it. */
+  ticketed: boolean;
 }
 
 /**
@@ -474,6 +477,36 @@ export interface LinkLookup {
    */
   profileId?: string;
 }
+
+/**
+ * Why a link signs nobody in: its token is unknown, expired or cancelled; it is a signup link, which
+ * only the signup page takes; or it was used already, which a lookup answers as a page of its own
+ * rather than a refusal.
+ */
+export interface LinkRefusal { refused: 'invalid_token' | 'signup_link' | 'link_used' }
+
+/**
+ * Why a proof of an email buys no signup ticket. `not_a_signup_link` leaves a sign-in link or an
+ * invitation as it was. `opened_by_another` is a persona's session, or a superuser's.
+ */
+export interface TicketRefusal { refused: 'invalid_token' | 'not_a_signup_link' | 'no_session' | 'opened_by_another' }
+
+/** What the signup page is told about a ticket: whose it is, and what that person already has. */
+export interface SignupTicketView {
+  email: string;
+  /** The accounts this email founded itself, such as `acme`. Someone with none has started nothing here. */
+  accounts: string[];
+  /** The ticket has founded its account, so only the same form sent again may use it. */
+  made?: true;
+  /** The Profile to pre-fill a nickname from, absent for an email that has entered nothing yet. */
+  profileId?: string;
+}
+
+/** A refresh cookie as the Registry is asked about it: the scope its name says, and its token's hash. */
+export interface SessionCookie { scope: string; tokenHash: string }
+
+/** What a refresh cookie turned out to be: its current record, and the email of its membership. */
+export interface CurrentSession { record: RefreshTokenKV; email: string }
 
 /** One membership in a {@link ConsumePlan} — everything a refresh record needs, plus the acceptance
  *  state that decides whether its cookie will mint anything. */

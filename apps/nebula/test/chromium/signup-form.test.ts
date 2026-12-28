@@ -22,6 +22,7 @@ meta.name = LUMENIZE_ORIGIN_META;
 meta.content = 'https://lumenize.dev';
 document.head.appendChild(meta);
 const { default: SignupScreen } = await import('../../../nebula-studio-ui/src/auth/SignupScreen.vue');
+const { default: HomeScreen } = await import('../../../nebula-studio-ui/src/auth/HomeScreen.vue');
 const { default: SetupPage } = await import('../../../nebula-studio-ui/src/SetupPage.vue');
 const { platformUrl, scopeUrl } = await import('../../../nebula-studio-ui/src/view-state');
 
@@ -30,18 +31,39 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-type Answer = { status: number; body: object } | 'unreachable';
-const OK_READ: Answer = { status: 200, body: { email: 'robin@example.com', nickname: 'Robin' } };
+type Answer = { status: number; body?: object } | 'unreachable';
+const NO: Answer = { status: 401, body: { error: 'invalid_ticket' } };
+const ticketFor = (email: string, more: object = {}): Answer => ({ status: 200, body: { email, accounts: [], ...more } });
+const OK_READ = ticketFor('robin@example.com', { nickname: 'Robin' });
 
-/** The signup page over a server that answers `read` and then `signup`, and what each was sent. */
-async function signupPage({ read = OK_READ, signup }: { read?: Answer; signup?: () => Answer }) {
+/** What the server answers to each route the page asks, the last part of its path. The ticket is
+ *  Robin's unless a test says otherwise, and nobody is signed in. */
+type Server = Partial<Record<'read' | 'from-link' | 'from-session' | 'drop' | 'home-summary' | 'email-signup-link' | 'signup', (body: any) => Answer>>;
+
+/** The signup page over `server`, opened by a link carrying `token` when one is given. `asked` is every
+ *  route it asked, in order, and `sent` each form it sent. */
+async function signupPage(server: Server = {}, token?: string) {
+  const answers: Required<Server> = {
+    read: () => OK_READ, 'from-link': () => NO, 'from-session': () => NO, drop: () => ({ status: 204 }),
+    'home-summary': () => NO, 'email-signup-link': () => ({ status: 200, body: {} }), signup: () => NO, ...server,
+  };
+  const asked: string[] = [];
   const sent: Record<string, unknown>[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const answer = String(input).endsWith('/auth/signup') ? signup!() : read;
-    if (String(input).endsWith('/auth/signup')) sent.push(JSON.parse(String(init?.body)));
+    const route = String(input).split('/').at(-1) as keyof Server;
+    const body = JSON.parse(String(init?.body));
+    asked.push(route);
+    if (route === 'signup') sent.push(body);
+    const answer = answers[route](body);
     if (answer === 'unreachable') throw new TypeError('Failed to fetch');
-    return Response.json(answer.body, { status: answer.status });
+    return answer.body ? Response.json(answer.body, { status: answer.status }) : new Response(null, { status: answer.status });
   });
+  if (token) {
+    const url = new URL(location.href);
+    url.searchParams.set('token', token);
+    history.replaceState(null, '', url);
+    window.dispatchEvent(new PopStateEvent('popstate')); // `view-state` reads the URL again
+  }
   const { host } = mountAsApp(SignupScreen);
   const at = <T extends HTMLElement = HTMLInputElement>(id: string) => host.querySelector<T>(`[data-testid="${id}"]`);
   await vi.waitFor(() => expect(host.querySelector('[aria-busy="true"]'), 'the page has its answer').toBeNull());
@@ -56,12 +78,13 @@ async function signupPage({ read = OK_READ, signup }: { read?: Answer; signup?: 
     at('signup-submit')!.click();
     await vi.waitFor(() => expect(sent.length, 'the form was sent').toBe(before + 1));
   };
-  return { host, at, type, typed, press, sent };
+  const text = () => host.textContent!.replace(/\s+/g, ' ').trim();
+  return { host, at, type, typed, press, sent, asked, text };
 }
 
 /** The page with all of it filled in, both addresses made from their names. */
-async function filled(signup: () => Answer) {
-  const page = await signupPage({ signup });
+async function filled(signup: () => Answer, server: Server = {}) {
+  const page = await signupPage({ ...server, signup });
   await page.type('signup-account-name', 'Northwind Traders');
   await page.type('signup-app-name', 'Customer Records');
   return page;
@@ -89,15 +112,15 @@ describe('SignupScreen.vue', () => {
   });
 
   it('asks for nothing it can send without: every field is required', async () => {
-    const page = await signupPage({ signup: () => OK_READ });
+    const page = await signupPage();
     expect([...page.host.querySelectorAll('input')].map((i) => [i.dataset.testid, i.required])).toEqual([
       ['signup-nickname', true], ['signup-account-name', true], ['signup-account-slug', true], ['signup-app-name', true], ['signup-app-slug', true],
     ]);
   });
 
   it('explains the account, the app and a tenant', async () => {
-    const page = await signupPage({});
-    const text = page.host.textContent!.replace(/\s+/g, ' ');
+    const page = await signupPage();
+    const text = page.text();
     expect(text).toContain("Your account holds everything you build. Name it after your business or team, or after yourself if it's just you.");
     expect(text).toContain('An app is one thing you build. You can add more later.');
     expect(text).toContain("Your customers don't need an account like this one. A tenant is one customer, team or household that uses your app. Each has its own private data.");
@@ -109,7 +132,7 @@ describe('SignupScreen.vue', () => {
   const UNUSABLE = 'An address has up to 30 lowercase letters, numbers and single hyphens, and starts and ends with a letter or number.';
   const CAP = 'You already own as many apps as one person may.';
 
-  it.each<{ refusal: string; status: number; words: string; more?: object; beside: string; offers?: Record<string, string> }>([
+  it.each<{ refusal: string; status: number; words: string; more?: object; beside: string; offers?: Record<string, string>; presses?: string[] }>([
     { refusal: 'slug_taken', status: 409, words: 'Someone else already has that address. Choose another.', more: { field: 'slug' }, beside: 'signup-account-slug-error' },
     { refusal: 'invalid_slug', status: 400, words: UNUSABLE, more: { field: 'slug' }, beside: 'signup-account-slug-error' },
     { refusal: 'reserved_slug', status: 400, words: 'Lumenize keeps that address for itself. Choose another.', more: { field: 'slug' }, beside: 'signup-account-slug-error' },
@@ -122,10 +145,11 @@ describe('SignupScreen.vue', () => {
     { refusal: 'already_founded', status: 409, words: 'You already have northwind.lumenize.dev.', more: { field: 'slug', account: 'northwind' }, beside: 'signup-account-slug-error',
       offers: { 'signup-to-account': scopeUrl('northwind') } },
     { refusal: 'wrong_email', status: 409, words: OTHER, more: { email: 'sam@example.com' }, beside: 'signup-refusal',
-      offers: { 'signup-new-link': platformUrl('login') } },
-    { refusal: 'invalid_ticket', status: 403, words: EXPIRED, beside: 'signup-refusal', offers: { 'signup-to-login': platformUrl('login') } },
+      presses: ['Continue as sam@example.com', 'Get a new link for robin@example.com'] },
+    { refusal: 'invalid_ticket', status: 403, words: EXPIRED, beside: 'signup-refusal', offers: { 'signup-check-by-signing-in': platformUrl('login') },
+      presses: ['Get a new link for robin@example.com'] },
     { refusal: 'galaxy_cap', status: 403, words: CAP, beside: 'signup-refusal' },
-  ])('$refusal: "$words" shows at $beside, with everything typed kept', async ({ refusal, status, words, more, beside, offers = {} }) => {
+  ])('$refusal: "$words" shows at $beside, with everything typed kept', async ({ refusal, status, words, more, beside, offers = {}, presses = [] }) => {
     const page = await filled(() => ({ status, body: { error: refusal, error_description: words, ...more } }));
     const typed = page.typed();
     await page.press();
@@ -134,23 +158,51 @@ describe('SignupScreen.vue', () => {
     expect(page.host.querySelectorAll('[role="alert"]').length, 'they show once').toBe(1);
     expect(page.typed(), 'nothing typed is lost').toEqual(typed);
     expect(Object.fromEntries([...page.host.querySelectorAll('a')].map((a) => [a.dataset.testid, a.href])), 'what it offers').toEqual(offers);
+    expect([...page.host.querySelectorAll('[data-testid="signup-refusal"] button')].map((b) => b.textContent!.trim()), 'and the presses it offers').toEqual(presses);
     expect(page.at<HTMLButtonElement>('signup-submit')!.disabled, 'and it can be sent again').toBe(false);
   });
 
-  it("goes on as the email whose link was opened last, with everything typed kept", async () => {
+  it('goes on as the email whose link was opened last, with everything typed kept', async () => {
     let answer: Answer = { status: 409, body: { error: 'wrong_email', error_description: OTHER, email: 'sam@example.com' } };
-    const page = await filled(() => answer);
+    let holder = OK_READ;
+    const page = await filled(() => answer, { read: () => holder });
     const typed = page.typed();
     await page.press();
-    await vi.waitFor(() => expect(page.at('signup-continue-as')?.textContent).toBe('Continue as sam@example.com'));
+    await vi.waitFor(() => expect(page.at('signup-continue-as')).not.toBeNull());
+    holder = ticketFor('sam@example.com', { nickname: 'Sam' });
     page.at('signup-continue-as')!.click();
-    await nextTick();
-    expect({ email: page.at('signup-email')!.textContent, typed: page.typed(), refusal: page.at('signup-refusal') })
-      .toEqual({ email: 'sam@example.com', typed, refusal: null });
+    await vi.waitFor(() => expect(page.at('signup-email')?.textContent).toBe('sam@example.com'));
+    expect(page.typed(), "Sam's own nickname, and everything Robin typed").toEqual(['Sam', ...typed.slice(1)]);
+    expect(page.at('signup-refusal')).toBeNull();
     answer = { status: 200, body: { account: 'northwind-traders', app: 'crm' } };
     await page.press();
     expect(page.sent.map((s) => s.email), 'the form sends the email it shows').toEqual(['robin@example.com', 'sam@example.com']);
     await vi.waitFor(() => expect(takeMoves().length).toBe(1));
+  });
+
+  it('keeps a nickname typed over the one on file when it goes on as another email', async () => {
+    let holder = OK_READ;
+    const page = await filled(() => ({ status: 409, body: { error: 'wrong_email', error_description: OTHER, email: 'sam@example.com' } }), { read: () => holder });
+    await page.type('signup-nickname', 'Rob');
+    await page.press();
+    await vi.waitFor(() => expect(page.at('signup-continue-as')).not.toBeNull());
+    holder = ticketFor('sam@example.com', { nickname: 'Sam' });
+    page.at('signup-continue-as')!.click();
+    await vi.waitFor(() => expect(page.at('signup-email')?.textContent).toBe('sam@example.com'));
+    expect(page.typed()[0]).toBe('Rob');
+  });
+
+  it('mails a new link for the email the form shows, and keeps everything typed', async () => {
+    let mailed: unknown;
+    const page = await filled(() => ({ status: 403, body: { error: 'invalid_ticket', error_description: EXPIRED } }),
+      { 'email-signup-link': (body) => { mailed = body; return { status: 200, body: {} }; } });
+    const typed = page.typed();
+    await page.press();
+    await vi.waitFor(() => expect(page.at('signup-new-link')).not.toBeNull());
+    page.at('signup-new-link')!.click();
+    await vi.waitFor(() => expect(page.at('signup-sent-again')?.textContent).toContain('We sent a link to robin@example.com.'));
+    expect({ mailed, typed: page.typed() }).toEqual({ mailed: { email: 'robin@example.com' }, typed });
+    expect(page.at('signup-refusal'), 'what the last press was refused for').toBeNull();
   });
 
   it('says so and keeps the form when the server cannot be reached', async () => {
@@ -161,20 +213,178 @@ describe('SignupScreen.vue', () => {
     expect(page.typed()).toEqual(typed);
   });
 
-  it('says what to do in place of the form when the browser holds no working ticket', async () => {
-    const page = await signupPage({ read: { status: 401, body: { error: 'invalid_ticket', error_description: EXPIRED } } });
-    expect(page.at('signup-no-ticket')!.textContent).toContain(EXPIRED);
-    expect(page.at('signup-no-ticket')!.querySelector('a')!.href).toBe(platformUrl('login'));
-    expect(page.host.querySelector('form')).toBeNull();
-  });
-
   it('asks again whose ticket it is, when the first question could not be answered', async () => {
-    const page = await signupPage({ read: 'unreachable' });
+    let up = false;
+    const page = await signupPage({ read: () => (up ? OK_READ : 'unreachable') });
     expect(page.at('signup-unread')!.textContent).toContain('Could not reach the server. Try again.');
     expect(page.host.querySelector('form'), 'no form for nobody').toBeNull();
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ email: 'robin@example.com' }));
+    up = true;
     page.at('signup-unread')!.querySelector('button')!.click();
     await vi.waitFor(() => expect(page.at('signup-email')?.textContent).toBe('robin@example.com'));
+  });
+});
+
+/** An account's address as the page writes it, the test server's port included. */
+const hostOf = (account: string) => new URL(scopeUrl(account)).host;
+const PITCH = 'You just need a good idea. No coding or tech experience required. Describe what you want, and Lumenize builds it with you, with security built in.';
+const held = (scope: string, email: string, scopeAdmin = true) => ({ scope, scopeAdmin, email });
+const signedIn = (...sessions: object[]): Answer => ({ status: 200, body: { groups: [], held: sessions, pending: [] } });
+const NOBODY = { read: () => NO };
+const choices = (page: Awaited<ReturnType<typeof signupPage>>) =>
+  [...page.host.querySelectorAll<HTMLButtonElement>('[data-testid="signup-signed-in"]')].map((b) => b.textContent!.trim());
+
+describe('SignupScreen.vue, before anything has proved an email', () => {
+  it('says what Lumenize is for and mails a link to the email typed', async () => {
+    let mailed: unknown;
+    const page = await signupPage({ ...NOBODY, 'email-signup-link': (body) => { mailed = body; return { status: 200, body: {} }; } });
+    expect(page.at('signup-heading')!.textContent).toBe('Build the app you wish existed');
+    expect(page.at('signup-pitch')!.textContent!.trim()).toBe(PITCH);
+    expect(page.text()).toContain('Use an email you own.');
+    expect(page.at<HTMLAnchorElement>('signup-to-login')!.href).toBe(platformUrl('login'));
+    const field = page.host.querySelector<HTMLInputElement>('input[type="email"]')!;
+    field.value = 'robin@example.com';
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    page.host.querySelector('form')!.requestSubmit();
+    await vi.waitFor(() => expect(page.at('signup-sent')?.textContent).toContain('we sent a link to robin@example.com.'));
+    expect(mailed).toEqual({ email: 'robin@example.com' });
+  });
+
+  it('says a letter could not be sent, beside the field, and sends it when pressed again', async () => {
+    const words = "We couldn't send your sign-up email. Try again.";
+    let fails = true;
+    const page = await signupPage({ ...NOBODY, 'email-signup-link': () => (fails ? { status: 502, body: { error: 'email_send_failed', error_description: words } } : { status: 200, body: {} }) });
+    const field = page.host.querySelector<HTMLInputElement>('input[type="email"]')!;
+    field.value = 'robin@example.com';
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    page.host.querySelector('form')!.requestSubmit();
+    await vi.waitFor(() => expect(page.host.querySelector('[role="alert"]')?.textContent).toBe(words));
+    expect(field.value).toBe('robin@example.com');
+    fails = false;
+    page.host.querySelector('form')!.requestSubmit();
+    await vi.waitFor(() => expect(page.at('signup-sent')).not.toBeNull());
+  });
+
+  it('lists every email signed in here, and shows the form of the one picked', async () => {
+    let traded: unknown;
+    const page = await signupPage({
+      ...NOBODY, 'home-summary': () => signedIn(held('acme', 'larry@example.com'), held('acme.crm', 'larry2@example.com')),
+      'from-session': (body) => { traded = body; return ticketFor('larry2@example.com'); },
+    });
+    expect(choices(page)).toEqual(['Continue as larry@example.com', 'Continue as larry2@example.com']);
+    expect(page.at('signup-email'), 'neither is picked').toBeNull();
+    page.host.querySelector<HTMLButtonElement>('[data-email="larry2@example.com"]')!.click();
+    await vi.waitFor(() => expect(page.at('signup-email')?.textContent).toBe('larry2@example.com'));
+    expect(traded).toEqual({ scope: 'acme.crm' });
+  });
+
+  it('uses the one email signed in without asking', async () => {
+    const page = await signupPage({ ...NOBODY, 'home-summary': () => signedIn(held('acme', 'larry@example.com')), 'from-session': () => ticketFor('larry@example.com', { accounts: ['acme'] }) });
+    expect({ email: page.at('signup-email')?.textContent, asked: page.asked }).toEqual({ email: 'larry@example.com', asked: ['read', 'home-summary', 'from-session'] });
+  });
+
+  it('asks for an email when the one signed in can no longer be used', async () => {
+    const page = await signupPage({ ...NOBODY, 'home-summary': () => signedIn(held('acme', 'larry@example.com')) });
+    expect(choices(page)).toEqual(['Continue as larry@example.com']);
+    expect(page.host.querySelector('input[type="email"]')).not.toBeNull();
+  });
+
+  it("opens a link's form with its token out of the address bar", async () => {
+    let traded: unknown;
+    const page = await signupPage({ read: () => ticketFor('someone-else@example.com'), 'from-link': (body) => { traded = body; return OK_READ; } }, 'abc');
+    expect({ email: page.at('signup-email')?.textContent, traded, asked: page.asked }).toEqual({ email: 'robin@example.com', traded: { token: 'abc' }, asked: ['from-link'] });
+    expect(location.search).not.toContain('token');
+  });
+
+  it.each<[string, Answer, string, Record<string, string>]>([
+    ['to nobody signed in, the way to sign in', NO, 'This link no longer works. If you already signed up, sign in.', { '': platformUrl('login') }],
+    ['to someone signed in, their account', signedIn(held('northwind-traders', 'robin@example.com')), `This link no longer works. You already have ${hostOf('northwind-traders')}.`, { 'signup-account-link': scopeUrl('northwind-traders') }],
+    ['to someone invited to an app, neither', signedIn(held('acme.crm', 'robin@example.com', false)), 'This link no longer works.', {}],
+  ])('says a link no longer works, and offers %s', async (_who, home, words, links) => {
+    const page = await signupPage({ 'home-summary': () => home }, 'abc');
+    const dead = page.at<HTMLElement>('signup-dead-link')!;
+    expect(dead.textContent!.replace(/\s+/g, ' ').trim()).toBe(words);
+    expect(Object.fromEntries([...dead.querySelectorAll('a')].map((a) => [a.dataset.testid ?? '', a.href]))).toEqual(links);
+    expect(page.host.querySelector('input[type="email"]'), 'at the email field').not.toBeNull();
+    expect(page.asked, 'the ticket is not used in its place').toEqual(['from-link', 'home-summary']);
+  });
+
+  it('keeps a link it could not ask about, and trades it when pressed', async () => {
+    let up = false;
+    const page = await signupPage({ 'from-link': () => (up ? OK_READ : { status: 429, body: { error: 'rate_limited', error_description: 'Too many requests.' } }) }, 'abc');
+    expect(page.at('signup-unread')!.textContent).toContain('Too many requests.');
+    up = true;
+    page.at('signup-unread')!.querySelector('button')!.click();
+    await vi.waitFor(() => expect(page.at('signup-email')?.textContent).toBe('robin@example.com'));
+  });
+});
+
+describe('SignupScreen.vue, on whose account it will be', () => {
+  it('shows what Lumenize is for to an email with no account, and the accounts of one that has some', async () => {
+    const fresh = await signupPage();
+    expect([fresh.at('signup-heading')!.textContent, fresh.at('signup-pitch')?.textContent?.trim(), fresh.at('signup-has-account')])
+      .toEqual(['Build the app you wish existed', PITCH, null]);
+    unmountAll();
+    const founder = await signupPage({ read: () => ticketFor('robin@example.com', { accounts: ['northwind-traders', 'globex'] }) });
+    expect([founder.at('signup-heading')!.textContent, founder.at('signup-pitch')]).toEqual(['Create a new account', null]);
+    const has = founder.at<HTMLElement>('signup-has-account')!;
+    expect(has.textContent!.replace(/\s+/g, ' ').trim()).toBe(`You already have ${hostOf('northwind-traders')}, ${hostOf('globex')}.`);
+    expect([...has.querySelectorAll('a')].map((a) => a.href)).toEqual([scopeUrl('northwind-traders'), scopeUrl('globex')]);
+  });
+
+  it('"Use a different email" drops the ticket, lists who is signed in and uses neither', async () => {
+    const page = await signupPage({ 'home-summary': () => signedIn(held('acme', 'larry@example.com')) });
+    await page.type('signup-account-name', 'Northwind Traders');
+    page.at('signup-another-email')!.click();
+    await vi.waitFor(() => expect(choices(page)).toEqual(['Continue as larry@example.com']));
+    expect(page.asked).toEqual(['read', 'drop', 'home-summary']);
+    expect(page.at('signup-email')).toBeNull();
+  });
+
+  it('"Use a different email" keeps the form and says why when the ticket could not be dropped', async () => {
+    const page = await signupPage({ drop: () => 'unreachable' });
+    page.at('signup-another-email')!.click();
+    await vi.waitFor(() => expect(page.at('signup-refusal')?.textContent).toContain('Could not reach the server. Try again.'));
+    expect({ email: page.at('signup-email')?.textContent, asked: page.asked }).toEqual({ email: 'robin@example.com', asked: ['read', 'drop'] });
+  });
+
+  it('says a link no longer works once, and not again after another email was picked', async () => {
+    const page = await signupPage({
+      'home-summary': () => signedIn(held('acme', 'larry@example.com')), 'from-session': () => ticketFor('larry@example.com'),
+    }, 'abc');
+    expect(page.at('signup-dead-link')).not.toBeNull();
+    page.at('signup-signed-in')!.click();
+    await vi.waitFor(() => expect(page.at('signup-email')?.textContent).toBe('larry@example.com'));
+    page.at('signup-another-email')!.click();
+    await vi.waitFor(() => expect(choices(page)).toEqual(['Continue as larry@example.com']));
+    expect(page.at('signup-dead-link'), 'the line about the old link').toBeNull();
+  });
+});
+
+describe("HomeScreen.vue's new account", () => {
+  // Two people signed in, so Home trades neither session and drops the ticket a link left here.
+  const held = [{ scope: 'acme', scopeAdmin: true, email: 'larry@example.com' }, { scope: 'globex', scopeAdmin: true, email: 'robin@example.com' }];
+
+  it.each<[string, () => Response, { says: string; goes: string[] }]>([
+    ['opens the signup page once the ticket a link left here is dropped', () => new Response(null, { status: 204 }), { says: '', goes: [platformUrl('signup')] }],
+    ['stays and says so while that ticket is still here', () => Response.json({ error: 'server_error', error_description: 'Try that again in a moment.' }, { status: 500 }),
+      { says: 'Try that again in a moment.', goes: [] }],
+  ])('%s', async (_when, drop, { says, goes }) => {
+    const asked: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const route = String(input).split('/').at(-1)!;
+      asked.push(route);
+      return route === 'home-summary' ? Response.json({ groups: [], pending: [], held }) : drop();
+    });
+    const { host } = mountAsApp(HomeScreen);
+    const start = () => host.querySelector<HTMLButtonElement>('[data-testid="home-create-account"]');
+    await vi.waitFor(() => expect(start()).not.toBeNull());
+    start()!.click();
+    const went: string[] = [];
+    await vi.waitFor(() => {
+      went.push(...takeMoves());
+      expect({ said: host.textContent!.includes(says), went }).toEqual({ said: true, went: goes });
+    });
+    expect(asked, 'neither session was traded').toEqual(['home-summary', 'drop']);
   });
 });
 

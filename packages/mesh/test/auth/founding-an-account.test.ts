@@ -12,29 +12,23 @@
  * `signup-to-first-app` drives the same form from a real browser.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SELF, env, runInDurableObject } from 'cloudflare:test';
-import { hashString } from '@lumenize/crypto';
+import { SELF, env } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { routeAuthRequest } from '../../src/auth/router';
 import { GALAXY_CAP_MESSAGE, MAX_GALAXIES_PER_OWNER } from '../../src/auth/types';
 import type { ScopeLifecycleHooks } from '../../src/auth/types';
 import { recordingHooks, recordedNames, recordedOrders, recordedTeardowns } from './test-worker-and-dos';
 import {
-  clickLink, foundUniverse, inviteAndLogin, issueInvitesAs, membershipsOf, proveNewAddress, refresh, refreshCookie, refreshCookiesSet, registryStub,
-  requestMagicLink, lookupLink, signupRequest, submitSignup, verifiedClaims,
+  clickLink, foundUniverse, inviteAndLogin, issueInvitesAs, membershipsOf, proveNewAddress, refresh, refreshCookie, refreshCookiesSet, registrySql, registryStub,
+  requestMagicLink, lookupLink, signupLinkFor, signupRequest, submitSignup, ticketFor, tradeLink, verifiedClaims,
 } from './test-helpers';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
 const addr = () => `founding-${crypto.randomUUID().slice(0, 8)}@example.com`;
 
-/** Run SQL in the Registry's own storage. */
-function sql(query: string, ...params: unknown[]): Promise<any[]> {
-  return (runInDurableObject as any)(registryStub(), (_i: any, c: any) => [...c.storage.sql.exec(query, ...params)]);
-}
-
 /** Every scope written at or beneath `account`. */
 const scopesOf = async (account: string): Promise<string[]> =>
-  (await sql('SELECT universeGalaxyStarId AS s FROM Scopes ORDER BY s')).map((r) => r.s)
+  (await registrySql('SELECT universeGalaxyStarId AS s FROM Scopes ORDER BY s')).map((r) => r.s)
     .filter((s) => s === account || s.startsWith(`${account}.`));
 
 /** Does this answer sign the person in at `scope`? */
@@ -58,7 +52,7 @@ describe('one form founds the account and finishes what founding owes', () => {
     expect(await resp!.json()).toEqual({ account: u, app: 'crm' });
     expect(order).toEqual(['clear', 'certificate', 'name', 'name']);
 
-    const [{ sub }] = await sql('SELECT sub FROM Memberships WHERE universeGalaxyStarId = ?', u);
+    const [{ sub }] = await registrySql('SELECT sub FROM Memberships WHERE universeGalaxyStarId = ?', u);
     expect(recordedTeardowns.map((t) => [t.cause, t.targets.map((x) => x.instanceName).sort()]))
       .toEqual([['creation', [u, `${u}.crm`, `${u}.crm.dev`]]]);
     expect(recordedOrders.map((o) => o.galaxy)).toEqual([`${u}.crm`]);
@@ -70,7 +64,7 @@ describe('one form founds the account and finishes what founding owes', () => {
 
   it('the email reads as proved once the account is made, and not before', async () => {
     const proved = await proveNewAddress(SELF, addr());
-    const verified = () => sql('SELECT emailVerified FROM Emails WHERE email = ?', proved.email);
+    const verified = () => registrySql('SELECT emailVerified FROM Emails WHERE email = ?', proved.email);
     expect(await verified()).toEqual([]);
     await submitSignup(SELF, proved, { slug: uni() });
     expect(await verified()).toEqual([{ emailVerified: 1 }]);
@@ -83,7 +77,7 @@ describe('one form founds the account and finishes what founding owes', () => {
       const u = uni();
       const proved = await proveNewAddress(SELF, addr());
       await submitSignup(SELF, proved, { slug: u });
-      const [{ sub }] = await sql('SELECT sub FROM Memberships WHERE universeGalaxyStarId = ?', u);
+      const [{ sub }] = await registrySql('SELECT sub FROM Memberships WHERE universeGalaxyStarId = ?', u);
       const records = entries.filter((e) => e.namespace === 'nebula-auth.Registry.identity.membershipAccepted');
       expect(records).toHaveLength(1);
       expect(records[0].data).toMatchObject({
@@ -100,12 +94,12 @@ describe('one form founds the account and finishes what founding owes', () => {
   it('an acceptance that fails takes the account with it, and the same form then founds it', async () => {
     const u = uni();
     const proved = await proveNewAddress(SELF, addr());
-    await sql(`CREATE TRIGGER failAcceptance BEFORE UPDATE OF acceptedAt ON Memberships
+    await registrySql(`CREATE TRIGGER failAcceptance BEFORE UPDATE OF acceptedAt ON Memberships
                BEGIN SELECT RAISE(ABORT, 'the acceptance failed'); END`);
     try {
       expect((await submitSignup(SELF, proved, { slug: u })).status).toBe(500);
     } finally {
-      await sql('DROP TRIGGER failAcceptance');
+      await registrySql('DROP TRIGGER failAcceptance');
     }
     expect(await scopesOf(u)).toEqual([]);
     expect(await membershipsOf(registryStub(), proved.email)).toHaveLength(0);
@@ -230,7 +224,7 @@ describe('founding ends what else could found with the same email', () => {
     expect(await ended.json()).toMatchObject({ error: 'invalid_ticket' });
     expect(ended.headers.get('Set-Cookie')).toBeNull();
 
-    const later = await submitSignup(SELF, { email: person, ticket: await registryStub().issueSignupTicket(person) }, { slug: u });
+    const later = await submitSignup(SELF, await ticketFor(SELF, person), { slug: u });
     expect(later.status).toBe(409);
     expect(await later.json()).toEqual({ error: 'already_yours', field: 'slug', account: u, error_description: 'You already have this account.' });
     // It signs nobody in: a ticket that founded nothing proves a mailbox and opens no account.
@@ -240,22 +234,17 @@ describe('founding ends what else could found with the same email', () => {
   });
 
   it('its unused signup links are cancelled, and its other links and other people\'s are not', async () => {
-    // A login link re-labelled: nothing sends a signup link yet.
-    const linkFor = async (email: string, purpose: 'signup' | 'login'): Promise<string> => {
-      const { magicLinkUrl } = await (await requestMagicLink(SELF, email)).json() as { magicLinkUrl: string };
-      const tokenHash = await hashString(new URL(magicLinkUrl).searchParams.get('token')!);
-      await sql('UPDATE MagicLinks SET purpose = ? WHERE tokenHash = ?', purpose, tokenHash);
-      return magicLinkUrl;
-    };
+    const loginLinkFor = async (email: string) =>
+      (await (await requestMagicLink(SELF, email)).json() as { magicLinkUrl: string }).magicLinkUrl;
     const person = addr();
     const proved = await proveNewAddress(SELF, person);
-    const signupLink = await linkFor(person, 'signup');
-    const loginLink = await linkFor(person, 'login');
-    const strangers = await linkFor(addr(), 'signup');
+    const signupLink = await signupLinkFor(SELF, person);
+    const loginLink = await loginLinkFor(person);
+    const strangers = await signupLinkFor(SELF, addr());
     await submitSignup(SELF, proved, { slug: uni() });
-    expect((await lookupLink(SELF, signupLink)).status).toBe(400);
+    expect((await tradeLink(SELF, signupLink)).status).toBe(400);
     expect((await lookupLink(SELF, loginLink)).status).toBe(200);
-    expect((await lookupLink(SELF, strangers)).status).toBe(200);
+    expect((await tradeLink(SELF, strangers)).status).toBe(200);
   });
 });
 
@@ -270,7 +259,7 @@ describe('a refused form founds nothing', () => {
     await clickLink(SELF, invite.results[0].inviteUrl!);
     const before = await scopesOf(taken);
     for (const email of [addr(), invited, invitedAdmin]) {
-      const resp = await submitSignup(SELF, { email, ticket: await registryStub().issueSignupTicket(email) }, { slug: taken });
+      const resp = await submitSignup(SELF, await ticketFor(SELF, email), { slug: taken });
       expect(resp.status).toBe(409);
       expect(await resp.json()).toEqual({
         error: 'slug_taken', field: 'slug', error_description: 'Someone else already has that address. Choose another.',
@@ -300,7 +289,7 @@ describe('a refused form founds nothing', () => {
     const u = uni();
     const claims = await verifiedClaims((await foundUniverse(SELF, u, person)).access_token); // one app
     for (let i = 1; i < MAX_GALAXIES_PER_OWNER; i++) await registryStub().createGalaxy(`${u}.g${i}`, claims);
-    const proved = { email: person, ticket: await registryStub().issueSignupTicket(person) };
+    const proved = await ticketFor(SELF, person);
     const second = uni();
 
     const resp = await submitSignup(SELF, proved, { slug: second });

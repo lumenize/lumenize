@@ -18,11 +18,13 @@
  *
  * Limbs, each isolated (`live.md` — per limb):
  *
- *  1. **`/auth/login` renders the form**, including the create-account affordance, inside the
- *     auth app's own element and the login screen's. *Reds if the bundle fails to mount — a blank
- *     200 — if either component draws nothing, or if the affordance is dropped.*
- *  2. **The affordance expands to a name field.** *Reds against a dead toggle: the control renders
- *     but the newbie path behind it does not open.*
+ *  1. **`/auth/login` renders the form, and its "Sign up" opens the signup page asking for an
+ *     email.** Each draws inside the auth app's own element and its own screen's, and the signup page
+ *     links back. *Reds if the bundle fails to mount — a blank 200 — if either component draws
+ *     nothing, or if either link goes.*
+ *  2. **With a proof of an email, the signup page renders its form**: whose it is, a field for each
+ *     answer and the data-use notice. In a page and a browser of its own. *Reds if the page draws
+ *     its email field alone, whatever it holds.*
  *  3. **A claim link's page renders the CONSENT SCREEN, and loading it signs nobody in**: the
  *     checkbox and a disabled Accept render, the token has left the address bar, and the browser
  *     holds no cookie. *Reds against a modal bypass — the failure that would let a click enrol
@@ -33,7 +35,8 @@
  *     plus the guard on the nickname staying a genuine condition rather than an optional field.
  *  5. **The self flavour carries the data-use notice.** *Reds against dropping the notice from the
  *     placement where a person actually commits.*
- *  6. **The page reached the server cleanly** — no console errors, no failed requests. The link
+ *  6. **The page reached the server cleanly** — no failed request but the signup page's two
+ *     questions, whose proof this browser holds and who is signed in, each answered nobody. The link
  *     page holds no token, so it makes no refresh to be refused. *Reds against a screen that looks
  *     right and is quietly 404ing its own bundle.*
  *  7. **The identity block: an optional full name, and a placeholder avatar that points at the
@@ -50,7 +53,7 @@ import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts, openSignupForm, textOf, CONSOLE_401 } from '../lib/browser';
 import { requestUniverseClaim } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -72,14 +75,26 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByTestId('login-screen').waitFor({ state: 'visible' });
     await page.getByPlaceholder('you@example.com').waitFor({ state: 'visible' });
     await page.getByRole('button', { name: /Email me a link/ }).waitFor({ state: 'visible' });
-    const affordance = page.getByRole('button', { name: /Create a new account/ });
-    await affordance.waitFor({ state: 'visible' });
-    console.error('  ✓ limb 1 — /auth/login renders the form and the create-account affordance');
+    await page.getByTestId('login-to-signup').click();
+    await page.getByTestId('signup-screen').waitFor({ state: 'visible', timeout: 20_000 });
+    await page.getByTestId('signup-pitch').waitFor({ state: 'visible', timeout: 20_000 });
+    await page.getByPlaceholder('you@example.com').waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: /Email me a link/ }).waitFor({ state: 'visible' });
+    assert.equal(await page.getByTestId('signup-nickname').count(), 0, 'with no proof of an email the page must ask for one, not show its form');
+    await page.getByTestId('signup-to-login').click();
+    await page.getByTestId('login-screen').waitFor({ state: 'visible', timeout: 20_000 });
+    console.error('  ✓ limb 1 — /auth/login and /auth/signup each ask for an email, and each links to the other');
 
-    // ── LIMB 2: the affordance expands ─────────────────────────────────────────────────────────
-    await affordance.click();
-    await page.getByPlaceholder('acme').waitFor({ state: 'visible', timeout: 10_000 });
-    console.error('  ✓ limb 2 — the affordance opens the name field');
+    // ── LIMB 2: the signup page's form ─────────────────────────────────────────────────────────
+    const signup = await (await browser.newContext()).newPage();
+    const newcomer = uniqueTestEmail();
+    await openSignupForm(signup, vite.viteBaseUrl, { email: newcomer, testToken });
+    assert.equal(await textOf(signup, 'signup-email'), newcomer, 'the form must show whose account it will be');
+    for (const field of ['signup-nickname', 'signup-account-name', 'signup-account-slug', 'signup-app-name', 'signup-app-slug', 'signup-submit', 'data-use-notice']) {
+      assert.ok(await signup.getByTestId(field).isVisible(), `the form must show ${field}`);
+    }
+    await signup.context().close();
+    console.error('  ✓ limb 2 — with a proof of an email the signup page shows its whole form');
 
     // ── Set up an UNACCEPTED membership by the real claim path, then land on Home ───────────────
     const waiter = waitForEmail({ testToken, instance: universe, to: person, timeout: 60_000 });
@@ -154,10 +169,11 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 6: the page reached the server cleanly ─────────────────────────────────────────────
     const capture = await captureArtifacts(inst, 'auth-pages-render');
     const failed = capture.failedRequests.filter((r) => !r.url.includes('/favicon'));
-    assert.deepEqual(failed, [], `the auth screens made failing requests: ${JSON.stringify(failed)}`);
-    assert.deepEqual(capture.consoleErrors, [],
+    assert.deepEqual(failed, ['signup-ticket/read', 'home-summary'].map((route) => ({ url: `${vite.viteBaseUrl}/auth/${route}`, status: 401, method: 'POST' })),
+      `the auth screens made failing requests: ${JSON.stringify(failed)}`);
+    assert.deepEqual(capture.consoleErrors.map((l) => CONSOLE_401.test(l)), [true, true],
       `the auth screens logged console errors: ${capture.consoleErrors.join(' | ')}`);
-    console.error(`  ✓ limb 6 — no failed requests, no console errors (capture: ${capture.dir})`);
+    console.error(`  ✓ limb 6 — nothing failed but the signup page's two questions to a browser nobody has signed in to (capture: ${capture.dir})`);
 
     // ── LIMB 8: the coming-soon card draws, and its button is heard ──────────────────────────────
     const emails = await instrumentedPage(browser);
