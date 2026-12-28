@@ -4,7 +4,7 @@
 
 **She answered them in writing first**, and her repo holds the questions with her answers: `docs/gigi-kaizen/vision/working-notes/questions-from-claude.md` in `jmaccherone/gigikaizen`. That repo is the source of truth for her app, and the Google Docs are left behind (Larry, 2026-12-22).
 
-**Where they come from:** her book, in the same repo, whose product and architecture chapters leave questions open, and the two pictures of Austen's icons she showed on 2026-12-19. What her book asks for that this round leaves out is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *What Gigi Kaizen waits for*.
+**Where they come from:** her book, in the same repo, whose product and architecture chapters leave questions open, and the two pictures of Austen's icons she showed on 2026-12-19. What her book asks for that this round leaves out is in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md) § *What Gigi Kaizen waits for*.
 
 ## What her answers ask of Studio and the platform
 
@@ -15,7 +15,7 @@ Jennifer answered every question on 2026-12-19, and that file holds her words. M
 - **Last year's version of a recipe stays readable.** It does today: `querySnapshots` reads a resource's earlier versions, and `website/docs/nebula/resources.md` teaches it.
 - **A Prepare plan is a project plan** with its own lists, and next year she pulls up last year's plan and copies it. That is her app's design. Its nudge, "are you still working on this?", needs nothing from us while it is shown when the app is opened, and needs RM369's schedule once it is sent.
 - **The six Workflow Icons are not drawn**, so Lucide's set stands in for them.
-- **Her North Star makes the app's own AI central.** It is `docs/gigi-kaizen/north-star.md` in her repo. Its § *AI Behavior* asks for a companion that notices patterns, remembers, and brings knowledge back at the right season. Larry moved RM29, the agent in every app, into [roadmap-pre-alpha.md](roadmap-pre-alpha.md) for it the same day. The agent answers when asked. It may also speak first in a chat that has gone quiet, where Jennifer asks for that (RM29).
+- **Her North Star makes the app's own AI central.** It is `docs/gigi-kaizen/north-star.md` in her repo. Its § *AI Behavior* asks for a companion that notices patterns, remembers, and brings knowledge back at the right season. Larry moved RM29, the agent in every app, into [roadmap-pre-alpha.md](../roadmap-pre-alpha.md) for it the same day. The agent answers when asked. It may also speak first in a chat that has gone quiet, where Jennifer asks for that (RM29).
 
 ## Still to ask
 
