@@ -1,9 +1,10 @@
 {
   "name": "lumenize-website",
   "compatibility_date": "2026-10-01",
+  // lumenize.com is the `lumenize-com` Worker, in `lumenize-com/`. Naming it here would take it back.
   "routes": [
     {
-      "pattern": "lumenize.com",
+      "pattern": "legacy.lumenize.com",
       "custom_domain": true
     }
   ],

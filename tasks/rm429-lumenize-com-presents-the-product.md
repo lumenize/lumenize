@@ -1,0 +1,159 @@
+# lumenize.com presents Lumenize, and the Mesh docs move to legacy.lumenize.com
+
+**Status:** Live at `lumenize.com` since 2026-12-28, with the old site at `legacy.lumenize.com`. It has the home page, a privacy notice, the invitation form and the redirects for old links. The site is in [`lumenize-com/`](../lumenize-com/). § *Launch* has the order of what is left. This is row RM429 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It gates nothing there.
+
+## Conventions
+
+The items here have IDs others can cite. `G` is a goal, and `Q` is an open question. `D` is a decision. Each is numbered in the order it was raised and never reused. An answered question becomes a decision that records its old number, as in "(was Q1)".
+
+## Objective
+
+> **Build the app only you could. Leave the security to us.**
+
+**Someone who hears about Lumenize can open lumenize.com, see within a minute what it is and whether it is for them, and ask for an invitation.**
+
+- **G1. The first screen says who it is for and what they get.** Dana runs a bookkeeping practice and has never written code. She can tell from the first screen that the site is talking to her.
+- **G2. The page shows the product working.** Dana sees an app being built in a chat, and can try it as someone else. At first it is an illustration (D5).
+- **G3. The page says why Lumenize, against Lovable and against Bubble and Softr.** She gets one reason she can repeat to a friend. § *What sets Lumenize apart* has the candidates.
+- **G4. Dana asks for an invitation and says what she would build.** Her sentence tells Larry whom to invite next. It is also evidence of demand he can show an investor.
+- **G5. An investor finds the larger argument one click away.** It covers why now, what protects the business, and who is building it.
+- **G8. Dana learns who is behind it, and why to believe him about security.** Larry wrote the original DevSecOps manifesto. He expects to win on evangelism while the product still has rough spots.
+- **G6. Every claim is true on the day someone reads it, or is marked "Soon".** The line under the tagline is the one exception, and Larry chose it (D6). § *What the site can say today* is the list.
+- **G7. No existing link breaks.** A README on npm that links to `lumenize.com/docs/mesh/calls` still opens that page, now on `legacy.lumenize.com`.
+
+## Context
+
+Until 2026-12-28 lumenize.com was the docs site for the Mesh packages. Its headline was about Cloudflare Workers and Durable Objects. A person invited to build an app would have thought they had the wrong address.
+
+[ADR-021](../docs/adr/021-every-scope-has-its-own-host.md) expected lumenize.com to become the marketing site at beta. Larry wants it sooner, so that he can point pre-alpha and alpha users at it and start to interest some investors.
+
+### What the competition says
+
+I looked at these sites on 2026-12-28. I read Bubble's home page and Lovable's security page whole, most of Softr's home page, and only the headings and first screen of the others.
+
+- **Lovable, Replit and Bolt open the same way.** Each shows a short invitation to build something, above an empty prompt box. None of those first screens says who it is for.
+- **Bubble claims the domain expert and the business.** Its headline is about generating an app and turning it into a business. Further down it addresses people who know their industry.
+- **Softr claims security.** Its page title offers secure business apps. It argues that software became easy to build and stayed hard to run securely. It also offers permissions within an app, and audit logs.
+- **Lovable has a security page.** It lists certifications, and checks that look for problems before an app is published.
+
+So each part of our internal line, "where domain experts build secure SaaS apps and get paid", is already on somebody's home page. The words alone no longer set us apart.
+
+### What sets Lumenize apart
+
+Larry wants to go head to head with Bubble and Softr (2026-12-28). The argument differs by competitor.
+
+**Against Lovable: we run the platform the app lives on.** [Lovable's apps can be hosted anywhere](https://docs.lovable.dev/tips-tricks/self-hosting), so much of an app's security is each builder's to get right. Lumenize separates one tenant from another once, for every app. This is not an argument against Bubble or Softr. Bubble's apps [cannot run outside Bubble](https://manual.bubble.io/account-and-marketplace/application-and-data-ownership/exporting-your-bubble-app) either, and Softr hosts its apps too.
+
+**Against Bubble and Softr: an app starts closed.**
+
+- **In Softr, an app starts open.** Until the builder adds a restriction, [any user may read, change or delete every record](https://docs.softr.io/apps/global-data-restrictions) that the app's screens offer.
+- **In Bubble, a type of data with no privacy rules appears to be public.** [Its manual](https://manual.bubble.io/help-guides/data/the-database/protecting-data-with-privacy-rules) labels such a type "Publicly visible" and does not state the default outright. Try it in a real app before the site relies on it.
+- **In Lumenize, nobody can open anything until it is shared with them.** In a to-do app, Bob cannot open Alice's lists until she shares one. So a forgotten rule shuts someone out, and a person notices. In an app that starts open, a forgotten rule leaks, and nobody notices.
+- **Sharing follows relationships.** Alice shares one list with Bob, and everything in the list follows. Softr writes its rules on tables, user groups and fields.
+
+**The agent is not a difference by itself.** [Softr says its agents act only as the signed-in user](https://www.softr.io/blog/softr-agents). Ours do the same. The difference is what that user can open to begin with.
+
+The site needs care with these:
+
+- **"Walled garden" stays off the site.** It names the builder's worry about being locked in. The site says what the builder gets for it.
+- **The site cannot say "audited".** No independent test of the platform's security has been done. [deck-workplan.md](../docs/vision/deck-workplan.md) lists one as still to do.
+- **A builder can still share too widely.** So the site promises that everything starts private, and never that a mistake is impossible.
+
+## What the site can say today
+
+A pre-alpha user will test every claim within a day, and an investor will ask about each one.
+
+| Claim | Built? |
+|---|---|
+| Describe an app in a chat and get a working one | Yes |
+| Several people work in the same chat with the agent | Yes |
+| Each tenant's data is separate, and each person sees only what they were given | Yes |
+| The app's own agent answers from what the asking person may see | Yes, for people trying an app while it is built |
+| Every change names who made it, and earlier versions are kept | Yes |
+| Try the app as each kind of user before anyone else does | Yes |
+| Publish an app to customers | No: [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), rows RM4 and RM5 |
+| Connect an app to outside services | No: [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) |
+| Charge customers and get paid | No, and the design is not decided: [roadmap-on-demand.md](roadmap-on-demand.md), row RM322 |
+
+"Built" means built on the `pre-alpha` branch. Production was last deployed on 2026-07-06, so the site's link to the product waits for RM50 in [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
+
+### What the page says about it
+
+This block sits beside the invitation, so nobody asks for one under a wrong idea (D3):
+
+> **Lumenize is in pre-alpha, and we invite a few builders at a time.**
+>
+> **Today:** Describe your app and watch it get built. Bring in people to build it with you. Try it as each person who will use it.
+>
+> **Soon:** Open it to your own customers. Connect it to other services, and get paid for it.
+
+The page also has a section of its own on selling an app, with a "Soon" tag above the heading "Sell it, and get paid." (D6). It names no price, date or way of paying.
+
+## Relationships
+
+- **RM50 in [roadmap-pre-alpha.md](roadmap-pre-alpha.md)** puts the product a visitor is invited to on `lumenize.dev`. The site can go live first.
+- **RM197 in [roadmap-backlog.md](roadmap-backlog.md)** asks what the bare `lumenize.dev` address shows. Once this site exists, a redirect to it may be the whole answer.
+- **[roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md)** rewrites the Mesh docs for 1.0. Until then the ones on `legacy.lumenize.com` stay as they are.
+
+## Current state
+
+**The old site.** It was last deployed on 2026-05-05 and has 148 pages. That deploy matches commit `c0ab903`, made 37 seconds before it.
+
+- **Rebuilding it from that commit is unreliable.** The commit does not install from a clean clone. With repairs it built, but without the generated API pages, and its example check failed.
+- **Copying the old site works.** A short script fetched every page and asset in under ten seconds. The copy opens and navigates in a browser.
+
+**The source in `website/`.** It describes unreleased code in places, and its docs checker skips most Mesh pages. It stays where it is, because Studio's agent reads `website/docs/nebula` on every turn.
+
+## The pages
+
+These are the pages (D4). Home and the privacy notice launch first. The other two follow, and nothing links to them until they exist:
+
+- **Home, for the builder.** The tagline comes first, then an app being built. After that come selling it, why everything starts private, who is behind it, and the pre-alpha block beside the invitation.
+- **How it stays private.** It makes the tagline's promise exact, in plain words. It says how an app starts closed, how sharing works and what the agent may see. It also says what an admin can open, which the home page leaves out. It is the page to link to from a security talk.
+- **The bigger picture, for an investor.** It covers why now, what protects the business and Larry's history. It ends with a way to write to him.
+- **A short privacy notice.** The invitation form collects an email address and a sentence.
+
+The [Manifesto for AI Agency](../docs/vision/manifesto.md) and a blog wait. Larry sends the investor's link himself, so that page can come last.
+
+## The look
+
+The look is Poster (D5): full fields of the logo's orange, very large type and the swirl cropped large. The [home page mock-up](https://claude.ai/artifact/VwKAbgyaPLgXEHosJvhVjG) shows it, and only Larry can open it.
+
+- **Studio is drawn, and it works.** Dana and Marcus have kept books for 20 years, and they build it together. Dana asks for an app they can sell to other bookkeepers, and it appears beside the chat.
+- **The tabs show who the app is for.** Betty is a bookkeeper who uses Dana's app, and her tab is open first. Charlie is one of Betty's clients, and he sees only his own shop, Harbor Cycles. Dana's own tab, "Me", sits beside them unselected, as in Studio.
+- **Sharing is drawn too.** A visitor shares one of Alice's lists and sees what Bob can then open.
+- **Everyone has a face, and the address bar shows a real kind of address:** `betty--dev.month-end.danas-apps.lumenize.dev`.
+- **It has no caption** (Larry, 2026-12-28). It looks better than the product does today, until captures replace it.
+- **Real captures replace it once they are good enough.** That needs a better-looking Studio and better-looking apps, people with avatars, and a capture taken on `lumenize.dev` and not on localhost.
+
+## The old pages
+
+The Worker that serves the old site, `lumenize-website`, has the address `legacy.lumenize.com`. Its files were not rebuilt or uploaded again, so every page is as it was. `lumenize.com` is the new Worker, `lumenize-com`.
+
+- **Old links still work.** The new Worker sends any address it has no page for to the same address on `legacy.lumenize.com`. For example, `lumenize.com/docs/mesh/calls` opens `legacy.lumenize.com/docs/mesh/calls`.
+- **Going back is one step.** Giving `lumenize.com` back to `lumenize-website` restores the old site.
+- **`website/wrangler.jsonc` names only `legacy.lumenize.com`.** So a later `npm run deploy` there cannot take `lumenize.com` back. It would still replace the old pages with a build of today's source.
+- **Links on npm that were already broken now work.** For example, `lumenize.com/docs/testing` opens the testing package's usage page. The `RENAMED` list in `lumenize-com/src/worker.js` holds them.
+- **A banner comes later.** It would tell a reader of an old page where the new site is. The old pages also name `lumenize.com` as their address for search engines, and that is fixed at the same time.
+
+## Launch
+
+Larry set this order (2026-12-28):
+
+1. The site goes live as it is, with the illustration and with "get paid" advertised. (Done 2026-12-28)
+2. Larry improves how Studio and the apps it builds look. Captures of them then replace the illustration.
+3. Larry moves "get paid" to [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). Opening an app to customers is already there.
+4. **Nobody is sent to the site until all of that is done.** That means no advertising, no posts and no link from a talk.
+
+## Decisions
+
+| # | Decision | Rejected alternative, and why |
+|---|---|---|
+| D1 | The site is for the builder, and asks them to request an invitation and say what they would build. The investor's argument is one click away. (Larry, 2026-12-28; was Q1) | **The investor first:** a builder would land on a pitch that is not about them. **Both on one page:** the headline would have to be vague enough to cover both. |
+| D2 | The tagline is "Build the app only you could. Leave the security to us." The line beneath it is still a draft: "Describe it in a chat. Everything starts private, and people see only what is shared with them." It has to keep the promise in the tagline exact. (Larry, 2026-12-28; was Q2) | **"You know the work. We know the security."** On its own it could be a security consultancy, though it would suit a talk. **"Build the app your customers can trust."** Any competitor could use it. **"Turn what you know into software people pay for."** It is not true until publishing and payments exist. |
+| D3 | **Changed in part by D6.** The site uses the present tense only for what works. A block beside the invitation says what comes next and later, with no dates. "Get paid for it" is under *Later*. § *What the page says about it* has the text. (Larry, 2026-12-28; was Q3) | **Say nothing about the gaps:** a builder finds out after the invitation, and feels misled. **Describe the finished product and call it pre-alpha:** one overstated claim undercuts a pitch about trust. **A roadmap with dates:** each date that slips is public. |
+| D4 | The site launches with the pages in § *The pages*. (Larry, 2026-12-28; was Q4) | **Home only:** the security promise would have to fit in a paragraph, and an investor would get nothing. **Home and the investor's page:** a security audience would land on a page written for a bookkeeper. **The manifesto and a blog as well:** the manifesto waits until each line has a public argument to link to, and it lands better beside a talk. An empty blog looks abandoned. |
+| D5 | The look is Poster. Illustrations stand in for captures of the product until Studio and the apps it builds look good enough to show. (Larry, 2026-12-28; was Q5) | **Workshop**, light and quiet like Studio: it was the least memorable. **Demonstration**, sky blue with orange: its sharing demo moved into Poster. **Captures from test runs:** neither Studio nor the apps look good enough yet, and they showed test names and a localhost address. |
+| D6 | The site advertises "get paid" now, before it is built. The pre-alpha block has only *Today* and *Soon*, and *Soon* joins what D3 split into *Next* and *Later*. (Larry, 2026-12-28) | **Leave "get paid" out until it works, as D3 did:** alpha users would not see where this is going, and the site would lose its strongest hook. The risk D3 named is that a builder finds out late. The "Soon" tag answers it, and no traffic is sent to the site until the work catches up. |
+| D7 | The illustration shows Dana selling her app. Betty Bookkeeper and Charlie Client are its personas. (Larry, 2026-12-28) | **Dana and one of her own clients, Rosa:** it showed a tool for Dana's own practice and never anyone buying it. **Gigi Kaizen:** it is Jennifer's real app, so the page would show her idea before she chooses to. |
+| D8 | The old Worker keeps its files and takes the address `legacy.lumenize.com`. (2026-12-28; was Q6) | **Publish a copy of the old site from a new Worker:** it adds a second copy to keep and gains nothing until the banner is wanted. **Rebuild the old site from source:** § *Current state* says why that is unreliable. |

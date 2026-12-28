@@ -38,6 +38,10 @@
 - Typed errors from the scope and admin gates, so "it's broken" can be told from "you were refused": [roadmap-backlog.md](roadmap-backlog.md) § *Nebula*, the bare-`Error` row.
 - `@lumenize/structured-clone`'s error rehydration and its published doc caveat: [roadmap-backlog.md](roadmap-backlog.md) § *Lumenize Mesh*, the `globalThis` row.
 
+**Wanted within about a week, and never a gate** (Larry, 2026-12-28):
+
+- **RM429. lumenize.com presents Lumenize, and the Mesh docs move to `legacy.lumenize.com`.** The site is for pre-alpha and alpha users first, and gives investors something to read: [rm429-lumenize-com-presents-the-product.md](rm429-lumenize-com-presents-the-product.md).
+
 **Close-out, after pre-alpha ships.**
 
 - 👤 **Larry hand-reviews ADR-011 onward.** Its inputs are in § *ADR hand-review*.
