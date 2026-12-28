@@ -64,7 +64,7 @@ After `mesh-is-built-on-the-scope-tree.md`, Nebula runs on Mesh 1.0, but an adop
 
 **Goal:** an adopter's app shows its own pages and its own name, and Nebula's still show Nebula's (`mesh-is-built-on-the-scope-tree.md` D17 and D19).
 
-- **Each of the six page routes serves a step the app supplies,** the way the facade subclass supplies `scopeLifecycleHooks`, and Nebula's step serves Studio's auth app (`mesh-is-built-on-the-scope-tree.md` § *What stays Nebula's*). RM34's default sits behind the same seam.
+- **Each page in `PLATFORM_PAGES` (`packages/mesh/src/auth/platform-pages.ts`) serves a step the app supplies,** the way the facade subclass supplies `scopeLifecycleHooks`, and Nebula's step serves Studio's auth app (`mesh-is-built-on-the-scope-tree.md` § *What stays Nebula's*). RM34's default sits behind the same seam.
 - **Nebula's product content becomes configuration:** `POST /auth/coming-soon` and its tags, the agent's profile seed and `sub`, the email sender's app name and `from` address, and the galaxy cap, `MAX_GALAXIES_PER_OWNER` with `GALAXY_CAP_MESSAGE`. Nebula passes today's values, so nothing it shows changes.
 - **Debug namespaces that name Nebula, `nebula-auth.*` and `nebula.scope.teardown` among them, take Mesh's `lmz.mesh.*` form,** and every test that asserts a zero count on one is mutation-checked again, since a renamed namespace turns that assertion vacuous.
 - **Open: one configuration mechanism for all of them.**
