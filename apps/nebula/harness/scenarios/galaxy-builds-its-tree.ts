@@ -12,8 +12,8 @@
  * the step that hears of the delete.
  *
  * Every limb reads what the running stack answers a real person. The app is this run's own, since
- * the scenario revokes a grant every other scenario's chat relies on: a real signup claims its
- * universe, its app and a tenant Star, and the collaborator's grants come from the real node
+ * the scenario revokes a grant every other scenario's chat relies on: a real signup founds its
+ * universe and its app, a claim adds a tenant Star, and the collaborator's grants come from the real node
  * invite, so nothing here is built for an assertion to be wrong about.
  *
  *  1. **A new Galaxy has its tree, and a Star's holds only a root, its about node and its chats

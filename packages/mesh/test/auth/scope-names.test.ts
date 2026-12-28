@@ -16,9 +16,9 @@ import {
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
 const addr = () => `names-${crypto.randomUUID().slice(0, 8)}@example.com`;
 
-async function refusal(resp: Response): Promise<{ status: number; error: string; message: string }> {
-  const body = await resp.json() as { error: string; error_description: string };
-  return { status: resp.status, error: body.error, message: body.error_description };
+async function refusal(resp: Response): Promise<{ status: number; error: string; message: string; field?: string }> {
+  const body = await resp.json() as { error: string; error_description: string; field?: string };
+  return { status: resp.status, error: body.error, message: body.error_description, ...(body.field ? { field: body.field } : {}) };
 }
 
 describe('the root cannot be an account, and no guard names it', () => {
@@ -26,7 +26,10 @@ describe('the root cannot be an account, and no guard names it', () => {
     // The constant, not a literal: set it to a name the grammar accepts and the reserved set does
     // not catch, and the form founds it, because no check names the root.
     const proved = await proveNewAddress(SELF, addr());
-    expect(await refusal(await submitSignup(SELF, proved, { slug: PLATFORM_SCOPE }))).toMatchObject({ status: 400, error: 'invalid_slug' });
+    expect(await refusal(await submitSignup(SELF, proved, { slug: PLATFORM_SCOPE }))).toEqual({
+      status: 400, error: 'invalid_slug', field: 'slug',
+      message: 'An address has up to 30 lowercase letters, numbers and single hyphens, and starts and ends with a letter or number.',
+    });
 
     // Positive control: an ordinary slug is founded with the same ticket, since a refused form does
     // not spend it.
@@ -40,7 +43,9 @@ describe('an account cannot take a platform host label', () => {
   it('the signup form refuses each one', async () => {
     const proved = await proveNewAddress(SELF, addr());
     for (const slug of ['platform', 'email', 'www', 'app', 'auth', 'gateway', 'assets', 'studio', 'pictures']) {
-      expect(await refusal(await submitSignup(SELF, proved, { slug })), slug).toMatchObject({ status: 400, error: 'reserved_slug' });
+      expect(await refusal(await submitSignup(SELF, proved, { slug })), slug).toEqual({
+        status: 400, error: 'reserved_slug', field: 'slug', message: 'Lumenize keeps that address for itself. Choose another.',
+      });
     }
   });
 });

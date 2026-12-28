@@ -65,7 +65,10 @@ describe("a first app's slug", () => {
       const u = uni();
       const resp = await submitSignup(SELF, proved, { slug: u, appSlug });
       expect(resp.status, appSlug).toBe(400);
-      expect(await resp.json(), appSlug).toMatchObject({ error: 'invalid_app_slug' });
+      expect(await resp.json(), appSlug).toEqual({
+        error: 'invalid_app_slug', field: 'appSlug',
+        error_description: 'An address has up to 30 lowercase letters, numbers and single hyphens, and starts and ends with a letter or number.',
+      });
       expect(await scopeRows([u, `${u}.${appSlug}`]), appSlug).toEqual([]);
     }
     const proved = await proveNewAddress(SELF, addr());

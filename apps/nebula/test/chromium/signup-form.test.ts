@@ -1,6 +1,7 @@
 /**
- * What the signup page draws for each answer the server can give (`SignupScreen.vue`), and what the
- * waiting page draws when a name typed there could not be saved (`SetupPage.vue`).
+ * What the signup page draws for each answer the server can give (`SignupScreen.vue`), what Home draws
+ * and does while a request of its own is under way (`HomeScreen.vue`), and what the waiting page does
+ * with what was typed while something else is being saved (`SetupPage.vue`).
  *
  * Component tests, since the answers are a table and a scenario would need an hour for the expired
  * ticket and twenty apps for the cap. The auth lane holds the words each refusal carries and when the
@@ -13,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import { LUMENIZE_ORIGIN_META } from '@lumenize/mesh/client';
 import { ABOUT_ID } from '@lumenize/resources/client';
+import { GALAXY_CAP_MESSAGE } from '@lumenize/mesh/client';
 import { mountAsApp, unmountAll } from './mount-as-app';
 import { takeMoves } from './page-moves';
 
@@ -130,7 +132,7 @@ describe('SignupScreen.vue', () => {
   const EXPIRED = 'Your account may already exist. Sign in to check, or ask for a new link.';
   const OTHER = "This page was for robin@example.com, and you've since opened a link for another email.";
   const UNUSABLE = 'An address has up to 30 lowercase letters, numbers and single hyphens, and starts and ends with a letter or number.';
-  const CAP = 'You already own as many apps as one person may.';
+  const CAP = GALAXY_CAP_MESSAGE;
 
   it.each<{ refusal: string; status: number; words: string; more?: object; beside: string; offers?: Record<string, string>; presses?: string[] }>([
     { refusal: 'slug_taken', status: 409, words: 'Someone else already has that address. Choose another.', more: { field: 'slug' }, beside: 'signup-account-slug-error' },
@@ -388,9 +390,85 @@ describe("HomeScreen.vue's new account", () => {
   });
 });
 
+describe("HomeScreen.vue's rows", () => {
+  const ROBIN = 'robin@example.com';
+  const DANA = 'dana@example.com';
+  /** One person's card, listing the memberships given. */
+  const cardOf = (email: string, ...memberships: object[]) => ({ profileId: email, summary: { emails: [{ email, memberships }] } });
+  const accepted = (scope: string) => ({ scope, tier: 'universe', scopeAdmin: true, accepted: true });
+  const heldBy = (email: string, ...scopes: string[]) => scopes.map((scope) => ({ scope, scopeAdmin: true, email }));
+
+  /** Home over the answer each route gives, the last part of its path. Any other host is a probe. */
+  async function home(answers: Record<string, () => Response | Promise<Response>>, probe: (host: string) => Promise<Response> = async () => new Response()) {
+    const probed: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), location.href);
+      if (url.hostname.endsWith('lumenize.dev') && !url.hostname.startsWith('platform.')) { probed.push(url.hostname); return probe(url.hostname); }
+      const route = url.pathname.split('/').at(-1)!;
+      if (!answers[route]) throw new Error(`nothing answers ${route}`);
+      return answers[route]!();
+    });
+    const { host } = mountAsApp(HomeScreen);
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="home-create-account"]'), 'Home is drawn').not.toBeNull());
+    const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.includes(text))!;
+    return { host, probed, button };
+  }
+
+  it('asks the row pressed last, and goes there alone', async () => {
+    const { probed, button } = await home({
+      'home-summary': () => Response.json({ groups: [cardOf(ROBIN, accepted('acme'), accepted('globex'))], pending: [], held: heldBy(ROBIN, 'acme', 'globex') }),
+    }, (host) => (host.startsWith('acme') ? new Promise(() => {}) : Promise.resolve(new Response())));
+    button('acme').click();
+    await vi.waitFor(() => expect(probed).toEqual(['acme.lumenize.dev']));
+    button('globex').click();
+    const went: string[] = [];
+    await vi.waitFor(() => { went.push(...takeMoves()); expect(went).toEqual([scopeUrl('globex')]); }, { timeout: 5_000 });
+  });
+
+  it("offers each waiting membership no card lists, under its own email, as what it is", async () => {
+    // Robin's card lists the app Dana is invited to, so the scope alone would hide Dana's invitation.
+    const { host } = await home({
+      'home-summary': () => Response.json({
+        groups: [cardOf(ROBIN, accepted('acme'))], held: heldBy(ROBIN, 'acme'),
+        pending: [{ scope: 'acme', email: DANA, invited: true }, { scope: 'globex', email: DANA, invited: false }],
+      }),
+    });
+    const card = host.querySelector('[data-testid="home-pending"]')!;
+    expect(card.querySelector('h2')!.textContent).toBe(DANA);
+    expect([...card.querySelectorAll('button')].map((b) => [...b.children].map((c) => c.textContent))).toEqual([['acme', 'Invitation'], ['globex', 'Confirm']]);
+  });
+
+  it('stays, with the row accepted, when the card is closed while its Accept is under way', async () => {
+    let joined = false;
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    const { host, probed, button } = await home({
+      'home-summary': () => Response.json({
+        groups: [cardOf(ROBIN, accepted('acme'), { scope: 'globex', tier: 'universe', accepted: joined, invited: true })],
+        pending: joined ? [] : [{ scope: 'globex', email: ROBIN, invited: true }], held: heldBy(ROBIN, 'acme', ...(joined ? ['globex'] : [])),
+      }),
+      'pending-membership': () => Response.json({ email: ROBIN, invited: true, accepted: false, nickname: 'Robin' }),
+      'accept-membership': async () => { await answered; joined = true; return Response.json({}); },
+    });
+    button('globex').click();
+    const at = <T extends HTMLElement>(id: string) => host.querySelector<T>(`[data-testid="${id}"]`);
+    await vi.waitFor(() => expect(at('consent-checkbox')).not.toBeNull());
+    at('consent-checkbox')!.click();
+    await nextTick();
+    at('consent-accept')!.click();
+    await vi.waitFor(() => expect(at('consent-accept')!.textContent).toContain('Accepting…'));
+    at<HTMLDialogElement>('consent-dialog')!.close(); // what Escape does
+    await vi.waitFor(() => expect(at('consent-dialog')).toBeNull());
+    answer();
+    await vi.waitFor(() => expect(button('globex').textContent, 'the row says they joined').not.toContain('Invitation'));
+    await new Promise((resolve) => setTimeout(resolve)); // everything the answer started has settled
+    expect(probed, 'it is on its way nowhere').toEqual([]);
+  });
+});
+
 /** The page `/setup/crm` for the founder, over a store in which neither scope has a name. Vapor calls
  *  a prop that is a function to get its value, so each function here is handed over by one. */
-function waitingPage(save: (name: string, scope: string | undefined) => Promise<void>) {
+function waitingPage(save: (name: string, scope: string | undefined) => Promise<void>, changeAbout: () => Promise<void> = async () => {}) {
   const entry = () => reactive({ value: {}, meta: { validFrom: '2026-12-28T00:00:00.000Z' } });
   const node = (about: object) => ({ _About: { [ABOUT_ID]: about } });
   const app = node(entry());
@@ -400,7 +478,7 @@ function waitingPage(save: (name: string, scope: string | undefined) => Promise<
       store: { resources: node(entry()), at: () => app },
       upload: () => async () => '', saveProfile: () => async () => {},
       heldName: () => async (scope?: string) => (scope ? 'Customer Records' : 'Northwind Traders'),
-      changeAbout: () => async () => {},
+      changeAbout: () => changeAbout,
       saveAbout: () => ({ name }: { name: string }, _validFrom: string, scope?: string) => save(name, scope),
     },
   });
@@ -449,5 +527,32 @@ describe('SetupPage.vue, with the names typed at signup', () => {
     fails = false;
     shown('setup-save-and-open')!.click();
     await vi.waitFor(() => expect(takeMoves()).toEqual([scopeUrl('acme.crm')]));
+  });
+
+  it('keeps what is typed in one part while "Save and open Studio" saves another', async () => {
+    // The host misses once, so there is a wait to type in.
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => { throw new TypeError('Failed to fetch'); });
+    let stored!: () => void;
+    let saves = 0;
+    const shown = waitingPage(async () => {}, () => { saves++; return new Promise<void>((resolve) => { stored = resolve; }); });
+    const type = (id: string, text: string) => {
+      const field = shown(id) as HTMLTextAreaElement;
+      field.value = text;
+      field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    };
+    await vi.waitFor(() => expect(shown('setup-app-description')).not.toBeNull(), { timeout: 10_000 });
+    type('setup-app-description', 'Who we sell to');
+    await vi.waitFor(() => expect(shown('setup-save-and-open')).not.toBeNull(), { timeout: 10_000 });
+    shown('setup-save-and-open')!.click();
+    await vi.waitFor(() => expect(saves, 'the description is on its way').toBe(1));
+    type('setup-account-description', 'A trading company');
+    stored();
+    await vi.waitFor(() => expect(shown('setup-app')!.textContent, 'it was stored').toContain('Saved'));
+    await vi.waitFor(() => expect(shown('setup-save-and-open')!.hasAttribute('disabled'), 'and what came after is offered to save').toBe(false));
+    expect(takeMoves(), 'the page stays').toEqual([]);
+    shown('setup-save-and-open')!.click();
+    await vi.waitFor(() => expect(saves).toBe(2));
+    stored();
+    await vi.waitFor(() => expect(takeMoves(), 'and leaves once that is saved too').toEqual([scopeUrl('acme.crm')]));
   });
 });

@@ -28,8 +28,8 @@ import { recordingHooks } from './test-worker-and-dos';
  * What each route presents to prove a human is behind it.
  *
  *  - `none`        — nothing at all. Carries Turnstile.
- *  - `cookie`      — a refresh cookie, or the signup ticket. Both reached this browser only by a
- *                    consume of mail that arrived at the address.
+ *  - `cookie`      — a refresh cookie, or the signup ticket. Each came to this browser from a link
+ *                    mailed to the address, or from a session that such a link had opened.
  *  - `one-time`    — a token from an email, posted by the page its link opened. The token IS the proof.
  *  - `none-exempt` — presents nothing, and is deliberately un-gated. Needs a reason on the line.
  *
@@ -51,7 +51,7 @@ const CLASSIFICATION: Record<string, Credential> = {
   // and the record behind that cookie decides.
   'POST /auth/pending-membership': 'cookie',
   'POST /auth/logout': 'cookie',
-  // The signup form and the read that fills it: the signup ticket, issued to a consume within the hour.
+  // The signup form and the read that fills it: the signup ticket, issued within the hour.
   'POST /auth/signup': 'cookie',
   'POST /auth/signup-ticket/read': 'cookie',
   'POST /auth/signup-ticket/drop': 'cookie',

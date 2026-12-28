@@ -159,13 +159,14 @@ describe('the same form sent again finishes the first one', () => {
 
   // A Worker that dies between two steps, played by the step after it throwing.
   const dies = async (): Promise<never> => { throw new Error('the Worker died here'); };
-  const DEATHS: Array<[after: string, hooks: Partial<ScopeLifecycleHooks>, deadEnv?: boolean, clearings?: number]> = [
+  const DEATHS: Array<[after: string, hooks: Partial<ScopeLifecycleHooks>, deadEnv?: boolean, clearings?: number, named?: number]> = [
     ['founding the account', {}, true, 0],
     ['signing the person in', { teardown: dies }, false, 0],
     ['clearing the scopes', { orderCertificate: dies }],
     ['ordering the certificate', { holdName: dies }],
+    ['holding the names', { holdName: async (...held) => { await recordingHooks.holdName(...held); await dies(); } }, false, 1, 2],
   ];
-  it.each(DEATHS)('after a Worker that died after %s, with no second clearing', async (_after, hooks, deadEnv, clearings = 1) => {
+  it.each(DEATHS)('after a Worker that died after %s, with no second clearing', async (_after, hooks, deadEnv, clearings = 1, named = 0) => {
     const u = uni();
     const proved = await proveNewAddress(SELF, addr());
     const kv = new Proxy((env as any).REFRESH_TOKEN_KV, {
@@ -176,13 +177,13 @@ describe('the same form sent again finishes the first one', () => {
       { hooks: { ...recordingHooks, ...hooks } },
     );
     expect(died!.status).toBe(500);
-    expect(recordedNames).toEqual([]);
+    expect(recordedNames).toHaveLength(named);
 
     const resp = await submitSignup(SELF, proved, { slug: u });
     expect(await signedInAt(resp, u)).toBe(true);
     expect(recordedTeardowns).toHaveLength(clearings);
     expect(recordedOrders.map((o) => o.galaxy)).toContain(`${u}.first`);
-    expect(recordedNames.map((n) => n.scope.instanceName)).toEqual([u, `${u}.first`]);
+    expect(recordedNames.slice(named).map((n) => n.scope.instanceName)).toEqual([u, `${u}.first`]);
   });
 
   it('while the first is still clearing, leaves the names and the certificate to the first', async () => {

@@ -268,6 +268,6 @@ describe('the summary names an email beside each membership this browser holds a
 
     await issueInvitesAs(owner.access_token, u, [{ email: invited }]);
     const { tokenFor } = await plainLogin(SELF, invited);
-    expect(await cookiesRead([refreshCookie(u, tokenFor(u))])).toEqual({ held: [], pending: [{ scope: u, email: invited }] });
+    expect(await cookiesRead([refreshCookie(u, tokenFor(u))])).toEqual({ held: [], pending: [{ scope: u, email: invited, invited: true }] });
   });
 });

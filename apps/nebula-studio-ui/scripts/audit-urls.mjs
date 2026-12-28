@@ -7,19 +7,18 @@
  *    `history` or listen for `popstate`. Everything else reads `viewState` and calls `navigate` or
  *    `leaveTo`.
  *  - **How a link names a page.** A page of ours is declared once, in Mesh's `PLATFORM_PAGES` or in
- *    `src/scope-pages.ts`, and a link names it: `platformUrl('login')`. A declared page's path written
- *    as text where a link goes fails: in an `href`, or in an argument of `leaveTo`, `platformUrl`,
- *    `scopeUrl` or `location.assign`. The compiler refuses the wrong name in code and cannot see text
- *    in a template. This check reads Studio's source and the files in `LINKS_ONLY`. A `fetch` to a
- *    route is no link, and is not read.
+ *    `src/scope-pages.ts`, and a link names it: `platformUrl('login')`. A path written as text where a
+ *    link goes fails, whether or not a page is declared there, and so does an address on our own
+ *    domain. A link goes in an `href`, in an argument of `leaveTo`, `platformUrl` or `scopeUrl`, and in
+ *    a move of `location`. The compiler refuses the wrong name in code and cannot see text in a
+ *    template. This check reads Studio's source and the files in `LINKS_ONLY`. A `fetch` to a route is
+ *    no link, and is not read.
  *
  * `--selftest` feeds the second check a path in each place a link goes, and exits 1 on a surprise.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLATFORM_PAGES } from '../../../packages/mesh/src/auth/platform-pages.ts';
-import { SCOPE_PAGES } from '../src/scope-pages.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ONLY = join(root, 'src', 'view-state.ts');
@@ -32,12 +31,8 @@ const LINKS_ONLY = [
 ].map((f) => join(root, '..', '..', f));
 const PATTERN = /\b(?:window\.)?(?:location|history)\.(?:pathname|search|hash|href|host|hostname|origin|protocol|port|assign|replace|reload|pushState|replaceState|back|forward|go)\b|['"](?:popstate|hashchange)['"]/;
 
-const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const PATHS = [...Object.values(PLATFORM_PAGES), ...Object.values(SCOPE_PAGES)];
-/** A declared path as a pattern. A value it names, the `:app` in `/setup/:app`, stands for whatever is written there. */
-const pathPattern = (path) => escaped(path).replace(/:\w+/g, '[^"\'`?#]*');
-// A declared path, from where some text or a `${…}` ends to where the path does.
-const PAGE_PATH = new RegExp(`(?:^|["'\`}])(?:${PATHS.map(pathPattern).join('|')})(?=["'\`?#$]|$)`);
+/** A path from the root, where some text or a `${…}` ends, or a whole address on our own domain. */
+const WRITTEN = /(?:^|["'`}])\/|https?:\/\/[^\s"'`]*\blumenize(?:-test)?\.dev\b/;
 
 /** The arguments of the call whose `(` is at `open`, by counting brackets. */
 function argumentsAt(text, open) {
@@ -51,17 +46,18 @@ function argumentsAt(text, open) {
 
 /** Every place in `text` that holds a link: where it starts, and what it holds. */
 function* links(text) {
-  for (const m of text.matchAll(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) yield { at: m.index, holds: m[1] ?? m[2] };
-  for (const m of text.matchAll(/\b(?:leaveTo|platformUrl|scopeUrl|location\.assign)\(/g)) {
+  for (const m of text.matchAll(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) yield { at: m.index, holds: m[1] ?? m[2] ?? m[3] };
+  for (const m of text.matchAll(/\b(?:leaveTo|platformUrl|scopeUrl|location\.assign|location\.replace)\(/g)) {
     yield { at: m.index, holds: argumentsAt(text, m.index + m[0].length - 1) };
   }
+  for (const m of text.matchAll(/\blocation(?:\.href)?\s*=(?!=)\s*([^;\n]*)/g)) yield { at: m.index, holds: m[1] };
 }
 
-/** The lines of `text` where a link spells a declared page's path. */
+/** The lines of `text` where a link is written as text. */
 function pathsWrittenAsText(text) {
   const hits = new Set();
   for (const { at, holds } of links(text)) {
-    if (PAGE_PATH.test(holds)) hits.add(text.slice(0, at).split('\n').length);
+    if (WRITTEN.test(holds)) hits.add(text.slice(0, at).split('\n').length);
   }
   return [...hits].sort((a, b) => a - b);
 }
@@ -88,11 +84,21 @@ function selftest() {
     ["a client's own move", 'window.location.assign(`${platformOrigin}/auth/login`);', true],
     ['a call over several lines', "leaveTo(\n  platformUrl(\n    '/auth/login',\n  ),\n);", true],
     ['a path that holds a value', 'leaveTo(`${origin}/setup/${app}`);', true],
+    ['a page nobody declared', '<a href="/auth/sign-up">Sign up</a>', true],
+    ['a page nobody declared, in code', "leaveTo('/account');", true],
+    ['a path with no quotes around it', '<a href=/auth/login>Sign in</a>', true],
+    ['a whole address of ours', '<a href="https://platform.lumenize.dev/auth/login">Sign in</a>', true],
+    ["an app's whole address, on the test domain", 'leaveTo(`https://${app}.acme.lumenize-test.dev`);', true],
+    ["a client's move that leaves no way back", "window.location.replace('/auth/login');", true],
+    ["a client's move by assignment", 'window.location.href = `${platformOrigin}/auth/login`;', true],
     ['a page named', `<a :href="platformUrl('login')">Sign in</a>`, false],
     ['a page named with its value', "leaveTo(scopeUrl(account, { page: 'setup', app }));", false],
     ['a dialog named', "leaveTo(scopeUrl(m.scope, { dialog: 'app' }));", false],
     ['a page the server named', 'leaveTo(redirect);', false],
     ['a POST to a route', "await fetch('/auth/logout', { method: 'POST' });", false],
+    ['a page named in a move by assignment', "window.location.href = platformPageUrl(platformOrigin, 'login');", false],
+    ['a place on the page', '<a href="#top">Top</a>', false],
+    ['an email address', '<a href="mailto:support@lumenize.io">Write to us</a>', false],
     ["another site's root", '<a href="https://www.cloudflare.com/">Cloudflare</a>', false],
   ];
   let surprises = 0;
@@ -117,6 +123,6 @@ for (const f of [...files(join(root, 'src')), ...LINKS_ONLY]) {
   for (const line of pathsWrittenAsText(text)) paths.push(at(line - 1));
 }
 if (touches.length) console.error(`✘ ${touches.length} URL read/write(s) outside src/view-state.ts:\n  ${touches.join('\n  ')}`);
-if (paths.length) console.error(`✘ ${paths.length} link(s) spell a declared page's path; name the page instead, as platformUrl('login') does:\n  ${paths.join('\n  ')}`);
+if (paths.length) console.error(`✘ ${paths.length} link(s) are written as text; name the page instead, as platformUrl('login') does:\n  ${paths.join('\n  ')}`);
 if (touches.length || paths.length) process.exit(1);
 console.log('✓ the URL is read and written only in src/view-state.ts, and every link names its page');

@@ -86,7 +86,7 @@ export function defaultInviteExistingHtml(message: InviteExistingMessage, appNam
 
 export function defaultInviteNewHtml(message: InviteNewMessage, appName: string): string {
   return letterHtml({
-    heading: `You've been invited to ${appName}`, text: 'Click below to activate your account. This link expires in 7 days.',
+    heading: `You've been invited to ${appName}`, text: 'Click below to see the invitation and accept it. This link expires in 7 days.',
     url: message.inviteUrl, button: 'Accept Invite',
   });
 }

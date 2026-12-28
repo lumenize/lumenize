@@ -132,7 +132,7 @@ export async function run(stack: DevStack): Promise<void> {
 
   let studio: Driver | undefined;
   try {
-    // The owner signs in for real and claims the app, so the browser holds the cookie a page on
+    // The owner signs up for real and founds the app, so the browser holds the cookie a page on
     // the `.dev` host refreshes with.
     studio = await connectDriver(stack, { scope: galaxy, email: app.ownerEmail });
     const owner = studio;

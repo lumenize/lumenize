@@ -25,7 +25,7 @@
 import { readonly, shallowRef } from 'vue';
 import {
   deploymentOriginOfPage, hostOrigin, isPersonaSlug, isValidSlug, parseHost, platformPageUrl,
-  type HostTarget, type PlatformPage, type PlatformPageQuery, type PlatformPageQueryOf,
+  type HostTarget, type PlatformPage, type PlatformPageQuery, type PlatformPageQueryArgs,
 } from '@lumenize/mesh/client';
 import { SCOPE_PAGES } from './scope-pages';
 
@@ -196,8 +196,8 @@ export function personaUrl(scope: string, persona: string): string {
  * declares for its query: `platformUrl('login', { return_to })`. A link that says "Home" names
  * `home` and not `arrival`, which sends someone with one place to go straight there.
  */
-export function platformUrl<P extends PlatformPage>(page: P, query?: PlatformPageQueryOf<P>): string {
-  return platformPageUrl(originOf({ kind: 'platform' }), page, query);
+export function platformUrl<P extends PlatformPage>(page: P, ...query: PlatformPageQueryArgs<P>): string {
+  return platformPageUrl(originOf({ kind: 'platform' }), page, ...query);
 }
 
 /** Whether `url`, relative or whole, is on the host this page came from. */

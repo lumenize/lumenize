@@ -23,7 +23,7 @@
  *  6. **Jennifer deletes `agents-files`, and it comes back with its file and its settings.** *Reds
  *     if the Galaxy's list of its own nodes leaves it out.*
  *
- * It claims apps of its own, since it brings a member into each. `needsContainer = false`.
+ * It founds apps of its own, since it brings a member into each. `needsContainer = false`.
  */
 import assert from 'node:assert/strict';
 import { uniqueTestEmail } from '@lumenize/email-test/client';

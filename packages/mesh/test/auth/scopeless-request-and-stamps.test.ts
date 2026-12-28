@@ -136,7 +136,7 @@ describe('an invite stamps who sent it, on every membership it mints', () => {
     expect(primary).toBeDefined();
     expect(dev).toBeDefined();
     for (const row of [primary, dev]) {
-      // Reds if only the primary is stamped: an unstamped sibling renders the SELF-flavor modal
+      // Reds if only the primary is stamped: an unstamped sibling renders the SELF-flavor card
       // ("only accept if you initiated this signup") over a membership a third party created.
       expect(row.invitedByName).toBe('Dana Inviter');
       expect(typeof row.invitedBySub).toBe('string');
@@ -145,7 +145,7 @@ describe('an invite stamps who sent it, on every membership it mints', () => {
     }
   });
 
-  it('a membership its own holder created carries NO stamps (the modal-flavor discriminator)', async () => {
+  it('a membership its own holder created carries NO stamps (the card-flavor discriminator)', async () => {
     const founder = addr();
     const universe = uni();
     await foundUniverse(SELF, universe, founder);

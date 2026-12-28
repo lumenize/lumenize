@@ -926,3 +926,50 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 | `home-asks-the-app`, limb by limb | `l1_unasked` · `l1_header` · `l1_norow` · `l1_waits` · `l2_unasked` · `l3_words` · `l3_email` · `l4_notime` · `l4_unknown` · `l5_star` · `l5_asker` · `l6_asks` · `l6_card` |
 | `invite-consent`, limbs 8 to 10 | `i8_dialog` · `i8_name` · `i8_email` · `i9_offers` · `i9_letter` · `i9_names` · `i10_guess` · `i10_push` |
 | The limbs added to other scenarios | `il_email` · `il_form` · `hl_asks` · `hl_studio` · `hl_replace` · `es_close` · `ac_never` · `ac_header` · `ap_self` · `st_explained` · `so_probe` |
+
+### The verifier panel's findings
+
+Seven verifiers read the build, one for each of phases 1 to 7, and each finding is dealt with here. They found no blocker. The major ones come first.
+
+**What was wrong, and what it does now**
+
+- **"Log out everywhere" could leave a live signup ticket.** The logout ended the email's tickets first and then waited on Workers KV, and a trade that arrived during that wait wrote a new one. It ends the tickets last now.
+- **A report's page could say that somebody had used a link nobody opened.** Founding marked every signup link of the email as used, a cancelled or expired one too. It now marks only the links that still worked when the founding ticket was issued.
+- **A link reported between the two halves of a sign-in still signed its holder in.** The second half checks the link again.
+- **Home hid an invitation from someone with two emails at one app.** A card for one email counted as the card for the other. Home now compares the email as well, and lists such an invitation under the email it was sent to. Its badge says "Invitation", where it used to say "Confirm".
+- **`audit:urls` let a link to an undeclared page through.** It now refuses any path of ours written as text, and any address on our own domain, wherever a link goes. `ui-routing.md` says so.
+- **Limb 7 of `waiting-page` made a wait and did not assert it.** It now asserts how long its hold lasted, and that the page met only failures. Limb 20 of `signup-to-first-app` asserts how long its own lasted.
+
+**The smaller ones that changed what a person meets**
+
+- A second press on a waiting page could send someone to a host nobody had asked. Each press now has a wait of its own.
+- "Save and open Studio" could drop what was typed in another part while it saved. It now stays when something is still unsaved.
+- Escape during an Accept closes the card, and the person stays on Home with the list read again.
+- A report is logged even when the browser leaves before the answer. No lane can cancel a request, so nothing tests that half.
+- Deleting a scope keeps its claim links as reportable, and cancels them.
+- The invitation letter says "Click below to see the invitation and accept it", where it said "activate your account".
+- `platformUrl('report')` no longer compiles without the token its page needs.
+
+**What a finding asked to be written down**
+
+- **Limb 20 of `signup-to-first-app` does not prove that the page waits for a name still unsaved.** Its stall begins while the page still asks whether a name is held, so that is what keeps it there. The page tests hold the other half.
+- **Phase 5's count of test files:** 322 over `packages/mesh` and `apps/nebula`, before and after.
+- **The commit message of phase 5 is wrong in one place.** It says that a test of a claim's card was dropped from `mint-all-and-acceptance`. None was.
+
+**For the human**
+
+- **Someone invited to an app sees both the app and its `.dev` workspace on Home,** when they sign in without the invitation's letter. Accepting the app's takes up both. Neither is their one place to go, so Home does not open the invitation by itself. A candidate row.
+
+**Runs**
+
+- The whole of `packages/mesh` (1229 passed), and the `baseline`, `frontend`, `offline`, `chromium` and `ui-smoke` projects of `apps/nebula`.
+- These scenarios passed, each by name: `waiting-page` · `signup-to-first-app` · `signup-one-email` · `someone-else-asked-for-it` · `invite-consent` · `home-asks-the-app` · `home-lists-every-profile` · `links-sign-in-once` · `logout-ends-every-host` · `superuser-front-door`. `invite-consent` failed once, on the new check's own way of finding a row.
+
+**Mutations, all caught**
+
+| What it guards | Mutations |
+|---|---|
+| Tickets, reports and links | `r_first` · `r_cancelled` · `r_expiry` · `r_now` · `r_recheck` · `r_worker` · `r_delete` · `r_cancel` |
+| Which memberships wait, and for whom | `r_invited` · `r_scope` · `f_scopeonly` · `f_all` · `f_mixed` · `f_noinv` · `f_noacc` |
+| The waits and the pages, in a browser | `f_late` · `f_gone` · `c_key` · `c_orphan` · `c_escape` · `c_typed` |
+| The scenarios' limbs | `s_stall7` · `s_answers` · `s_stall20` · `s_dialog` · `s_dialog2` · `s_ticket` · `s_proved` · `s_press` · `s_badge` · `s_email` |

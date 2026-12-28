@@ -825,15 +825,15 @@ function enterApp(scope: string): void {
 /** How long a refused name write stays on the form before the page moves on to the new app. */
 const NAME_REFUSAL_MS = 4000;
 
-/** Create the app, name it, then NAVIGATE to its Studio, whose host a person can share (ADR-017),
- *  once that host answers: creating it ordered its certificate, which takes minutes to issue. The
+/** Create the app, name it, then go on to its Studio, whose host a person can share (ADR-017), by way
+ *  of its setup page: creating it ordered its certificate, which takes minutes to issue. The
  *  scope to open is the server's returned `instanceName`, not the typed slug, so the host can never
  *  disagree with what was created. `busy` stays set while the page waits, so the form cannot submit
  *  again.
  *
  *  `createGalaxy` already needed dominion over the account, so no refusal of the name is expected.
- *  One that comes shows on the form briefly, and the page moves on regardless: the new Studio finds
- *  no name and asks for it. */
+ *  One that comes shows on the form briefly, and the page moves on regardless: the setup page finds
+ *  no name stored and asks for it, and so does Studio. */
 async function onCreateApp(slug: string, name: string) {
   const universe = activeScope;
   if (!universe || busy.value) return;
@@ -881,7 +881,7 @@ function onAppDeleted() {
   const access = (nebula.value?.client as { claims?: { access?: { authScope?: string; scopeAdmin?: boolean } } } | undefined)
     ?.claims?.access;
   const opens = access?.authScope !== undefined && !needsFreshLogin(
-    { scope: universe, tier: "universe" }, [{ scope: access.authScope, scopeAdmin: access.scopeAdmin === true }]);
+    { scope: universe }, [{ scope: access.authScope, scopeAdmin: access.scopeAdmin === true }]);
   leaveTo(opens ? scopeUrl(universe) : platformUrl("arrival"));
 }
 
@@ -1023,7 +1023,7 @@ const confirmingAccount = ref(false);
           @deleted="leaveTo(platformUrl('arrival'))"
           @cancel="confirmingAccount = false"
         />
-        <HostWait v-if="waitingFor && activeScope" :url="scopeUrl(waitingFor)"
+        <HostWait v-if="waitingFor && activeScope" :key="waitingFor" :url="scopeUrl(waitingFor)"
           :setup-url="accountDominion ? scopeUrl(activeScope, { page: 'setup', app: parseId(waitingFor).galaxy! }) : undefined" />
         <AppSettings
           v-if="appSettingsOpen && activeScope && nebula"

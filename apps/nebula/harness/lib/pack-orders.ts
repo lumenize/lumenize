@@ -2,7 +2,7 @@
  * How many certificate packs a deployed run ordered, read from the zone's own listing.
  *
  * Each Galaxy create orders one pack, and the run's scenarios create Galaxies by many paths: a
- * claim, a sign-up in a browser, `createGalaxy`, the account page's form. So the count reads the
+ * signup by API or in a browser, `createGalaxy`, the account page's form. So the count reads the
  * zone instead of the harness. A pack the run ordered and deleted still counts, because a deleted
  * pack stays listed `pending_deletion` for ten minutes and more, and the run lists the zone after
  * every scenario and once a minute between. It reads no Worker log, whose delivery loses lines.

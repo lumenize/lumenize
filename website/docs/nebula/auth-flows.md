@@ -20,7 +20,7 @@ A scope's host spells it with the labels reversed, so `https://tenant1.crm.acme.
 The platform host, `https://platform.lumenize.dev/`, is where login, Home and a link's page live, and every `/auth/*` route answers there and nowhere else. `https://lumenize.dev/` redirects to it for now, until the landing page for user-developers that belongs there is built.
 
 - **Each membership has its own cookie**, `__Host-refresh-token.{scope}`, set `HttpOnly; Secure; SameSite=Lax; Path=/` on the platform host alone.
-- **The refresh is the one route a page on another host calls.** A page sends `POST https://platform.lumenize.dev/auth/refresh-token` with `credentials: 'include'` and no body. The refresh reads the page's host from `Origin`, and answers CORS for that origin alone.
+- **The refresh is the one `/auth/` route a page on another host calls.** A page sends `POST https://platform.lumenize.dev/auth/refresh-token` with `credentials: 'include'` and no body. The refresh reads the page's host from `Origin`, and answers CORS for that origin alone.
 - **Every other `POST` under `/auth/` comes from a page on the platform host**: a browser's request is refused unless its `Sec-Fetch-Site` is `same-origin`, and one without that header is refused when its `Origin` names another origin.
 
 ## Who can create a scope (identity is minted only at mint points)

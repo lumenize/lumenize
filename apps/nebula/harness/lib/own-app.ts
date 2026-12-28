@@ -3,10 +3,10 @@
  * `.dev` Star. A Galaxy has exactly one `.dev` Star, so on the run's shared app such scenarios
  * would rebuild each other's ontology and erase each other's grants, and under `--concurrency`
  * they would race outright. Deployed, the app is a kept one the run leases, reset to what a fresh
- * claim leaves (`kept-apps.ts`), so it orders no certificate pack; the scenario declares
+ * signup leaves (`kept-apps.ts`), so it orders no certificate pack; the scenario declares
  * `needsGalaxy`. Locally it is a fresh `test-` app.
  *
- * Every step here is one a person takes: a real login claims a fresh universe and its app, Studio
+ * Every step here is one a person takes: a real signup founds a fresh universe and its app, Studio
  * builds through `buildNow`, and the `.dev` page names the version its last landed build carries.
  */
 import { scopeUrlOf, waitForHost } from './harness';

@@ -44,6 +44,7 @@ import {
 } from '../lib/browser';
 
 export const needsContainer = false;
+export const bootVars = { DEBUG: 'nebula-auth.worker.report,nebula-auth.Registry.signup' };
 
 const STOPPED = 'That link no longer works, and nobody can use it to get into Lumenize as you. If you did want an account, sign up here.';
 const USED = "That link was already used. If that wasn't you, sign in, then log out on every device.";
@@ -103,8 +104,14 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 3: one error, once ────────────────────────────────────────────────────────────────
     const again = await freshPage(browser, reportLink);
     await press(again, 'report-done', STOPPED);
+    // The next limb's form, opened now: its ticket is a line logged after the second press, so by the
+    // time that line is in, a second report would be too.
+    const page = await (await browser.newContext()).newPage();
+    const email = uniqueTestEmail();
+    const formLink = await openSignupForm(page, origin, { email, testToken });
     const reports = (all: DebugLine[]) => all.filter((l) => l.namespace === 'nebula-auth.worker.report' && l.data.email === person);
-    await waitForDebugLines(stack, (all) => reports(all).length > 0, 'the report being logged');
+    await waitForDebugLines(stack, (all) => reports(all).length > 0
+      && all.some((l) => l.namespace === 'nebula-auth.Registry.signup.ticketIssued' && l.data.email === email), "the report being logged, and then the next form's ticket");
     await settleForAbsence();
     // Counted by when each was logged: a deployed capture can hold one line twice.
     const said = [...new Map(reports(debugLines(stack.logs())).map((l) => [l.at, l])).values()];
@@ -121,9 +128,6 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 4: the form's own way to say it ───────────────────────────────────────────────────
     {
-      const page = await (await browser.newContext()).newPage();
-      const email = uniqueTestEmail();
-      const formLink = await openSignupForm(page, origin, { email, testToken });
       const offer = page.getByTestId('signup-report');
       await offer.waitFor({ state: 'visible', timeout: 20_000 });
       await page.reload({ waitUntil: 'domcontentloaded' });

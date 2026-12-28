@@ -84,7 +84,7 @@ describe('one click, a session per membership', () => {
   it('...and that cookie is INERT — the consent card, not a carve-out, is what gates superuser-ship', async () => {
     // The safety story the carve-out used to carry, asserted where it now lives. An ambient platform
     // cookie grants NOTHING: it mints no token until its membership is accepted, and accepting means
-    // clicking through a modal that says "Only accept if you initiated this signup."
+    // clicking through a card that says "Only accept if you initiated this signup."
     const link = await signInLinkFor(SELF, BOOTSTRAP);
     const resp = await consumeLink(SELF, link);
     const token = refreshCookiesSet(resp).get(PLATFORM_SCOPE)!;
@@ -307,7 +307,7 @@ describe('a cookie is inert until its holder accepts', () => {
     expect(await acceptedAt(invitee, `${galaxy}.dev`)).toBeNull();
     await acceptMembership(SELF, galaxy, tokenFor(galaxy));
     // One consent covers the bundle the invitation arrived as — reds if only the primary flips,
-    // which would leave the workspace session permanently inert with no modal able to reach it.
+    // which would leave the workspace session permanently inert with no card that could open it.
     expect(await acceptedAt(invitee, `${galaxy}.dev`)).not.toBeNull();
     const dev = await refreshAndParse(SELF, `${galaxy}.dev`, tokenFor(`${galaxy}.dev`));
     expect(dev.parsed.access.authScope).toBe(`${galaxy}.dev`);

@@ -21,6 +21,10 @@ const wrongQuery = platformUrl('logout', { return_to: 'https://acme.lumenize.dev
 // @ts-expect-error — Home reads nothing from its query
 const noQuery = platformUrl('home', { everywhere: true });
 
+const report = platformUrl('report', { token: 'abc' });
+// @ts-expect-error — the report page is no use without its link's token
+const noToken = platformUrl('report');
+
 const returnTo = pageQuery('login', 'return_to');
 // @ts-expect-error — the login page declares no `everywhere`
 const notDeclared = pageQuery('login', 'everywhere');
@@ -35,4 +39,4 @@ const { logout, ...withoutLogout } = screens;
 // @ts-expect-error — the logout page has no screen
 const oneMissing: ScreenTable = withoutLogout;
 
-void [signup, path, misspelled, everywhere, wrongQuery, noQuery, returnTo, notDeclared, settings, wrongDialog, all, logout, oneMissing];
+void [signup, path, misspelled, everywhere, wrongQuery, noQuery, report, noToken, returnTo, notDeclared, settings, wrongDialog, all, logout, oneMissing];

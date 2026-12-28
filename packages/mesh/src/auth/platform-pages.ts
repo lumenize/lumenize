@@ -4,8 +4,7 @@
  * a page here rather than spelling its path. So a new page is one line, and a link to a page nobody
  * declared does not compile.
  *
- * It imports nothing: Studio's `audit:urls` loads it straight into Node, and a page's bundle takes
- * in nothing else with it.
+ * It imports nothing, so a page's bundle takes in nothing else with it.
  */
 
 /** Default URL prefix for all auth routes */
@@ -46,14 +45,20 @@ export interface PlatformPageQuery {
   logout: { everywhere?: boolean };
 }
 
-/** What a link to `P` may put in its query: nothing, for a page that reads nothing. */
-export type PlatformPageQueryOf<P extends PlatformPage> = P extends keyof PlatformPageQuery ? PlatformPageQuery[P] : never;
+/**
+ * The query a link to `P` takes, as the last argument of the call that spells it. A page that reads
+ * nothing takes none, and one that is no use without its query, as `magicLink` is without a token,
+ * must be given it.
+ */
+export type PlatformPageQueryArgs<P extends PlatformPage> = P extends keyof PlatformPageQuery
+  ? (object extends PlatformPageQuery[P] ? [query?: PlatformPageQuery[P]] : [query: PlatformPageQuery[P]])
+  : [];
 
 /**
  * The URL of a page on the platform host at `origin`, with what that page declares for its query.
  * An empty `origin` gives the path alone, for a caller already on that host.
  */
-export function platformPageUrl<P extends PlatformPage>(origin: string, page: P, query?: PlatformPageQueryOf<P>): string {
+export function platformPageUrl<P extends PlatformPage>(origin: string, page: P, ...[query]: PlatformPageQueryArgs<P>): string {
   const q = new URLSearchParams();
   for (const [name, value] of Object.entries(query ?? {})) {
     if (value === true) q.set(name, '1');

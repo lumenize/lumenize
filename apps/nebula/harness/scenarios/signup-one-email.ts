@@ -47,7 +47,7 @@ import { SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { loggedAfter, newestLogged, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
+import { debugLines, loggedAfter, newestLogged, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import {
   launchChromium, bootStudioVite, askForLink, assertTokenGone, fillSignupForm, submitSignupForm, letterTo, linkIn, noLetterDuring, shows, textOf, type Letter,
 } from '../lib/browser';
@@ -102,23 +102,31 @@ export async function run(stack: DevStack): Promise<void> {
       await shows(page, 'signup-email', person);
       console.error('  ✓ limb 8 — one letter opened on the form, whose token is in neither the address bar nor the history; a reload kept it');
 
-      // ── LIMBS 9 AND 10: only the form writes anything, and it sends nothing ──────────────────────────────────────────────────
+      // ── LIMBS 9 AND 10: only the form writes anything, and it sends nothing ──────────────────────
       await fillSignupForm(page, { nickname: 'Robin', accountName: 'Northwind Traders', slug: universe, appName: 'Orders' });
       await noLetterDuring(testToken, person, async () => {
         await submitSignupForm(page, { universe, email: person });
         await page.waitForURL((u) => u.origin === vite.scopeUrl(`${universe}.orders`), { timeout: NEW_HOST_TIMEOUT_MS });
       });
       console.error('  ✓ limb 10 — the form founded the account and sent no second letter');
-      const about = (message: string) => (l: DebugLine) => l.message === message && l.data.email === person;
-      await waitForDebugLines(stack, (all) => all.some(about('Account founded')), 'the account being founded');
-      await settleForAbsence();
-      const lines = await waitForDebugLines(stack, (all) => all.some(about('Account founded')), 'the account being founded');
-      const tickets = lines.filter(about('Signup ticket issued'));
-      assert.equal(tickets.length, 3, `each opening must have given a ticket: ${JSON.stringify(tickets)}`);
-      for (const message of ['Mailbox proved', 'Membership minted', 'Account founded']) {
-        const said = lines.filter(about(message));
-        assert.equal(said.length, 1, `${JSON.stringify(message)} must be logged once: ${JSON.stringify(said)}`);
-        assert.ok(loggedAfter(said[0], newestLogged(tickets)!), `${JSON.stringify(message)} must come after the last opening of the link`);
+      const TICKET = { namespace: 'nebula-auth.Registry.signup.ticketIssued', message: 'Signup ticket issued', times: 3 };
+      const WRITES = [
+        { namespace: 'nebula-auth.Registry.identity.mailboxProved', message: 'Mailbox proved', times: 1 },
+        { namespace: 'nebula-auth.Registry.identity.minted', message: 'Membership minted', times: 1 },
+        { namespace: 'nebula-auth.Registry.foundAccount', message: 'Account founded', times: 1 },
+      ];
+      /** Each line of `kind` about this person, once each by when it was logged: a deployed capture can hold one twice. */
+      const said = (all: DebugLine[], { namespace, message }: typeof TICKET) => [...new Map(
+        all.filter((l) => l.namespace === namespace && l.message === message && l.data.email === person).map((l) => [l.at, l])).values()];
+      await waitForDebugLines(stack, (all) => [TICKET, ...WRITES].every((k) => said(all, k).length >= k.times), 'each opening giving a ticket, and the account being founded');
+      await settleForAbsence(); // for a line more than there should be
+      const lines = debugLines(stack.logs());
+      const tickets = said(lines, TICKET);
+      assert.equal(tickets.length, TICKET.times, `each opening must have given a ticket: ${JSON.stringify(tickets)}`);
+      for (const kind of WRITES) {
+        const once = said(lines, kind);
+        assert.equal(once.length, kind.times, `${JSON.stringify(kind.message)} must be logged once: ${JSON.stringify(once)}`);
+        assert.ok(loggedAfter(once[0]!, newestLogged(tickets)!), `${JSON.stringify(kind.message)} must come after the last opening of the link`);
       }
       console.error('  ✓ limb 9 — the link worked for a third browser, and nothing was proved or written until the form was sent');
 

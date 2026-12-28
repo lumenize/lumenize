@@ -62,7 +62,7 @@ import { provisionAndLogin } from '../../test/lib/email-login';
 let SCOPE: string;
 /** Login email — MUST be an `@lumenize-test.dev` address CF Email Routing forwards to the email-test
  *  Worker (the catch-all): a fresh address unless `HARNESS_LOGIN_EMAIL` names one. The scenario
- *  claims its own app deployed too: it names the owner on her Profile, which a lease does not reset. */
+ *  founds its own app deployed too: it names the owner on her Profile, which a lease does not reset. */
 let LOGIN_EMAIL: string;
 
 /** The turns before the last one's come first, each a real generation. */

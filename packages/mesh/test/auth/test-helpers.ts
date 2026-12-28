@@ -67,15 +67,16 @@ export async function claimStar(self: Fetcher, universeGalaxyStarId: string, ema
 
 /**
  * A tenant Star `email` has claimed and not accepted, in an app a stranger owns: the one founding
- * membership that waits for its holder. Returns the Star and the link its letter carries.
+ * membership that waits for its holder. Returns the Star, the link its letter carries, and the access
+ * token of the app's owner, who holds dominion over it.
  */
-export async function pendingStar(self: Fetcher, email: string): Promise<{ star: string; link: string }> {
+export async function pendingStar(self: Fetcher, email: string): Promise<{ star: string; link: string; owner: string }> {
   const account = `host${crypto.randomUUID().slice(0, 8)}`;
-  await foundUniverse(self, account, `${account}@example.com`);
+  const { access_token: owner } = await foundUniverse(self, account, `${account}@example.com`);
   const star = `${account}.first.tenant`;
   const resp = await claimStar(self, star, email);
   expect(resp.status).toBe(200);
-  return { star, link: (await resp.json() as { magicLinkUrl: string }).magicLinkUrl };
+  return { star, link: (await resp.json() as { magicLinkUrl: string }).magicLinkUrl, owner };
 }
 
 /**
@@ -120,7 +121,7 @@ export async function createGalaxy(universeGalaxyId: string, adminToken: string)
   await registryStub().createGalaxy(universeGalaxyId, await verifiedClaims(adminToken));
 }
 
-/** {@link createGalaxy}, treating an already-claimed galaxy as success — for provisioning. */
+/** {@link createGalaxy}, treating a galaxy that already exists as success — for provisioning. */
 export async function ensureGalaxy(universeGalaxyId: string, adminToken: string): Promise<void> {
   try { await createGalaxy(universeGalaxyId, adminToken); }
   catch (e) { if ((e as { errorCode?: string }).errorCode !== 'slug_taken') throw e; }

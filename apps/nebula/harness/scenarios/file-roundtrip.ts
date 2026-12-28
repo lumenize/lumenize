@@ -35,7 +35,7 @@
  *     it takes another app's.* The lane test `file-teardown.test.ts` holds the prefix and paging
  *     cases, which need a listing of the bucket no page can make.
  *
- * It claims its own app on a deployed target too, since B is a Registry member no lease's reset
+ * It founds its own app on a deployed target too, since B is a Registry member no lease's reset
  * removes, and the last limb deletes the app.
  *
  * `needsContainer = true`: the app's ontology and `App.vue` land through a build.

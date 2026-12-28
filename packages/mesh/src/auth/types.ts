@@ -263,8 +263,8 @@ export interface HeldName {
 /**
  * What the auth layer asks the platform to do to Durable Objects it cannot name, since dependency
  * direction keeps it from naming a Galaxy or a Star (ADR-023). The platform answers each through
- * `@rawRpc()`, so neither is a mesh method: `@mesh()` would let any admin wipe a live app without
- * deleting it. Required wherever it is taken, since an optional seam would skip a teardown silently.
+ * `@rawRpc()`, so none is a mesh method: `@mesh()` would let any admin wipe a live app without
+ * deleting it, or name one in another member's place. Required wherever it is taken, since an optional seam would skip a teardown silently.
  */
 export interface ScopeLifecycleHooks {
   /**
@@ -523,8 +523,9 @@ export interface SignupTicketView {
 /** A refresh cookie as the Registry is asked about it: the scope its name says, and its token's hash. */
 export interface SessionCookie { scope: string; tokenHash: string }
 
-/** What a refresh cookie turned out to be: its current record, and the email of its membership. */
-export interface CurrentSession { record: RefreshTokenKV; email: string }
+/** What a refresh cookie turned out to be: its current record, and the email of its membership and
+ *  whether someone else invited its holder. */
+export interface CurrentSession { record: RefreshTokenKV; email: string; invited: boolean }
 
 /** One membership in a {@link ConsumePlan} — everything a refresh record needs, plus the acceptance
  *  state that decides whether its cookie will mint anything. */
@@ -685,12 +686,12 @@ export const INVITER_NAME_MAX = 64;
 /**
  * Make an inviter-supplied display name safe to store and to render in the invitee's consent card.
  *
- * ⚠️ **The adversary is the person who supplied it.** This value is the only identity that modal
- * shows, and the modal exists to help someone decide whether they know who invited them — so a name
- * is capped (a long one could push the modal's own copy off screen) and stripped of control
+ * ⚠️ **The adversary is the person who supplied it.** This value is the only identity that card
+ * shows, and the card exists to help someone decide whether they know who invited them — so a name
+ * is capped (a long one could push the card's own copy off screen) and stripped of control
  * characters (which could reflow that copy, or smuggle a second line that reads as ours). What it is
  * NOT is validated for truthfulness: a display name is self-asserted at its source, which is why the
- * modal attributes it as sender-supplied and pairs it with the target scope, a value the inviter
+ * card attributes it as sender-supplied and pairs it with the target scope, a value the inviter
  * cannot choose. Returns `undefined` for anything that survives as empty, so an unusable name simply
  * yields no name rather than an empty-looking one.
  */

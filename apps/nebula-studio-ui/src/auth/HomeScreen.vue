@@ -45,8 +45,8 @@ import { answerTo, drain, post, UNREACHABLE } from './post';
 import HostWait from '../HostWait.vue';
 import {
   appsToAsk, homeFastForward, offersAccountActions, offersAppDelete, rendersExpanded, rowAction, rowNote,
-  sendsUnpressed, setupAppFor, signedInEmails, surfaceFor,
-  type AppAnswer, type HomeSummary, type ScopeNode, type Session,
+  sendsUnpressed, setupAppFor, signedInEmails, surfaceFor, unlistedPending,
+  type AppAnswer, type HomeSummary, type Row, type ScopeNode,
 } from './home-logic';
 
 const home = ref<HomeSummary | undefined>();
@@ -68,18 +68,11 @@ const onlyPlace = computed(() => home.value && homeFastForward(home.value));
 /** Where a visit to this page is taken, once there is something to see. */
 const straightIn = computed(() => mayGoStraightIn(viewState.value.pathname) ? onlyPlace.value : undefined);
 
-/**
- * Pending memberships no summary lists — the browser holds their cookies but no accepted one that
- * reaches the same Profile, as after a first invite or a Star's claim. Each still needs its consent.
- */
-const orphanPending = computed<Session[]>(() => {
-  const listed = new Set((home.value?.groups ?? [])
-    .flatMap((g) => g.summary.emails.flatMap((e) => e.memberships.map((m) => m.scope))));
-  return (home.value?.pending ?? []).filter(({ scope }) => !listed.has(scope));
-});
+/** The memberships that wait and that no card lists. */
+const unlisted = computed(() => (home.value ? unlistedPending(home.value) : []));
 
 /** What `email`'s row offers. */
-const actionOf = (row: ScopeNode, email: string) => rowAction(row, email, home.value!);
+const actionOf = (row: Row, email: string) => rowAction(row, email, home.value!);
 
 /** What each app answered, filled in as they do. */
 const answers = reactive<Record<string, AppAnswer>>({});
@@ -108,7 +101,7 @@ async function openConsent(scope: string) {
 }
 
 /** Do what the row offers. */
-function press(row: ScopeNode, email: string) {
+function press(row: Row, email: string) {
   const loginFor = (page: string) => platformUrl('login', { return_to: page });
   switch (actionOf(row, email)) {
     case 'invitation':
@@ -122,8 +115,9 @@ function press(row: ScopeNode, email: string) {
 }
 
 async function accept(names: AcceptedAs) {
-  if (!consent.value) return;
-  const { scope } = consent.value;
+  const taken = consent.value;
+  if (!taken) return;
+  const { scope } = taken;
   accepting.value = true;
   try {
     const { refused } = await acceptMembership(scope, names);
@@ -132,11 +126,13 @@ async function accept(names: AcceptedAs) {
     const target = surfaceFor(scope);
     const [loaded, answer] = await Promise.all([loadHome(), target && ask(target)]);
     home.value = loaded; // re-read rather than patched — see the header
+    // Escape closed the card meanwhile: they have joined, and stay on the list that now says so.
+    if (consent.value !== taken) return;
     if (target && answer && sendsUnpressed(answer)) waitingFor.value = { scope: target, replace: straightIn.value !== undefined };
   } catch {
     error.value = UNREACHABLE;
   } finally {
-    consent.value = undefined;
+    if (consent.value === taken) consent.value = undefined;
     accepting.value = false;
   }
 }
@@ -174,7 +170,7 @@ onMounted(async () => {
 
     // A lone pending membership and nothing else opens its consent at once: it is the only thing here
     // to do.
-    const [lone, ...others] = orphanPending.value;
+    const [lone, ...others] = unlisted.value.flatMap((u) => u.memberships);
     if (lone && !others.length && !loaded.groups.length) void openConsent(lone.scope);
   } catch {
     error.value = 'Could not load this page. Reload it to try again.';
@@ -187,7 +183,7 @@ onMounted(async () => {
 
 <template>
   <div class="w-full max-w-2xl mx-auto space-y-4">
-    <HostWait v-if="waitingFor" :url="scopeUrl(waitingFor.scope)" :setup-url="setupUrl" :replace="waitingFor.replace" />
+    <HostWait v-if="waitingFor" :key="waitingFor.scope" :url="scopeUrl(waitingFor.scope)" :setup-url="setupUrl" :replace="waitingFor.replace" />
 
     <p v-if="loading" class="text-center text-base-content/70">Loading…</p>
 
@@ -199,16 +195,19 @@ onMounted(async () => {
     </div>
 
     <template v-else>
-      <div v-if="orphanPending.length" class="card bg-base-200" data-testid="home-pending">
-        <div class="card-body">
-          <ul class="space-y-1">
-            <li v-for="{ scope } in orphanPending" :key="scope">
-              <button class="btn btn-ghost btn-block justify-start" @click="openConsent(scope)">
-                <span class="font-mono">{{ scope }}</span>
-                <RowBadge action="confirm" />
-              </button>
-            </li>
-          </ul>
+      <div v-if="unlisted.length" class="card bg-base-200" data-testid="home-pending">
+        <div class="card-body space-y-3">
+          <section v-for="section in unlisted" :key="section.email" class="space-y-1">
+            <h2 class="text-sm font-semibold text-base-content/70">{{ section.email }}</h2>
+            <ul class="space-y-1">
+              <li v-for="m in section.memberships" :key="m.scope">
+                <button class="btn btn-ghost btn-block justify-start" @click="press(m, section.email)">
+                  <span class="font-mono">{{ m.scope }}</span>
+                  <RowBadge :action="actionOf(m, section.email)" />
+                </button>
+              </li>
+            </ul>
+          </section>
         </div>
       </div>
 

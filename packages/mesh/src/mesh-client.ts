@@ -1272,7 +1272,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
    * ⚠️ **`inviterName` is the inviter's own text, and is shown as their claim.** The invitee's
    * consent card renders it as "{name} (supplied by the sender)", because the person it defends
    * against is the one who typed it. The facade caps its length and strips control characters; left
-   * out, the modal says "Someone".
+   * out, the card says "Someone".
    */
   invite(targetScope: string, invitees: InviteeRequest[], inviterName?: string): Promise<InviteSummary> {
     return this.lmz.callAsync(

@@ -122,18 +122,20 @@ async function savePart(part: Part) {
   if (await part.save()) finished();
 }
 
-/** Save each of these that is unsaved. Answers whether all of them are saved now. */
-async function saveAll(these: Pick<Part, 'unsaved' | 'save'>[]): Promise<boolean> {
-  return (await Promise.all(these.filter((s) => s.unsaved).map((s) => s.save()))).every(Boolean);
+/** Save each of these that is unsaved. One that fails stays unsaved. */
+async function saveAll(these: Pick<Part, 'unsaved' | 'save'>[]): Promise<void> {
+  await Promise.all(these.filter((s) => s.unsaved).map((s) => s.save()));
 }
 
 async function saveAndOpen() {
   opening.value = true;
   // The held names first: a part of the same `_About` saved beside one would be refused as a conflict.
-  const named = await saveAll(Object.values(names));
-  const rest = await saveAll(offered.value.map((p) => p.part));
-  if (named && rest) openStudio();
-  else opening.value = false; // what failed says so beside its part, or at the top for a held name
+  await saveAll(Object.values(names));
+  await saveAll(offered.value.map((p) => p.part));
+  opening.value = false;
+  // What failed says so beside its part, or at the top for a held name. What was typed in another part
+  // meanwhile, or a form opened over the page, keeps the person here just as well.
+  if (!busy.value) openStudio();
 }
 </script>
 

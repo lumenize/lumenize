@@ -37,8 +37,9 @@
  *     no names: the Profile has no nickname; and when a login accepts a membership already taken up:
  *     the second nickname replaces the first.*
  *  8. **A person meets the invitation as a page's own card on its link, and as a dialog on Home.**
- *     Both say which email was invited, and that the sender supplied the name. *Reds if the link's
- *     page draws a dialog over nothing, if Home's has no name, or if either leaves the email out.*
+ *     Both say which email was invited, and that the sender supplied the name. Home's row stands under
+ *     that email and says "Invitation". *Reds if the link's page draws a dialog over nothing, if
+ *     Home's has no name, if either leaves the email out, or if the row does.*
  *  9. **An invitation this browser holds no session for says "Sign in to accept", and the letter that
  *     press leads to ends with it accepted.** The invitee joined the account in this browser and was
  *     invited to an app's workspace afterwards, where nothing may be built. The card already holds the
@@ -245,7 +246,11 @@ export async function run(stack: DevStack): Promise<void> {
 
     const onHome = await emptyBrowser();
     await signInByLetter(onHome, vite.viteBaseUrl, { email: robin, testToken });
-    await onHome.getByTestId('home-pending').getByRole('button').filter({ has: onHome.getByText(galaxy, { exact: true }) }).click();
+    const listed = onHome.getByTestId('home-pending');
+    await listed.getByRole('heading', { name: robin, exact: true }).waitFor({ state: 'visible', timeout: 15_000 });
+    const row = listed.getByRole('button').filter({ has: onHome.getByText(galaxy, { exact: true }) });
+    assert.equal((await row.innerText()).replace(/\s+/g, ' ').trim(), `${galaxy} Invitation`, "Home's row must call it an invitation");
+    await row.click();
     const dialog = onHome.getByTestId('consent-dialog').and(onHome.getByRole('dialog', { name: 'You were invited', exact: true }));
     await dialog.getByTestId('consent').waitFor({ state: 'visible', timeout: 15_000 });
     await shows(onHome, 'consent-invitation', offered(robin, galaxy));

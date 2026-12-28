@@ -12,7 +12,7 @@ import { SELF, runInDurableObject } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import {
   consumeLink, foundUniverse, issueInvitesAs, lookupLink, pendingStar, postAs, registrySql, registryStub,
-  signInLinkFor, signupLinkFor, submitSignup, ticketFor, tradeLink,
+  signInLinkFor, signupLinkFor, submitSignup, ticketFor, tradeLink, verifiedClaims,
 } from './test-helpers';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
@@ -76,6 +76,15 @@ describe('a report stops what a stranger could do with an email', () => {
     await expectDead(link);
     expect(reportsOf(person)).toMatchObject([{ purpose: 'claim', state: 'unused' }]);
   });
+
+  it('can still be told of a `claim-star` letter whose Star an admin has since deleted, and the deletion stopped its link', async () => {
+    const person = addr();
+    const { link, star, owner } = await pendingStar(SELF, person);
+    await registryStub().executeScopeDeletion(star, await verifiedClaims(owner));
+    await expectDead(link);
+    expect(await report(link)).toEqual(STOPPED);
+    expect(reportsOf(person)).toMatchObject([{ purpose: 'claim', state: 'unused' }]);
+  });
 });
 
 describe('what a report leaves alone', () => {
@@ -114,6 +123,35 @@ describe('what a report leaves alone', () => {
     expect((await submitSignup(SELF, proved, { slug: uni() })).status).toBe(200);
     expect(await errorOf(await tradeLink(SELF, link))).toEqual([400, 'invalid_token']);
     expect(await report(link)).toEqual(USED);
+  });
+
+  it('a signup link reported before its email founded an account still says the same when pressed again', async () => {
+    const person = addr();
+    const unwanted = await signupLinkFor(SELF, person);
+    expect(await report(unwanted)).toEqual(STOPPED);
+    // They then sign up themselves, from the same page's own link to the form.
+    expect((await submitSignup(SELF, await ticketFor(SELF, person), { slug: uni() })).status).toBe(200);
+    expect(await report(unwanted), 'nobody used it').toEqual(STOPPED);
+  });
+
+  it('only a signup link that still worked when the founding\'s ticket was issued counts as used', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const person = addr();
+      const start = Date.now();
+      const stale = await signupLinkFor(SELF, person);
+      vi.setSystemTime(new Date(start + 20 * 60_000));
+      const alive = await signupLinkFor(SELF, person);
+      vi.setSystemTime(new Date(start + 40 * 60_000)); // `stale` expired ten minutes ago
+      const proved = await ticketFor(SELF, person);
+      vi.setSystemTime(new Date(start + 60 * 60_000)); // and `alive` has by now, though not at the ticket
+      expect((await submitSignup(SELF, proved, { slug: uni() })).status).toBe(200);
+      expect(await report(stale)).toEqual(STOPPED);
+      expect(await report(alive)).toEqual(USED);
+      expect(reportsOf(person)).toMatchObject([{ state: 'expired' }, { state: 'used' }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refuses a request with no token, and says an unknown one is too old', async () => {

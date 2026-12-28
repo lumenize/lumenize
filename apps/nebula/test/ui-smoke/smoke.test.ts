@@ -82,10 +82,10 @@ describe.runIf(HAS_DOCKER)('Studio UI smoke (wrangler dev + Docker)', () => {
   });
 
   it("real-email login on the platform host → Home's fast-forward → into the app workspace", async () => {
-    // 0. PROVISION through the real claim path (API): claims `test-u0` for ADMIN_EMAIL and
-    //    creates the workspace galaxy beneath it — global-setup wipes `.wrangler/state`, so
-    //    every run claims fresh. Login never mints; this is what creates the membership the
-    //    in-UI form's magic link needs, by the same path a real user's first visit does.
+    // 0. PROVISION through the real signup (API): founds `test-u0` for ADMIN_EMAIL with the
+    //    workspace galaxy as its first app — global-setup wipes `.wrangler/state`, so every run
+    //    founds it fresh. Login never mints; this is what creates the membership the in-UI
+    //    form's magic link needs, by the same path a real user's first visit does.
     ownerSession = (await provisionAndLogin({ baseUrl: workerBaseUrl, scope: TEST_SCOPE, email: ADMIN_EMAIL, testToken })).session;
 
     // 1–4. The login form on the platform host, the emailed link followed as sent, Continue, and

@@ -22,8 +22,9 @@
  *   and the refresh-token lifecycle. The Worker generates the raw refresh token (cookie) and passes only its
  *   hash; this DO writes the index.
  *
- * Identity minting: `sub` is minted ONLY at mint points — founding an account, a Star's claim and
- * invite issuance. Login (`consumeLink`) proves the address's EXISTING memberships and mints none, so a
+ * Identity minting: `sub` is minted ONLY at mint points — founding an account, a Star's claim, invite
+ * issuance, and a bootstrap address's first sign-in, which mints its membership at the platform root.
+ * Every other login (`consumeLink`) proves the address's EXISTING memberships and mints none, so a
  * minted token proves authorized membership by construction (the retired `adminApproved` gate).
  *
  * @see tasks/archive/nebula-auth-surrogate-sub.md § The schema / The seam / Founder & pre-create
@@ -396,7 +397,7 @@ export class AuthRegistry extends DurableObject {
    *
    * ⚠️ **Home cannot get these from the summary, and that is the whole reason this exists.** The
    * summary needs a Bearer token; a token needs a refresh; and a refresh REFUSES an unaccepted
-   * membership by design — which is precisely the membership the modal is for. A claim or invite 302
+   * membership by design — which is precisely the membership the card is for. A claim or invite 302
    * lands on Home holding exactly one inert cookie, so without this the screen that exists to take
    * consent could never render the thing it takes consent for. (The bootstrap order in the design
    * predates inert-until-accepted; the two clauses collide, and this is the seam.)
@@ -404,7 +405,7 @@ export class AuthRegistry extends DurableObject {
    * Deliberately NARROW: the flavour discriminator and the sender-supplied display name, nothing
    * else. The caller is authenticated by the membership's own path-scoped cookie, which reached that
    * browser only via a click on mail delivered to the address — so it tells its holder only what the
-   * modal is about to show them.
+   * card is about to show them.
    */
   getMembershipCard(sub: string):
     { universeGalaxyStarId: string; accepted: boolean; invited?: boolean; invitedByName?: string } | null {
@@ -655,13 +656,14 @@ export class AuthRegistry extends DurableObject {
   }
 
   /** The ticket behind a hash, or `null` for an unknown or expired one: both buy nothing. */
-  #ticketRow(ticketHash: string): { email: string; made?: { sub: string; galaxy: string } } | null {
+  #ticketRow(ticketHash: string): { email: string; issuedAt: string; made?: { sub: string; galaxy: string } } | null {
     const rows = this.#sql`
       SELECT email, madeSub, madeGalaxy, expiresAt FROM SignupTickets WHERE ticketHash = ${ticketHash}`;
     if (rows.length === 0 || (rows[0].expiresAt as string) < new Date().toISOString()) return null;
-    const { email, madeSub, madeGalaxy } = rows[0];
+    const { email, madeSub, madeGalaxy, expiresAt } = rows[0];
     return {
       email: email as string,
+      issuedAt: new Date(Date.parse(expiresAt as string) - SIGNUP_TICKET_TTL * 1000).toISOString(),
       ...(madeSub ? { made: { sub: madeSub as string, galaxy: madeGalaxy as string } } : {}),
     };
   }
@@ -751,7 +753,9 @@ export class AuthRegistry extends DurableObject {
    *
    * **A ticket founds one account.** It keeps a record of what it made, so the same form sent again
    * after a lost answer gets the same account and app back, whatever app address it now carries, and
-   * founds nothing more. Founding also ends the email's other tickets and spends its unused signup links.
+   * founds nothing more. Founding also ends the email's other tickets, and spends each of its signup
+   * links that still worked when this ticket was issued, since any of those may have led here. A report
+   * of a link says whether it had been used, so one that had already expired or been cancelled stays unused.
    *
    * ⚠️ **Refusals are RETURNED, never thrown.** Each reason is in the return type, so the Worker
    * maps every one — its `SIGNUP_REFUSALS` table does not compile without words for each. A thrown
@@ -806,8 +810,9 @@ export class AuthRegistry extends DurableObject {
       );
       this.ctx.storage.sql.exec('DELETE FROM SignupTickets WHERE email = ? AND ticketHash != ?', lc, ticketHash);
       this.ctx.storage.sql.exec(
-        "UPDATE MagicLinks SET spentAt = ? WHERE email = ? AND purpose = 'signup' AND spentAt IS NULL",
-        new Date().toISOString(), lc,
+        `UPDATE MagicLinks SET spentAt = ?
+         WHERE email = ? AND purpose = 'signup' AND spentAt IS NULL AND cancelledAt IS NULL AND expiresAt >= ?`,
+        new Date().toISOString(), lc, ticket.issuedAt,
       );
       // Last, since it writes the acceptance's record, which must not outlive a rolled-back write.
       const acceptance = this.#takeUp(sub, { credential: 'signup-ticket', operationId });
@@ -1343,6 +1348,14 @@ export class AuthRegistry extends DurableObject {
     };
   }
 
+  /** The link a token names while it can still sign its email in, or why it cannot. */
+  #usableLink(tokenHash: string): StoredLink | LinkRefusal {
+    const link = this.#linkFor('magicLink', tokenHash);
+    if (!link) return { refused: 'invalid_token' };
+    if (link === 'elsewhere') return { refused: 'signup_link' };
+    return link.spent ? { refused: 'link_used' } : link;
+  }
+
   /**
    * What a link's page shows, before anything is consumed: the address, whether the link is spent,
    * the unaccepted membership at the scope the link names, and an accepted membership to pre-fill
@@ -1391,10 +1404,8 @@ export class AuthRegistry extends DurableObject {
    * values (which only it ever holds, for the cookies) and records their hashes.
    */
   consumeLink(tokenHash: string, ticketHash?: string): ConsumePlan | LinkRefusal {
-    const link = this.#linkFor('magicLink', tokenHash);
-    if (!link) return { refused: 'invalid_token' };
-    if (link === 'elsewhere') return { refused: 'signup_link' };
-    if (link.spent) return { refused: 'link_used' };
+    const link = this.#usableLink(tokenHash);
+    if ('refused' in link) return link;
 
     // Mailbox proof has landed. A configured bootstrap address gets its platform membership here —
     // purpose-agnostic, so whichever link carried the click, and UNACCEPTED like every other mint.
@@ -1437,6 +1448,10 @@ export class AuthRegistry extends DurableObject {
    * `#revokeByHashes` requires: the Worker cannot put before this answers. The Worker then re-reads
    * each hash through {@link getRefreshRecord} and reaps a put whose row a revoke took meanwhile.
    *
+   * `spendTokenHash` is the link these sessions spend. It is checked again here, since a report may
+   * have cancelled it, or a second press spent it, after {@link consumeLink} read it. Then nothing is
+   * recorded, and the refusal is the one that call would now give.
+   *
    * Each record carries the membership's CURRENT acceptance, and an unaccepted one mints a cookie
    * that refuses to produce a token until the consent card flips it — the cookie is placed, inert.
    *
@@ -1459,7 +1474,9 @@ export class AuthRegistry extends DurableObject {
    */
   async recordSessions(
     records: SessionRecord[], expiresAt: string, operationId?: string, spendTokenHash?: string,
-  ): Promise<RefreshPut[]> {
+  ): Promise<RefreshPut[] | LinkRefusal> {
+    const link = spendTokenHash ? this.#usableLink(spendTokenHash) : undefined;
+    if (link && 'refused' in link) return link;
     const established: Array<Record<string, unknown>> = [];
     const puts: RefreshPut[] = [];
     for (const r of records) {
@@ -1613,7 +1630,7 @@ export class AuthRegistry extends DurableObject {
    * REQUEST, which meant an unauthenticated call wrote a membership at the most powerful scope in the
    * system. Here the caller has already produced a token delivered to that address. The membership is
    * left un-taken-up like every other mint: entering the platform scope still passes the consent
-   * modal, and until then `getScopesForProfile` does not count it.
+   * card, and until then `getScopesForProfile` does not count it.
    *
    * ⚠️ **The `#bootstrapEmails` conjunct is the whole gate** — it is what stands between any stranger
    * and platform `scopeAdmin`. It is deliberately NOT paired with a scope test here (the caller has
@@ -1815,7 +1832,7 @@ export class AuthRegistry extends DurableObject {
       try {
         // Who is doing the inviting, pinned at mint for the invitee's consent card. `sub` and
         // `profileId` come from the caller's VERIFIED claims; the name is what that caller asserted
-        // about themselves (capped and stripped at the facade), which is why the modal attributes it
+        // about themselves (capped and stripped at the facade), which is why the card attributes it
         // as sender-supplied rather than vouching for it.
         const invitedBy: InvitedByStamp = {
           sub: callerClaims?.sub, name: inviterName, profileId: callerClaims?.profileId,
@@ -2038,7 +2055,9 @@ export class AuthRegistry extends DurableObject {
    *
    * `ticketHash` is the signup ticket the browser holds, which ends too, so the next person at it
    * founds nothing in someone else's name. `everywhere` ends every ticket of each address named, the
-   * ticket's own included.
+   * ticket's own included. Tickets end last: a session buys one until it is revoked, and a revoke waits
+   * on Workers KV, so a ticket written during that wait would outlive a logout that had ended them first.
+   *
    * ⚠️ KV is eventually consistent, so a revoked token keeps working for the KV-propagation window
    * (~edge cacheTtl) PLUS the full access-TTL — the short access-TTL is the mitigation (security.md).
    */
@@ -2052,9 +2071,8 @@ export class AuthRegistry extends DurableObject {
       const sub = rows[0].sub as string;
       bySub.set(sub, [...(bySub.get(sub) ?? []), h]);
     }
-    this.#endSignupTickets([...bySub.keys()], everywhere, operationId, ticketHash);
+    const ended = new Set<string>();
     if (everywhere) {
-      const ended = new Set<string>();
       for (const sub of bySub.keys()) {
         const owner = this.#sql`SELECT emailId FROM Memberships WHERE sub = ${sub}`;
         if (owner.length === 0) continue;
@@ -2064,11 +2082,15 @@ export class AuthRegistry extends DurableObject {
           await this.#invalidateRefreshTokensForSub(s.sub as string, 'logout-everywhere', undefined, operationId);
         }
       }
-      return { subs: [...ended] };
+    } else {
+      // One revocation per subject, so the record names whose sessions ended (ADR-016).
+      for (const [sub, hashes] of bySub) {
+        ended.add(sub);
+        await this.#revokeByHashes(hashes, 'logout', undefined, sub, operationId);
+      }
     }
-    // One revocation per subject, so the record names whose sessions ended (ADR-016).
-    for (const [sub, hashes] of bySub) await this.#revokeByHashes(hashes, 'logout', undefined, sub, operationId);
-    return { subs: [...bySub.keys()] };
+    this.#endSignupTickets([...bySub.keys()], everywhere, operationId, ticketHash);
+    return { subs: [...ended] };
   }
 
   /** {@link logoutSessions}'s signup tickets: the browser's own, and with `everywhere` each address's. */
@@ -2092,15 +2114,18 @@ export class AuthRegistry extends DurableObject {
   }
 
   /**
-   * The session a refresh cookie is: the current record behind its token, and the email of its
-   * membership. `null` for a token the index does not hold, and for one whose membership is not at the
-   * scope the cookie is named for, since the browser chooses the name. Two emails can belong to one
-   * account, so only the Registry can say whose a cookie is.
+   * The session a refresh cookie is: the current record behind its token, with the email of its
+   * membership and whether it came by an invitation. `null` for a token the index does not hold, and
+   * for one whose membership is not at the scope the cookie is named for, since the browser chooses the
+   * name. Two emails can belong to one account, so only the Registry can say whose a cookie is.
    */
   #sessionOf({ scope, tokenHash }: SessionCookie): CurrentSession | null {
     const record = this.#currentRefreshRecord(tokenHash);
-    const email = record?.universeGalaxyStarId === scope ? this.#emailForSub(record.sub) : null;
-    return record && email ? { record, email } : null;
+    if (record?.universeGalaxyStarId !== scope) return null;
+    const [member] = this.#sql`
+      SELECT e.email AS email, m.invitedBySub AS invitedBySub
+      FROM Memberships m JOIN Emails e ON e.emailId = m.emailId WHERE m.sub = ${record.sub}`;
+    return member ? { record, email: member.email as string, invited: member.invitedBySub != null } : null;
   }
 
   /**
@@ -2161,7 +2186,8 @@ export class AuthRegistry extends DurableObject {
   /**
    * Execute the cascade: re-verify admin + re-run the guard, then for each affected scope delete the
    * `Scopes` row, its `Memberships`, their `RefreshTokenIndex` entries + KV refresh records, and the
-   * scope's `MagicLinks`. Returns the affected set, which the facade hands to the
+   * scope's invitations. A claim's link is cancelled and its row stays, since the person it was mailed
+   * to may still report it. Returns the affected set, which the facade hands to the
    * teardown hook (the Registry can't name the platform's Durable Objects — dependency direction).
    * Throws 403 / 409.
    *
@@ -2189,7 +2215,11 @@ export class AuthRegistry extends DurableObject {
         await this.#invalidateRefreshTokensForSub(sub, 'scope-deletion', callerClaims, operationId);
       }
       this.ctx.storage.sql.exec('DELETE FROM Memberships WHERE universeGalaxyStarId = ?', name);
-      this.ctx.storage.sql.exec('DELETE FROM MagicLinks WHERE universeGalaxyStarId = ?', name);
+      this.ctx.storage.sql.exec("DELETE FROM MagicLinks WHERE universeGalaxyStarId = ? AND purpose = 'invite'", name);
+      this.ctx.storage.sql.exec(
+        'UPDATE MagicLinks SET cancelledAt = ? WHERE universeGalaxyStarId = ? AND spentAt IS NULL AND cancelledAt IS NULL',
+        new Date().toISOString(), name,
+      );
       this.ctx.storage.sql.exec('DELETE FROM Scopes WHERE universeGalaxyStarId = ?', name);
     }
 

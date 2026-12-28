@@ -21,9 +21,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  rowAction, canAccept, surfaceFor, rendersExpanded, fastForwardTarget, homeFastForward,
+  rowAction, unlistedPending, canAccept, surfaceFor, rendersExpanded, fastForwardTarget, homeFastForward,
   needsFreshLogin, setupAppFor, offersAccountActions, offersAppDelete, mayBeEmpty, appsToAsk, sendsUnpressed, rowNote,
-  RENDER_ALL_THRESHOLD, PLATFORM_SCOPE, type ScopeNode, type ScopeSummary, type HomeSummary,
+  RENDER_ALL_THRESHOLD, PLATFORM_SCOPE, type Row, type ScopeNode, type ScopeSummary, type HomeSummary,
 } from '../../../nebula-studio-ui/src/auth/home-logic';
 
 const node = (over: Partial<ScopeNode> & { scope: string; tier: ScopeNode['tier'] }): ScopeNode => over;
@@ -31,8 +31,8 @@ const node = (over: Partial<ScopeNode> & { scope: string; tier: ScopeNode['tier'
 describe('what a row offers', () => {
   const ROBIN = 'robin@example.com';
   /** What the row of Robin's membership at `scope` offers a browser holding these sessions of theirs. */
-  const offers = (row: Omit<ScopeNode, 'tier'>, sessions: { pending?: string[]; held?: string[] } = {}) => rowAction(
-    { tier: 'galaxy', ...row }, ROBIN, {
+  const offers = (row: Row & Partial<ScopeNode>, sessions: { pending?: string[]; held?: string[] } = {}) => rowAction(
+    row, ROBIN, {
       pending: (sessions.pending ?? []).map((scope) => ({ scope, email: ROBIN })),
       held: (sessions.held ?? []).map((scope) => ({ scope, email: ROBIN, scopeAdmin: false })),
     });
@@ -57,7 +57,7 @@ describe('what a row offers', () => {
     const row = { scope: 'acme.crm', accepted: false, invited: true };
     expect(offers(row)).toBe('sign-in-to-accept');
     expect(offers(row, { pending: ['acme.web'], held: ['acme'] })).toBe('sign-in-to-accept');
-    expect(rowAction({ tier: 'galaxy', ...row }, ROBIN, { held: [], pending: [{ scope: 'acme.crm', email: 'robin@work.example' }] })).toBe('sign-in-to-accept');
+    expect(rowAction(row, ROBIN, { held: [], pending: [{ scope: 'acme.crm', email: 'robin@work.example' }] })).toBe('sign-in-to-accept');
   });
 
   it('an ACCEPTED membership, or a DESCENDANT of one, opens, after a sign-in where the browser holds nothing for it', () => {
@@ -73,6 +73,31 @@ describe('what a row offers', () => {
   it('the platform row has nothing to press once accepted, and its consent before', () => {
     expect(offers({ scope: PLATFORM_SCOPE, accepted: true }, { held: [PLATFORM_SCOPE] })).toBeUndefined();
     expect(offers({ scope: PLATFORM_SCOPE, accepted: false }, { pending: [PLATFORM_SCOPE] })).toBe('confirm');
+  });
+});
+
+describe('the memberships that wait and that no card lists', () => {
+  const ROBIN = 'robin@example.com';
+  const DANA = 'dana@example.com';
+  /** Robin's card, listing their membership at each of these scopes. */
+  const cardOf = (...scopes: string[]) => [{ profileId: 'p1', summary: { emails: [{ email: ROBIN, memberships: scopes.map((scope) => node({ scope, tier: 'galaxy', accepted: true })) }] } }];
+
+  it('leaves out one its own card lists, and keeps one whose scope another person has on a card', () => {
+    const pending = [{ scope: 'acme.crm', email: ROBIN, invited: true }, { scope: 'acme.crm', email: DANA, invited: true }];
+    expect(unlistedPending({ groups: cardOf('acme.crm'), pending })).toEqual([
+      { email: DANA, memberships: [{ scope: 'acme.crm', accepted: false, invited: true }] },
+    ]);
+    expect(unlistedPending({ groups: cardOf('acme.crm'), pending: pending.slice(0, 1) })).toEqual([]);
+  });
+
+  it("gathers each email's, and each row then offers an invitation or a signup of the person's own", () => {
+    const pending = [
+      { scope: 'acme.crm', email: ROBIN, invited: true }, { scope: 'globex.web', email: DANA, invited: false }, { scope: 'initech.app.t1', email: ROBIN, invited: false },
+    ];
+    const rows = unlistedPending({ groups: [], pending });
+    expect(rows.map(({ email, memberships }) => [email, ...memberships.map((m) => `${m.scope} ${rowAction(m, email, { held: [], pending })}`)])).toEqual([
+      [ROBIN, 'acme.crm invitation', 'initech.app.t1 confirm'], [DANA, 'globex.web confirm'],
+    ]);
   });
 });
 

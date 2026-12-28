@@ -40,7 +40,7 @@ export interface ScopeSummary {
  *  to, and the memberships still pending. */
 export interface HomeSummary {
   groups: { profileId: string; summary: ScopeSummary }[];
-  pending: Session[];
+  pending: PendingSession[];
   /** The accepted cookies the summary read, with their admin bit. */
   held: HeldSession[];
 }
@@ -57,6 +57,27 @@ export interface Session { scope: string; email: string }
 
 /** One whose membership is accepted. */
 export interface HeldSession extends Session, HeldScope {}
+
+/** One whose membership waits, and whether someone else invited its holder. */
+export interface PendingSession extends Session { invited?: boolean }
+
+/** What a row of Home is decided from. */
+export type Row = Pick<ScopeNode, 'scope' | 'accepted' | 'invited'>;
+
+/**
+ * The memberships that wait and that no card of Home lists, by email: this browser holds the session of
+ * each, and no accepted one that leads to the same person, as after a first invitation or a Star's
+ * claim. Each still needs its consent. Two people can be members at one scope, so a card that lists the
+ * scope for one of them lists nothing for the other.
+ */
+export function unlistedPending({ groups, pending }: Pick<HomeSummary, 'groups' | 'pending'>): { email: string; memberships: Row[] }[] {
+  const listed = groups.flatMap((g) => g.summary.emails);
+  const left = pending.filter((p) => !listed.some((e) => e.email === p.email && e.memberships.some((m) => m.scope === p.scope)));
+  return [...new Set(left.map((p) => p.email))].map((email) => ({
+    email,
+    memberships: left.filter((p) => p.email === email).map(({ scope, invited }) => ({ scope, invited, accepted: false })),
+  }));
+}
 
 /** Everyone signed in at this browser, once each, by the first of their sessions. */
 export function signedInEmails({ held, pending }: Pick<HomeSummary, 'held' | 'pending'>): Session[] {
@@ -80,7 +101,7 @@ export function accountsHeld({ held }: Pick<HomeSummary, 'held'>): string[] {
  * this browser holds no cookie for. A plain cookie above the row covers nothing — a plain membership
  * mints on its own host alone.
  */
-export function needsFreshLogin(row: ScopeNode, held: readonly HeldScope[]): boolean {
+export function needsFreshLogin(row: Row, held: readonly HeldScope[]): boolean {
   return !held.some((h) => h.scope === row.scope || (h.scopeAdmin && isAtOrAbove(h.scope, row.scope)));
 }
 
@@ -122,7 +143,7 @@ export type RowAction = 'invitation' | 'confirm' | 'sign-in-to-accept' | 'sign-i
  * A row with no `accepted` field is not a membership at all (it is a descendant reached through
  * one), and descendants are never consented to individually.
  */
-export function rowAction(row: ScopeNode, email: string, { held, pending }: Pick<HomeSummary, 'held' | 'pending'>): RowAction | undefined {
+export function rowAction(row: Row, email: string, { held, pending }: Pick<HomeSummary, 'held' | 'pending'>): RowAction | undefined {
   if (row.accepted === false) {
     if (!pending.some((p) => p.scope === row.scope && p.email === email)) return 'sign-in-to-accept';
     return row.invited === true ? 'invitation' : 'confirm';
@@ -141,7 +162,7 @@ export function rowAction(row: ScopeNode, email: string, { held, pending }: Pick
  * Two conditions. The checkbox is what makes this a decision rather than a card someone clicks past.
  * The nickname is what everyone else in the account sees next to anything this person posts, and
  * collecting it HERE is what lets every app surface drop its own blocking "what should we call you?"
- * modal: a person is asked once, at the moment they agree to be somewhere, and is never interrupted
+ * dialog: a person is asked once, at the moment they agree to be somewhere, and is never interrupted
  * mid-task afterwards.
  */
 export function canAccept(consentChecked: boolean, nickname: string): boolean {

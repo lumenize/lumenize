@@ -221,7 +221,7 @@ export abstract class AuthFacade extends MeshWorker {
     // value is the one thing on this call the CALLER asserts about themselves. It is stamped on the
     // invitee's membership and rendered in their consent card, where the adversary that card
     // defends against is the person supplying it — so it is capped, stripped of control characters
-    // (which could otherwise reflow the modal's own copy), and never presented as an identity we
+    // (which could otherwise reflow the card's own copy), and never presented as an identity we
     // vouch for. The handles beside it (`sub`, `profileId`) come from verified claims and carry the
     // accountability; this is decoration. An absent or unusable value simply yields no name.
     const cleanName = sanitizeInviterName(inviterName);

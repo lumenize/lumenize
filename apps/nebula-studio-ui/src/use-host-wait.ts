@@ -25,7 +25,7 @@ export function useHostWait() {
 
   /** Ask `url`'s host until it is ready. `onMiss` takes the first miss in place of showing a wait, and the asking stops. */
   async function start(url: string, onMiss?: () => void): Promise<void> {
-    await waitUntilHostAnswers(url, {
+    const answered = await waitUntilHostAnswers(url, {
       signal: gone.signal,
       onWaiting: () => {
         if (onMiss) { stop(); onMiss(); return; }
@@ -35,9 +35,9 @@ export function useHostWait() {
       },
       onOverdue: () => { clearInterval(ticker); wait.phase = 'overdue'; },
     });
-    if (gone.signal.aborted) return;
+    if (!answered) return;
     clearInterval(ticker);
-    wait.phase = wait.phase === 'overdue' ? 'late' : 'ready';
+    wait.phase = answered;
   }
 
   return { wait: readonly(wait), start };

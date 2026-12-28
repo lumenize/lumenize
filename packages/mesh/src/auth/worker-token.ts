@@ -101,9 +101,13 @@ async function displayNames(profileId: string | undefined): Promise<{ nickname?:
 /**
  * Open a session for each membership in `subs`: the Registry records them, then Workers KV holds
  * their records. Answers the raw refresh tokens in the same order, which only a cookie ever holds.
- * `linkTokenHash` is the link they spend, in the Registry's own write.
+ * `linkTokenHash` is the link they spend, in the Registry's own write, and only then can it refuse.
  */
-async function openSessions(env: Env, subs: string[], operationId: string, linkTokenHash?: string): Promise<string[]> {
+async function openSessions(env: Env, subs: string[], operationId: string): Promise<string[]>;
+async function openSessions(env: Env, subs: string[], operationId: string, linkTokenHash: string): Promise<string[] | LinkRefusal>;
+async function openSessions(
+  env: Env, subs: string[], operationId: string, linkTokenHash?: string,
+): Promise<string[] | LinkRefusal> {
   const opened = await Promise.all(subs.map(async (sub) => {
     const raw = generateRandomString(32);
     return { sub, raw, tokenHash: await hashString(raw) };
@@ -111,7 +115,8 @@ async function openSessions(env: Env, subs: string[], operationId: string, linkT
   const puts = await registry(env).recordSessions(
     opened.map(({ sub, tokenHash }) => ({ sub, tokenHash })),
     new Date(Date.now() + REFRESH_TOKEN_TTL * 1000).toISOString(), operationId, linkTokenHash,
-  ) as RefreshPut[];
+  ) as RefreshPut[] | LinkRefusal;
+  if ('refused' in puts) return puts;
   await putRefreshRecords(env, puts);
   return opened.map(({ raw }) => raw);
 }
@@ -497,15 +502,23 @@ function proofRefused({ refused }: ProofRefusal): Response {
  * email's links and tickets could still do, and this logs who reported what.
  *
  * It answers only whether the link had been `used`, which decides what its page tells the person to do.
+ *
+ * Both halves finish even when the browser has gone, as {@link handleSignup}'s work does. The Registry
+ * marks a link once, so a report cut off before its line was logged would never be heard of.
  */
 export async function handleReportLink(request: Request, env: Env): Promise<Response> {
   const tokenHash = await linkTokenHash(await readJsonBody(request));
   if (tokenHash instanceof Response) return tokenHash;
-  const report = await registry(env).reportLink(tokenHash) as LinkReport | ReportRefusal;
-  if ('refused' in report) return proofRefused(report);
-  // An error, so it shows in Workers Issues beside ours: someone is using other people's emails.
-  if (report.first) debug('nebula-auth.worker.report').error('link reported', report.first);
-  return Response.json({ used: report.used });
+  const reporting = (async () => {
+    const report = await registry(env).reportLink(tokenHash) as LinkReport | ReportRefusal;
+    if ('refused' in report) return proofRefused(report);
+    // An error, so it shows in Workers Issues beside ours: someone is using other people's emails.
+    if (report.first) debug('nebula-auth.worker.report').error('link reported', report.first);
+    return Response.json({ used: report.used });
+  })();
+  // Its failure is answered below, by the router, so this copy reports none.
+  waitUntil(reporting.catch(() => {}));
+  return reporting;
 }
 
 /**
@@ -547,6 +560,7 @@ export async function handleMagicLinkConsume(
   }
 
   const opened = await openSessions(env, chosen.map((m) => m.sub), operationId, tokenHash);
+  if ('refused' in opened) return proofRefused(opened);
   const headers = new Headers({ 'Content-Type': 'application/json' });
   for (const [i, { universeGalaxyStarId }] of chosen.entries()) {
     headers.append('Set-Cookie', refreshCookie(universeGalaxyStarId, opened[i]!));
@@ -806,9 +820,10 @@ const RESOLVE_BOUND = 2 * MINT_ALL_COOKIE_CAP;
  * request carries, resolved in one batched Registry call bounded at {@link RESOLVE_BOUND}, and grouped
  * by `profileId`, each group answered from `getScopeSummary`, which keys on the person and reads no
  * `access` claim. It is the only route that returns a person's whole summary; no scope host has one.
- * The pending cookies are named beside it, so Home can offer each one's consent, and so are the
- * accepted ones with their admin bit, `held`, so Home can mark a row whose host this browser could
- * not open — the refresh mints only from that membership's own cookie or an admin cookie above it.
+ * The pending cookies are named beside it, so Home can offer each one's consent. Each says whether it
+ * is an invitation or a claim of the person's own. So are the accepted ones with their admin bit,
+ * `held`, so Home can mark a row whose host this browser could not open — the refresh mints only from
+ * that membership's own cookie or an admin cookie above it.
  * Each names the email it belongs to, which is whom the signup page can found an account for.
  */
 export async function handleHomeSummary(request: Request, env: Env): Promise<Response> {
@@ -821,12 +836,12 @@ export async function handleHomeSummary(request: Request, env: Env): Promise<Res
   for (const c of cookies) log.debug('resolve', { operationId, scope: c.scope });
   const sessions = named.length === 0 ? [] : await registry(env).currentSessions(named) as Array<CurrentSession | null>;
   const profileIds = new Set<string>();
-  const pending: Array<{ scope: string; email: string }> = [];
+  const pending: Array<{ scope: string; email: string; invited: boolean }> = [];
   const held: Array<{ scope: string; scopeAdmin: boolean; email: string }> = [];
   for (const session of sessions) {
     if (!session) continue;
-    const { record: { universeGalaxyStarId: scope, scopeAdmin, accepted, profileId }, email } = session;
-    if (!accepted) { pending.push({ scope, email }); continue; }
+    const { record: { universeGalaxyStarId: scope, scopeAdmin, accepted, profileId }, email, invited } = session;
+    if (!accepted) { pending.push({ scope, email, invited }); continue; }
     held.push({ scope, scopeAdmin, email });
     profileIds.add(profileId);
   }
@@ -1035,7 +1050,7 @@ export async function handleComingSoon(request: Request, _env: Env): Promise<Res
   return new Response(null, { status: 204 });
 }
 
-// ── refresh-token: the one route a page on another host calls ───────────────────────────────────
+// ── refresh-token: the one auth route a page on another host calls ──────────────────────────────
 
 /**
  * The record behind one refresh cookie's value, or `null` when nothing stands behind it. Workers KV
@@ -1092,7 +1107,7 @@ async function sessionRecord(env: Env, token: string, mark: { operationId: strin
  *    on both expires that cookie, so a revoked membership's cookie stops costing a Registry read. A
  *    record still pending asks the Registry too, since KV can serve a copy an accept has replaced:
  *    staleness may permit for KV's window, but never refuses.
- * 5. **It answers CORS for that origin alone**, with credentials; no other route answers CORS.
+ * 5. **It answers CORS for that origin alone**, with credentials; no other `/auth/` route answers CORS.
  * 6. **A persona's host holds a session of its own, opened through the impersonation mint**
  *    (ADR-022 § *A persona's host*). `manny--dev.crm.acme` spells an address, and whoever holds an
  *    accepted membership under it at that Star is Manny. The opener is the browser's ACCEPTED admin

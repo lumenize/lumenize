@@ -52,17 +52,19 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
  * Resolves once `url`'s host is ready.
  *
  * `onWaiting` fires once, at the first probe that misses, so a page shows its wait only when there is
- * one. `onOverdue` fires once the wait has lasted {@link OVERDUE_MS}, and the probes go on. When
- * `signal` aborts, since the page that would show the wait has gone, it resolves without a further
- * probe, and a probe still in flight that misses says nothing.
+ * one. `onOverdue` fires once the wait has lasted {@link OVERDUE_MS}, and the probes go on. It then
+ * resolves with `late` in place of `ready`: the page has said the setup went wrong, so going there takes
+ * a press. When `signal` aborts, since the page that would show the wait has gone, it resolves with
+ * neither and probes no further, and a probe still in flight that misses says nothing.
  */
 export async function waitUntilHostAnswers(
   url: string,
   opts: { onWaiting?: () => void; onOverdue?: () => void; probe?: (origin: string) => Promise<unknown>; signal?: AbortSignal } = {},
-): Promise<void> {
+): Promise<'ready' | 'late' | undefined> {
   const origin = new URL(url).origin;
   const probe = opts.probe ?? probeHost;
-  const overdue = setTimeout(() => opts.onOverdue?.(), OVERDUE_MS);
+  let late = false;
+  const overdue = setTimeout(() => { late = true; opts.onOverdue?.(); }, OVERDUE_MS);
   let answers = 0;
   let missed = false;
   while (!opts.signal?.aborted) {
@@ -77,4 +79,6 @@ export async function waitUntilHostAnswers(
     await pause(answers > 0 ? ANSWER_GAP_MS : PROBE_INTERVAL_MS, opts.signal);
   }
   clearTimeout(overdue);
+  if (opts.signal?.aborted) return undefined;
+  return late ? 'late' : 'ready';
 }

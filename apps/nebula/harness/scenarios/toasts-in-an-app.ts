@@ -31,7 +31,7 @@ import { askFrame } from '../lib/ask-frame';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = true;
-// It claims its own app on a deployed target too, since it makes a persona, a Registry member
+// It founds its own app on a deployed target too, since it makes a persona, a Registry member
 // no lease's reset removes.
 
 /**

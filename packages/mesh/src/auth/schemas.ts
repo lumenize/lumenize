@@ -91,13 +91,13 @@ CREATE TABLE IF NOT EXISTS Memberships (
 
 /** Who invited this membership, pinned at mint — the consent card's inputs, and the discriminator
  *  that decides which flavor it renders (stamped → someone invited you; absent → you created it
- *  yourself, so the modal says "only accept if you initiated this signup").
+ *  yourself, so the card says "only accept if you initiated this signup").
  *
  *  ⚠️ **Display-only, never keyed, never re-resolved.** ADR-013's write-time-pinned attribution case:
  *  the handles come from the inviter's verified claims, `invitedByName` is a value the inviter
  *  ASSERTED about themselves, and none of the three ever changes after the row is written.
  *  `invitedByName` is therefore attacker-chosen text — capped and stripped at the facade, and the
- *  modal attributes it as sender-supplied rather than presenting it as an identity we vouch for. */
+ *  card attributes it as sender-supplied rather than presenting it as an identity we vouch for. */
 export const MEMBERSHIPS_INVITED_BY_SUB = `
 ALTER TABLE Memberships ADD COLUMN invitedBySub TEXT
 `;
@@ -212,8 +212,8 @@ CREATE TABLE IF NOT EXISTS MagicLinks (
 /** The rebuild signup's own link needs (migration 29; 28 drops the shape above).
  *
  *  - **`purpose` admits `'signup'`**, a link that gives a signup ticket and signs nobody in.
- *  - **`spentAt` is set on a signup link when an account is founded for its email**, on every one of
- *    that email's that is still unused.
+ *  - **`spentAt` is set on a signup link when an account is founded for its email**, on each of that
+ *    email's that was unused and still worked when the founding's ticket was issued.
  *  - **`reportedAt` is set when the person it was sent to says they never asked for it**, and
  *    **`cancelledAt`** on every unused link of that email's then. A cancelled link reads as an expired
  *    one does. A reported link that had been used has the first and not the second.

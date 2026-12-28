@@ -27,7 +27,7 @@
  *     its `localStorage`. The `.html` file's click saves it under its own name. *Reds when the link
  *     opens the file's bytes as a page of Studio's origin.*
  *
- * It claims its own app on a deployed target too, since the collaborator is a Registry member no
+ * It founds its own app on a deployed target too, since the collaborator is a Registry member no
  * lease's reset removes.
  *
  * `needsContainer = false`: each turn is asked for a one-word reply, and no limb reads a build.

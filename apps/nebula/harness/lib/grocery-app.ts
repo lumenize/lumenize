@@ -2,10 +2,10 @@
  * Jennifer's grocery app, for the scenarios about an app's agent and its chats: two lists on one
  * shared orgTree node, a page that shows them, and Sally and Sam, who are personas.
  *
- * Each scenario claims an app of its own. A leased app's reset leaves its members behind, and a
+ * Each scenario founds an app of its own. A leased app's reset leaves its members behind, and a
  * chat is opened with members.
  *
- * Every step is one a person takes. Jennifer signs in by email and claims the app, writes its files
+ * Every step is one a person takes. Jennifer signs up by email and founds the app, writes its files
  * through Studio's own entry and builds, and invites each persona at the address its host spells.
  */
 import assert from 'node:assert/strict';

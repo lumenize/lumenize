@@ -262,13 +262,14 @@ export async function run(stack: DevStack): Promise<void> {
 
     await localLimb('limb 7 — a Save refused for a change made meanwhile kept what was typed and said so beside its part, and the next Save kept that change', async () => {
       const RENAMED = 'Books We Read';
-      await waitingTab(BOOKS, async (tab) => {
+      const STALL_MS = 5_000;
+      await waitingTab(BOOKS, async (tab, host) => {
         const before = await aboutOf(BOOKS);
         const { description: _, ...rest } = before.value;
         await writeAbout(BOOKS, rest, before.validFrom);
         // Once armed, everything the page's socket receives waits, its answer to the Save's own read first.
         let armed = false;
-        const hold = await holdFrames(tab, { stall: () => armed, stallMs: 5_000 });
+        const hold = await holdFrames(tab, { stall: () => armed, stallMs: STALL_MS });
         await openSetup(tab, 'books');
         await tab.getByTestId('setup-app-description').fill('What we mean to read');
         armed = true;
@@ -281,10 +282,13 @@ export async function run(stack: DevStack): Promise<void> {
         const error = tab.getByTestId('setup-app').getByTestId('setup-app-error');
         await error.waitFor({ state: 'visible', timeout: 20_000 });
         console.log(`    the part said: ${await error.textContent()}`);
+        assert.equal(hold.releasedBy, 'timer', 'the refusal must come once the stall is let go by its timer');
+        assert.ok((hold.heldMs ?? 0) >= STALL_MS, `the stall held ${hold.heldMs} ms, under the ${STALL_MS} it set`);
         assert.equal(await tab.getByTestId('setup-app-description').inputValue(), 'What we mean to read', 'a refused Save must keep what was typed');
         assert.deepEqual((await aboutOf(BOOKS)).value, { ...rest, name: RENAMED }, 'and store nothing');
         await save(tab, 'app');
         assert.deepEqual((await aboutOf(BOOKS)).value, { ...rest, name: RENAMED, description: 'What we mean to read' });
+        assert.deepEqual([...new Set(host.log)], ['failed'], `the page must have waited throughout, on a host that failed each request: ${host.log.join(', ')}`);
       });
     });
 

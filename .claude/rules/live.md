@@ -95,7 +95,7 @@ evidence rather than taste:
   tests could not fail; the one `/live` scenario had zero on first write.
 
 ⚠️ **The wall-clock objection is retired by a NUMBER, so stop arguing with it.** A full real-email
-round trip — boot a fresh `wrangler dev`, claim a Universe, send a real invite, click real emails,
+round trip — boot a fresh `wrangler dev`, found a Universe, send a real invite, click real emails,
 assert, exit — is **~13 s end to end, of which 3–7 s is the scenario** (measured 2026-08-04, three
 container-free scenarios). Every objection ever raised against this tier has been worth about thirteen
 seconds. The older framing — that the boot costs the AGENT's time, not the reviewer's — is still true
@@ -179,7 +179,7 @@ started before reading the orders line of the last one (below).
 
 **A deployed run whose scenarios fail one after another at a new app's certificate wait has met the certificate authority's limit, and a rerun SHOULD NOT be started into it.** Each new app's Galaxy orders a pack on `lumenize-test.dev`, so a full sweep orders dozens. A pack that waits in `pending_validation` for the whole wait is the sign, which Cloudflare's troubleshooting names as a limit at the authority. A rerun orders more, and the fix is to wait or to order from another authority. The test target orders from Let's Encrypt, which allows 50 certificates per registered domain every 7 days. `scripts/test-deploy-config.mjs` swaps `vars.CERTIFICATE_AUTHORITY` to it. Bit 2026-12-10: Google Trust Services stopped validating the test zone's packs, and 21 scenarios in a row failed before their own code ran.
 
-**A deployed run prints the certificate packs it ordered, read from the zone's listing.** A scenario that declares `needsGalaxy` leases one of the target's kept apps, whose pack stays, so it orders none. The orders that remain come from the scenarios whose subject is a claim, a sign-up or a deletion. They also come from those that keep their own app because a lease cannot reset what they read or write. The scenarios that found only tenant Stars order one each (`tasks/roadmap-backlog.md`, row RM332), and so does any kept app a run had to claim. Read the line against the authority's weekly limit above before starting another run.
+**A deployed run prints the certificate packs it ordered, read from the zone's listing.** A scenario that declares `needsGalaxy` leases one of the target's kept apps, whose pack stays, so it orders none. The orders that remain come from the scenarios whose subject is a claim, a sign-up or a deletion. They also come from those that keep their own app because a lease cannot reset what they read or write. The scenarios that found only tenant Stars order one each (`tasks/roadmap-backlog.md`, row RM332), and so does any kept app a run had to found. Read the line against the authority's weekly limit above before starting another run.
 
 **A red in a build's own deployed pass SHOULD be run on the commit before the build before it is reported as the build's.** A rerun on the shared target repeats a red that predates the build. Deploy the base commit with `deploy-test.sh`, run the red scenario there, then deploy `HEAD` again; the pass counts only once the self-check matches `HEAD`. A build that adds or removes a Durable Object class cannot deploy its base this way, since the base's config lacks a class the target holds (2026-12-08: `build-box` and `deleted-on-cloudflare` failed on the commit before the Vapor build too).
 

@@ -315,6 +315,7 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByTestId('menu-profile').click();
     const nicknameField = page.getByTestId('profile-nickname');
     await nicknameField.waitFor({ state: 'visible', timeout: 20_000 });
+    assert.equal(await page.locator('dialog').count(), 1, "an open form must be a dialog, which limb 3's count of none rests on");
     // Seeded from the LIVE snapshot, not opened blank — reds if the editor stops reading the
     // profile it is about to overwrite, which is how an edit silently becomes a wipe.
     assert.equal(await nicknameField.inputValue(), NICKNAME,
@@ -407,6 +408,7 @@ export async function run(stack: DevStack): Promise<void> {
       await page.goto(`${vite.scopeUrl(universe)}/`, { waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: 'Create app' }).click();
       await page.getByTestId('create-name').fill('Inventory Counts');
+      assert.equal(await page.locator('dialog').count(), 1, "the account page's open form must be a dialog, which limb 19's count of none rests on");
       assert.equal(await page.getByTestId('create-slug').inputValue(), 'inventory-counts', 'the form must derive the address from the name');
       assert.equal((await page.getByTestId('create-host').textContent())?.trim(), hostIn(vite.scopeUrl(counts)), 'the form must show the host the address spells');
       // A `%`, since Chromium spells a space in a host as `%20` and only a `%` makes `new URL` throw.
@@ -502,7 +504,8 @@ export async function run(stack: DevStack): Promise<void> {
       const shown = urlsShown(third);
       // Neither `_About` holds a name yet, so the first frame with the account's is the answer to
       // "is one held". The page saves it only once the stall is over, and by then the second tab has.
-      const hold = await holdFrames(third, { stall: (f) => f.includes('Stalled Supplies'), stallMs: 12_000 });
+      const STALL_MS = 12_000;
+      const hold = await holdFrames(third, { stall: (f) => f.includes('Stalled Supplies'), stallMs: STALL_MS });
       await submitSignupForm(third, { universe: stalled, email });
       await until(() => hold.held, (held) => held > 0, 'the held name to reach the stalled socket', 30_000);
 
@@ -518,6 +521,7 @@ export async function run(stack: DevStack): Promise<void> {
 
       await third.waitForURL((u) => u.host === hostIn(vite.scopeUrl(app)), { timeout: 30_000 });
       assert.equal(hold.releasedBy, 'timer', 'the page may leave only once its frames came through');
+      assert.ok((hold.heldMs ?? 0) >= STALL_MS, `the stall held ${hold.heldMs} ms, under the ${STALL_MS} it set`);
       await shows(third, 'studio-account-name', 'Stalled Supplies');
       await shows(third, 'studio-app-name', 'Stock Take');
       askedNothing(shown, 'the stalled page');

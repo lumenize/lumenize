@@ -15,7 +15,7 @@
  * the membership pending" are the Registry's rows. `/live`'s `signup-one-email` and
  * `whose-account-it-will-be` drive the trades from a real browser. Grounding: rung 2 (test-mode issuance).
  */
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { SELF } from 'cloudflare:test';
 import { hashString } from '@lumenize/crypto';
 import {
@@ -25,6 +25,7 @@ import {
   submitSignup, ticketCookie, ticketFor, tradeLink, verifiedClaims, BOOTSTRAP_EMAIL, SECOND_BOOTSTRAP_EMAIL,
 } from './test-helpers';
 import { PLATFORM_SCOPE, SIGNUP_TICKET_COOKIE } from '../../src/auth/types';
+import { registryKvHook } from './test-worker-and-dos';
 
 const uni = () => `u${crypto.randomUUID().slice(0, 8)}`;
 const addr = () => `trade-${crypto.randomUUID().slice(0, 8)}@example.com`;
@@ -190,6 +191,25 @@ describe('a proof that was just withdrawn writes no ticket', () => {
     expect(await registryStub().tradeSessionForTicket({ scope: u, tokenHash: await hashString(refreshToken) }, ticketHash)).toEqual({ refused: 'no_session' });
     expect(await registryStub().readSignupTicket(ticketHash)).toBeNull();
     expect(await ticketsFor(person)).toBe(left);
+  });
+
+  // A session buys a ticket until it is out of the index, and the revoke waits on Workers KV before
+  // that. No request can time a trade into that wait, so the hook plays it inside the revoke's delete.
+  afterEach(() => { registryKvHook.afterDelete = undefined; });
+  it('a session whose logout everywhere is still under way buys one that ends with that logout', async () => {
+    const u = uni();
+    const person = addr();
+    const { refreshToken } = await foundUniverse(SELF, u, person);
+    const tokenHash = await hashString(refreshToken);
+    const ticketHash = await hashString(`bought-in-a-logout-${u}`);
+    let bought: unknown;
+    registryKvHook.afterDelete = async (key) => {
+      if (key !== `refresh:${tokenHash}` || bought) return;
+      bought = await registryStub().tradeSessionForTicket({ scope: u, tokenHash }, ticketHash);
+    };
+    expect((await SELF.fetch(logoutRequest([refreshCookie(u, refreshToken)], true))).status).toBe(200);
+    expect(bought, 'the trade landed while the session was still in the index').toMatchObject({ email: person });
+    expect(await registryStub().readSignupTicket(ticketHash), 'and its ticket ended with the logout').toBeNull();
   });
 });
 

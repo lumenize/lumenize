@@ -4,7 +4,7 @@
  *
  * Every tree holds a node slugged `about` beneath the root, which grants `anyone` `read`, and one
  * `_About` on it at `ABOUT_ID`. The Universe now holds a plane of its own, so the account has one
- * too. The owner claims a fresh account and its app by a real login. Everyone else joins by a real
+ * too. The owner founds a fresh account and its app by a real signup. Everyone else joins by a real
  * email: a Galaxy admin by a scope invite from the account's page, a collaborator by the node
  * invite to the conversation, and a tenant's founder by claiming a Star of their own.
  *

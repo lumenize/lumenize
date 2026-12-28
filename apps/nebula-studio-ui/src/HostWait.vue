@@ -10,6 +10,9 @@
  * for them to do meanwhile. The sender names that page as `setupUrl`, and the first miss goes there
  * in place of showing a wait. Anyone else, such as a person invited to the app alone, waits here.
  *
+ * One of these waits for one host, the one it was mounted with, and goes nowhere it has not asked. A
+ * page whose person may choose again gives it a `:key`, so another choice is another wait.
+ *
  * With `replace`, for a wait that began with no press, each move takes the place of the page it
  * leaves in the browser's history. Back would otherwise open that page, which sends the person on again.
  */
@@ -28,10 +31,10 @@ const { wait, start } = useHostWait();
 const host = () => new URL(props.url).host;
 
 onMounted(async () => {
-  if (onThisHost(props.url)) { go(props.url); return; }
-  const { setupUrl } = props;
-  await start(props.url, setupUrl === undefined ? undefined : () => go(setupUrl));
-  if (wait.phase === 'ready') go(props.url);
+  const { url, setupUrl } = props;
+  if (onThisHost(url)) { go(url); return; }
+  await start(url, setupUrl === undefined ? undefined : () => go(setupUrl));
+  if (wait.phase === 'ready') go(url);
 });
 </script>
 

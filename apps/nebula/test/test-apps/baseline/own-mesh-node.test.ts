@@ -31,7 +31,7 @@ const wholeReadsFrom = (address: string, resourceId: string) => sink.filter((e) 
   e.namespace === 'nebula.Resources.sync' && e.message === 'sync answered' && e.data?.clientAddress === address
   && (e.data?.subscriptions as Record<string, string> | undefined)?.[resourceId] === 'readWhole').length;
 
-/** One Galaxy for the file: many apps claimed under one owner fail the later claims. */
+/** One Galaxy for the file: many apps founded under one owner fail the later signups. */
 let shared: Promise<{ scope: string; accessToken: string; sub: string; owner: StudioClientTest }> | undefined;
 const galaxy = () => (shared ??= (async () => {
   const scope = `own-${uuid().slice(0, 8)}.app`;

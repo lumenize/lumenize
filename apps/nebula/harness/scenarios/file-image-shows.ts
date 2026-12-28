@@ -41,7 +41,7 @@
  *     when the build drops the styles that `Modal` carries, or when a picture far down the page is
  *     left out.*
  *
- * It claims its own app on a deployed target too, since B is a Registry member no lease's reset
+ * It founds its own app on a deployed target too, since B is a Registry member no lease's reset
  * removes.
  *
  * `needsContainer = true`: the app's ontology and components land through a build.

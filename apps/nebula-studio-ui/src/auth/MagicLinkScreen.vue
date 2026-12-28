@@ -50,6 +50,8 @@ async function consume(names: Partial<AcceptedAs> = {}) {
     const body = await resp.json().catch(() => ({})) as { redirect?: string; error?: string; error_description?: string };
     if (resp.ok && body.redirect) {
       leaving = true;
+      // Continue goes where the letter leads, something to see there or not: opening that app's letter
+      // chose the app. Accepting its invitation did not.
       waitingFor.value = consent.value ? await afterAccepting(consent.value.scope, body.redirect) : body.redirect;
       return;
     }

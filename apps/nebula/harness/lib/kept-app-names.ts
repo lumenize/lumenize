@@ -1,11 +1,11 @@
 /**
  * The names of the apps the deployed test target keeps from run to run, and which of them a run
- * retires. Pure, so the unit lane checks them without a target; `kept-apps.ts` claims, finds and
+ * retires. Pure, so the unit lane checks them without a target; `kept-apps.ts` founds, finds and
  * resets the apps these name.
  *
  * Every Galaxy created on `lumenize-test.dev` orders a certificate pack, and the authority limits
  * how many a registered domain may order a week. So a deployed run keeps a shared app and a pool of
- * apps to lease, claimed once through the real signup and found again by name on every later run.
+ * apps to lease, founded once through the real signup and found again by name on every later run.
  * Their names derive from the generation and the app's index:
  *
  *   universe `kept-v1-2`, app `kept-v1-2.app`, owner `kept-v1-2@lumenize-test.dev`
@@ -17,7 +17,7 @@
 /**
  * The kept apps' generation. Bump it after a wipe of the test target, or when a stored shape
  * changes that the kept apps can no longer read: a run then deletes every earlier generation's
- * apps through the real deletion, which deletes their packs, and claims the new ones.
+ * apps through the real deletion, which deletes their packs, and founds the new ones.
  */
 export const KEPT_GENERATION = 6;
 

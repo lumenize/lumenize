@@ -29,7 +29,7 @@
  *     answers. *Reds if the host lets nobody read its answer, or if Home takes a 200 for a no.*
  *
  * `needsContainer = true` — a Star stores a post only once it runs an ontology version, so the app
- * is built once. It claims an app of its own, since a leased app's reset leaves members behind.
+ * is built once. It founds an app of its own, since a leased app's reset leaves members behind.
  */
 import assert from 'node:assert/strict';
 import { uniqueTestEmail } from '@lumenize/email-test/client';

@@ -115,7 +115,7 @@ export type { VerdictClaims } from './auth/parse-id';
 export { parseHost, platformOrigin, deploymentOrigin, hostOrigin, checkedReturnTo, isPersonaSlug, personaAddress, personaMailDomain, personaSlugOfAddress, PERSONA_STAR_SLUGS } from './auth/hosts';
 export type { HostTarget } from './auth/hosts';
 export { PLATFORM_PAGES, platformPageUrl, platformPageAt, isPlatformRoute } from './auth/platform-pages';
-export type { PlatformPage, PlatformPageQuery, PlatformPageQueryOf } from './auth/platform-pages';
+export type { PlatformPage, PlatformPageQuery, PlatformPageQueryArgs } from './auth/platform-pages';
 export { pageContentSecurityPolicy } from './auth/page-policy';
 export type { PolicyPage } from './auth/page-policy';
 export { toRecordedClaims } from './auth/access-claims';

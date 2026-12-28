@@ -345,7 +345,7 @@ export class Profile extends UnscopedMeshDO<Env> {
    * Start this Profile over with exactly `fields`: whatever it held is gone, notes and
    * subscribers included. Given none, it answers as a Profile nobody has written, and stores
    * nothing. Our own code calls it for an app's agent, as the app is created and as it is deleted, so
-   * an app claimed again never shows what its last owner chose.
+   * an app created again never shows what its last owner chose.
    *
    * It pushes nothing. Most subscribers are the deleted app's own pages, and a push is sent through
    * the mesh node that hosts the page. The app's Stars are wiped at the same time as this runs, so a

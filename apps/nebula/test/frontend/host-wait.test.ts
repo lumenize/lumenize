@@ -30,13 +30,13 @@ function scripted(script: string) {
   };
 }
 
-/** Starts a wait and counts what it says, with `ended` set once it is over. */
+/** Starts a wait and counts what it says. `ended` is what it ended with, once it has. */
 function wait(url: string, script: string, signal?: AbortSignal) {
   const host = scripted(script);
-  const seen = { waiting: 0, overdue: 0, ended: false };
+  const seen: { waiting: number; overdue: number; ended?: 'ready' | 'late' | 'gone' } = { waiting: 0, overdue: 0 };
   const done = waitUntilHostAnswers(url, {
     probe: host.probe, signal, onWaiting: () => { seen.waiting++; }, onOverdue: () => { seen.overdue++; },
-  }).then(() => { seen.ended = true; });
+  }).then((answered) => { seen.ended = answered ?? 'gone'; });
   return { ...host, seen, done };
 }
 
@@ -47,7 +47,7 @@ describe('waitUntilHostAnswers', () => {
     await done;
     expect(asked.map((a) => a.at), 'it asks several times, a short gap apart').toEqual([0, ANSWER_GAP_MS, 2 * ANSWER_GAP_MS]);
     expect(asked.at(-1)!.at).toBeLessThan(1000);
-    expect(seen).toEqual({ waiting: 0, overdue: 0, ended: true });
+    expect(seen).toEqual({ waiting: 0, overdue: 0, ended: 'ready' });
   });
 
   it('keeps asking while the host misses, and says so once', async () => {
@@ -56,7 +56,7 @@ describe('waitUntilHostAnswers', () => {
     await done;
     expect(asked, 'three misses, then the answers it takes').toHaveLength(3 + ANSWERS_IN_A_ROW);
     expect(asked[1]!.at, 'the gap after a miss').toBe(PROBE_INTERVAL_MS);
-    expect(seen).toEqual({ waiting: 1, overdue: 0, ended: true });
+    expect(seen).toEqual({ waiting: 1, overdue: 0, ended: 'ready' });
   });
 
   it('starts the count again at a miss, so a host that answered and then failed is not entered', async () => {
@@ -77,7 +77,7 @@ describe('waitUntilHostAnswers', () => {
     await vi.runAllTimersAsync();
     await done;
     expect(asked.length, 'it goes on asking').toBeGreaterThan(askedBy);
-    expect(seen).toEqual({ waiting: 1, overdue: 1, ended: true });
+    expect(seen, 'and an answer then waits for a press').toEqual({ waiting: 1, overdue: 1, ended: 'late' });
   });
 
   it("asks the destination's origin, not the page it is going to", async () => {
@@ -94,7 +94,7 @@ describe('waitUntilHostAnswers', () => {
     expect(asked, 'still asking while the page is here').toHaveLength(2);
     gone.abort();
     await vi.advanceTimersByTimeAsync(0);
-    expect(seen.ended, 'the wait ends at once').toBe(true);
+    expect(seen.ended, 'the wait ends at once, and sends nobody anywhere').toBe('gone');
     await vi.advanceTimersByTimeAsync(2 * OVERDUE_MS);
     expect(asked, 'no probe after the page went').toHaveLength(2);
     expect(seen.overdue, 'and nothing said ten minutes on').toBe(0);
