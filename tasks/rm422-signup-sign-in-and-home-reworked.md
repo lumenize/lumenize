@@ -396,7 +396,7 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
      | `POST /auth/signup-ticket/read` | the ticket | Answers with the email, the nickname on file and the accounts it founded |
      | `POST /auth/signup-ticket/drop` | the ticket | Ends it and expires the cookie |
 
-   - **`from-session` refuses a session that someone else opened,** by the record's `actorSub`, and accepts one whose membership is still pending. It takes the cookie from `membershipCookie`, as Home's Accept does.
+   - **`from-session` refuses a session that someone else opened,** by the stored record's `actor`, and accepts one whose membership is still pending. It takes the cookie from `membershipCookie`, as Home's Accept does.
    - **The page asks in DI21's order:** the link's token if the URL holds one, then the ticket, and then Home's summary, to learn which emails are signed in. A function works out which view to draw from those answers, and the template draws what it says.
    - **"New account" on Home** makes the trade as it is pressed, for the group it stands in, and then goes to the page.
    - **The email:** `EmailMessage` gains a `signup` kind, with a subject, a body and a message for a failed send of its own. Its link is `/auth/signup?token=…`. `extractMagicLink` in `tooling/email-test` finds that link as well as today's.
@@ -410,7 +410,7 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
      - In it, someone invited to an app presses "New account" and reads DI24's heading above the form.
      - In it, an email that is an account's admin gives a ticket from its signup link. The answer sets no refresh cookie, and the form names the account it founded.
      - In the auth lane, `from-link` refuses a sign-in link, an invitation and a claim's link, and the sign-in route refuses a signup link. None of them is used up by it.
-     - In the auth lane, `from-session` refuses a persona's session under any cookie name. `turnstile-by-credential.test.ts` lists each new route with its credential, and `audit:act-readers` lists the read of `actorSub` as one that refuses a persona.
+     - In the auth lane, `from-session` refuses a persona's session under any cookie name. `turnstile-by-credential.test.ts` lists each new route with its credential.
      - In the auth lane, `email-signup-link` gives the same answer to a stranger, to a member and to the superuser.
      - The page tests hold which view is drawn for each set of answers, since it is a table.
      - `auth-pages-render`, `failed-send-says-try-again`, `links-sign-nobody-in` and `links-sign-in-once` pass.
