@@ -29,7 +29,9 @@ The order below is by subject. Only a *needs* says that one item comes before an
 | | RM405 The chat draws charts and richer layouts of data | People ask for a view the agent can only describe, after RM397 of fast-follow |
 | | RM26 A long chat is compacted | A chat nears the model's context |
 | Checking an app | RM25 The build checks templates | A preview breaks on a template mistake |
-| | RM403 An app has tests that run by themselves | A change breaks something that worked, and a person finds it |
+| | RM427 A user-developer works on their app's code with their own agent | A user-developer wants to, Jennifer being the likely first |
+| | RM403 An app's own code has unit and component tests | A change breaks something that worked, and a person finds it |
+| | RM428 An app has end-to-end tests, run on a Star of their own. Gains from RM427 | The same, for a break that needs real data or two people to show |
 | The platform and its data | RM27 Retiring the code that writes an old platform shape | A platform type must drop, rename or retype a field |
 | | RM14 A change travels as a merge patch, not a full value | A full resend costs something a user notices |
 | | RM28 Charts of how things changed over time | The toolchain bump that brings Temporal, then the port of `Timeline` |
@@ -346,20 +348,63 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 - **It replaces Pass 2 rather than running beside it.** What Pass 1's template compile is still for, once `vue-tsc` reads templates, is part of the work.
 - **It changes the image.** The tooling goes in `apps/nebula/container/compiler/package.json`, which the image installs, so the change ends with a deployed pass (`live.md`).
 
-## RM403: An app has tests that run by themselves
+## RM427: A user-developer works on their app's code with their own agent
 
-**Goal:** a change that breaks something an app already did is caught before a person meets it (Larry, 2026-12-23). Jennifer asks for a pantry, and the build that adds it also breaks sharing a list. A test shares a list as Sally, looks for it as Sam, and fails. Studio's agent reads that and fixes it in the same turn.
+**Goal** (Larry, 2026-12-28)**:** a user-developer clones their app to their own computer, works on it with a coding agent they already have, and pushes the result back. Jennifer would use Claude. She runs the app's unit tests there (RM403) and its end-to-end tests (RM428).
 
-**What exists.** Studio's agent already checks its work by hand. `run_in_tab` runs code in a persona's page of the preview, and each persona is a real member of the `.dev` Star. RM29 has it post to an app's own agent as a persona, and read what that agent did. Nothing keeps what it tried, so the next build starts from nothing. RM336 of [roadmap-backlog.md](roadmap-backlog.md), a run-through shown in a persona's tab, would store its steps, and calls replaying them most of a regression check.
+**Trigger:** the first user-developer who wants their own agent on their app's code. Jennifer is the likely one. RM403 and RM428 each gain from it, so it comes first of the three.
 
-**Trigger:** a change to an app breaks something that worked, and a person finds it. It could also come with the publish path (RM4 and RM5 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)), since that is where a break starts to cost a tenant.
+**What exists.** The Galaxy's Workspace is a git repo, with every build's commits in it. Cloudflare Artifacts serves a repo to an ordinary git client, with a token that covers one repo and expires. It left beta on 2026-12-10 ([changelog](https://developers.cloudflare.com/artifacts/platform/changelog/)). [reference/dev-flows.md](reference/dev-flows.md) § *Findings — Cloudflare Artifacts* has how the Galaxy would push to one.
 
 **What it has to answer:**
 
-- **What a test is.** The nearest thing today is the code the agent hands `run_in_tab`. A test could be that, kept as a file in the app's Workspace with the persona it runs as.
-- **Who writes them, and what the user-developer sees.** Most are not coders. "Sam can see a list Sally shared with him" is what Jennifer would read and agree to.
-- **What data they run on.** They share the `.dev` Star with whoever is trying the app, so a test must not leave its lists behind or trip over someone else's.
-- **What runs them.** `run_in_tab` needs a Studio tab that is open. That holds while someone is building, and not for a run at night or before a publish.
+- **How a clone gets our packages.** An app imports `@lumenize/resources` and `@lumenize/ui`, which are private and not on npm. The build box's image carries a copy of each, and of the packages they import. So `npm install` in a clone fails today. The clone could carry them, or we publish them.
+- **How it gets the build's own config.** The image owns `vite.config.ts` and the versions of the libraries an app may use. A clone that builds with others passes tests on code the build box would build differently.
+- **What a push does.** A push changes the source that Studio's agent works on. If a turn is running, two agents are changing the same files. Whether a push starts a build is open too.
+- **Why a clone alone is not enough.** A test that stays on Jennifer's laptop is one Studio's agent never sees, so its next change can break it.
+- **Who gets a token,** and how it is taken back when a collaborator leaves.
+
+## RM403: An app's own code has unit and component tests
+
+**Goal:** a change that breaks a function or a component is caught before a person meets it (Larry, 2026-12-23, narrowed 2026-12-28). Jennifer asks for a pantry, and the build that adds it breaks how a list totals its prices. A test of that function fails. Studio's agent reads the failure and fixes it in the same turn.
+
+**What it covers:** the pure functions in an app's page code, its components, and the pure functions in its server code. The server code is only the `onNewOntologyVersion` hook until RM3.
+
+**What it leaves to RM428:** a component that reads live data. A fake store would pass where the real one fails.
+
+**Trigger:** a change to an app breaks something that worked, and a person finds it. It could also come with the publish path (RM4 and RM5 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)), since that is where a break starts to cost a tenant.
+
+**The direction, proposed 2026-12-28 (Claude):**
+
+- **The tests are ordinary Vitest files in the app's Workspace.** So Jennifer's Claude runs the same ones on her computer (RM427).
+- **The build box runs them too.** It is a container that lives for one build, so a run never touches the `.dev` Star. Studio's agent gets the result with the build's, and a user-developer with no agent of their own gets tests as well.
+
+**What it has to answer:**
+
+- **What the run costs a build.** Vitest goes into the image, and every build then waits for the tests. Nobody has measured either.
+- **What a component test runs in.** A browser is the faithful choice, and the image has none.
+- **Who writes them, and what the user-developer sees.** Most are not coders. "A list's total leaves out what is checked off" is what Jennifer would read and agree to.
+- **What a failure does.** A build with type findings stays off `.dev` unless the model asks for a preview. A failing test could do the same.
+
+## RM428: An app has end-to-end tests, run on a Star of their own
+
+**Goal** (Larry, 2026-12-28)**:** a test uses the real app as its people do. It shares a list as Sally, looks for it as Sam, and fails when the build that added a pantry also broke sharing.
+
+**Trigger:** the same as RM403's, for a break that only shows with real data or more than one person. It gains from RM427, since the first runs start on the user-developer's computer.
+
+**What exists.** Studio's agent already checks its work by hand. `run_in_tab` runs code in a persona's page of the preview, and each persona is a real member of the `.dev` Star. RM29 has it post to an app's own agent as a persona, and read what that agent did. Nothing keeps what it tried, so the next build starts from nothing. RM336 of [roadmap-backlog.md](roadmap-backlog.md), a run-through shown in a persona's tab, would store its steps, and calls replaying them most of a regression check.
+
+**The direction:**
+
+- **The tests run on a Star that nobody else is using** (Larry). On `.dev` they would share data with whoever is trying the app.
+- **Each app keeps one test Star, wiped before each run** (proposed, Claude). The name `test` is reserved in every app already. A new Star for each run would add its sign-ups to the Registry every time, which is a singleton ([ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md)). One Star means one run at a time.
+- **The first runs are driven from the user-developer's own computer** (Larry), with Playwright. A browser hosted on Cloudflare could run the same files later, so that Studio's agent can start a run (proposed, Claude).
+
+**What it has to answer:**
+
+- **How a test signs in as each persona.** Studio opens a persona's page from the person's own session, in a browser. A test run on Jennifer's computer needs a way to do that which leaves no lasting credential in the repo.
+- **How the test Star is made and wiped.** Only `.dev` is created today, and `resetDevData` refuses every other Star.
+- **Which build it serves.** `.dev` serves the build last previewed. A test of a build that is held back needs that build served somewhere, which RM230 of [roadmap-backlog.md](roadmap-backlog.md) proposes a `.draft` Star for. One Star might serve both items.
 - **How the app's agent is tested.** Its words differ from run to run. So a test looks at what it did, such as bananas being on the list.
 
 ## RM27: Retiring the code that writes an old platform shape
