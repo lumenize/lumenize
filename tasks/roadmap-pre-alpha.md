@@ -23,7 +23,7 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM422 | **One page takes a new person from their emailed link into Studio** — it asks for the names, addresses and pictures of the account and its first app together. Home and the page routes change with it | [rm422-one-page-from-signup-to-studio.md](rm422-one-page-from-signup-to-studio.md) | Pass 1, for Larry's read | deploy |
+| RM422 | **One page takes a new person from their emailed link into Studio** — it asks for the names and addresses of the account and its first app together, and offers pictures and descriptions while the app is set up. Home and the page routes change with it | [rm422-one-page-from-signup-to-studio.md](rm422-one-page-from-signup-to-studio.md) | Pass 1, for Larry's read | deploy |
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
