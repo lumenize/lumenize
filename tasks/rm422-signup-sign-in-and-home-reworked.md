@@ -1,6 +1,6 @@
 # Signing up, signing in and Home are reworked, for a first app and the ones after it
 
-**Status:** The design, the phases and both review stages are done (2026-12-28), and it is ready to build. Two questions are open, and neither holds up phase 1. Q8 is one string in phase 2, and Q9 is one paragraph of a testing rule that phase 2 leans on. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages.
+**Status:** The design, the phases and both review stages are done (2026-12-28), and it is ready to build. No question is open. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages.
 
 ## Conventions
 
@@ -180,7 +180,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 - **DI19. The page has an answer when something is wrong.**
   - **No such app,** or one since deleted: it says so, and links to the account's page.
   - **A save fails:** it says so beside that part, or at the top for a held name, keeps what was typed, and Studio does not open by itself.
-  - **The wait passes ten minutes:** it says the setup has gone wrong and how to reach us (Q8), in place of counting on. It keeps checking, and what was typed can still be saved. If the host answers late, DI16 applies, except that Studio waits for a press.
+  - **The wait passes ten minutes:** it says the setup has gone wrong and to write to `support@lumenize.io` (D27), in place of counting on. It keeps checking, and what was typed can still be saved. If the host answers late, DI16 applies, except that Studio waits for a press.
 
 ### The words
 
@@ -245,17 +245,7 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 ## Open questions
 
-The answered ones are in the Decisions table, each marked with the question it settled.
-
-- **Q8. What address do we give someone whose setup has gone wrong?** DI19 tells them how to reach us, and nothing in the product or the docs names a way today. It gates only the words on the waiting page and the plain wait.
-  - **`support@lumenize.dev`,** forwarded to Larry. It matches the address in the person's browser, and can go to someone else later. Recommended.
-  - **Larry's own address.** Nothing to set up, but it stays in every page a person has saved.
-  - **No address, only "Try again in an hour".** Our logs already hold the error, but the person cannot tell us what they were doing.
-- **Q9. May a scenario make a page wait by failing its requests to one host?** On a local stack an app's host answers at once, so no page ever waits there. `live-scenarios.md` says a scenario must not bridge a difference between the local stack and production, so this needs Larry's yes.
-  - **Yes, with this paragraph in the rule.** Recommended. Without it, the page a new person looks at for three minutes is tested only against a real certificate, at the end of the build.
-
-    > **A scenario MAY fail or hold a page's requests to one host, to make the page wait as it does before that host's certificate is served.** That is not compensating: a network can do either in either venue, every answer that arrives is the server's own, and no state is built. The limb MUST assert how many requests it failed or held, and that the page moved on only after it stopped.
-  - **No.** The waits are then tested on the drawn component alone, with a stand-in for the host, and in the deployed pass of phase 8.
+None are open. The answered ones are in the Decisions table, each marked with the question it settled.
 
 ## Decisions
 
@@ -287,6 +277,8 @@ The answered ones are in the Decisions table, each marked with the question it s
 | D24 | **That offer is built later, and shown only once the person has been at work in the app they were invited to** (Larry's note, 2026-12-28). It is RM425. | Offering it from the first sign-in: they came to help with someone else's app and have not yet seen what Studio does. |
 | D25 | **A ticket makes one account, and after that only the same form sent again may use it** (Claude, 2026-12-28, from the phases' review). "New account" on Home starts another with a new ticket. | A ticket that makes as many as asked, until its hour is up: someone whose first answer was lost, and who edits the address before pressing again, would own two accounts and know of one. |
 | D26 | **The server finishes a signup even when the browser has gone** (Claude, 2026-12-28, from the phases' review). Cloudflare cancels a request's work when its browser disconnects, unless the Worker hands that work to `waitUntil`. | Relying on the second press alone: one that lands while the first is clearing would lose its certificate order, and the wait would end at DI19's message. Each mesh node remembering which founding cleared it: a value kept for good in every account and app, for a press that has to land while the first is still working. |
+| D27 | **Someone whose setup has gone wrong is told to write to `support@lumenize.io`** (Larry, 2026-12-28; was Q8). It forwards to Larry. | `support@lumenize.dev`: that domain is for hosts and personas' mail, and our own mail already comes from `lumenize.io`. No address, only "Try again in an hour": the person could not tell us what they were doing. |
+| D28 | **A scenario may fail or hold a page's requests to one host, and must prove how many it held** (Larry, 2026-12-28; was Q9). The words for `live-scenarios.md` are below. | Testing the waits on the drawn component alone, with a stand-in for the host, and then in phase 8: the page a new person looks at for three minutes would meet a real wait only at the end of the build. |
 
 **The words D20 approves.** The build applies them in the step that adds the form, so that the docs never describe code that is not there.
 
@@ -301,6 +293,10 @@ The answered ones are in the Decisions table, each marked with the question it s
 - **The sentence there that begins "The link's page is authenticated by the link"** gains the signup form and its ticket.
 - **`.claude/rules/security.md`** counts the ways a membership is accepted, where it describes the Worker's mail handler. That count gains the signup form.
 
+**The words D28 approves.** Phase 2 adds this paragraph to `.claude/rules/live-scenarios.md`, whose rule against bridging a difference between the local stack and production could be read as forbidding it.
+
+> **A scenario MAY fail or hold a page's requests to one host, to make the page wait as it does before that host's certificate is served.** That is not compensating: a network can do either in either venue, every answer that arrives is the server's own, and no state is built. The limb MUST assert how many requests it failed or held, and that the page moved on only after it stopped.
+
 ## Phases
 
 Each phase ends with its own tests green and a commit. A `/live` scenario is the default tier (`live.md`), and a test in a lane says why it needed no running system.
@@ -308,7 +304,7 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
 - **The work this builds on is committed first, as a commit of its own.** `/home` and the avatar menu are in this checkout and not in git (§ *Current state*).
 - **"The auth lane" is `packages/mesh/test/auth`,** which runs the real Registry and the real routes. "The page tests" are `apps/nebula/test/frontend`, and "the baseline lane" is `apps/nebula/test/test-apps/baseline`.
 - **A lane is right where time has to pass.** The auth lane moves the clock for a ticket's hour and a report's week. No scenario can wait for either.
-- **An app's host answers at once on a local stack,** so nothing there waits for a certificate. A scenario makes the wait by failing the page's requests to that host in the browser, which is what a browser meets before the certificate is served (Q9). Phase 8 meets the real wait.
+- **An app's host answers at once on a local stack,** so nothing there waits for a certificate. A scenario makes the wait by failing the page's requests to that host in the browser, which is what a browser meets before the certificate is served (D28). Phase 8 meets the real wait.
 - **Each phase runs the scenarios its change touches, and no full sweep.** Phase 5 changes the login nearly every scenario uses, so it ends with `drive.ts all --fast`. Phase 8 has the one full local sweep.
 - **A phase that changes source ends with `npm run type-check`.** Neither vitest nor Studio's build checks a type, so nothing else notices one that is wrong.
 - **A phase that changes markup runs the audits for it:** `audit:classes` and `audit:drawn` in `apps/nebula-studio-ui`, `audit:vapor` in `apps/nebula`, and `audit:ui-copy` at the root.
@@ -363,18 +359,18 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
    - **Mutation note:** taking `/home` out of the list reds `every-page-has-a-way-out` and `npm run type-check`. Leaving a page out of what the dev server's function matches reds its test.
    - **Standing guidance:** `ui-routing.md` says where a page is declared, what `platformUrl` and `scopeUrl` take, and what the audit now refuses.
 
-2. **A new app has a page to wait on.** *Builds DI9, DI15, DI16, DI17 and DI19 · D12, D13, D14 and D15 · RM269 and RM270. Proves C7 and C8, answers B3, and does G10 for every app after the first.* Signup leads here from phase 3.
+2. **A new app has a page to wait on.** *Builds DI9, DI15, DI16, DI17 and DI19 · D12, D13, D14, D15, D27 and D28 · RM269 and RM270. Proves C7 and C8, answers B3, and does G10 for every app after the first.* Signup leads here from phase 3.
    - **The page** is `/setup/{app}` on the account's host, declared in Nebula's list of pages. The account's page draws it, with the picture upload, the `_About` save and the Profile save that `App.vue` already has.
    - **The app in the path is read as one slug.** It is decoded and has to pass `isValidSlug`. Anything else gets "no such app" before any host is spelled, a broken escape such as `/setup/%` included. Without that, `/setup/example%2Fx.evil` would spell a link to another site.
    - **Whether the app exists is asked of the Registry,** through `client.scopes.expand` and page by page, before any call to the app's mesh node. A call to a name nobody claimed would create that mesh node.
    - **Who sends people there:** "+ App", an app's row on the account's page, and Home. Each asks the app's host first, and goes straight to Studio when it answers.
    - **One function decides when a host is ready,** `waitUntilHostAnswers`, and `HostWait` uses it as this page does. It wants several answers in a row, with a short gap after an answer and today's two seconds after a miss, so an app that has been up for weeks opens in about a second. One miss starts the count again. `apps/nebula/harness/lib/wait-for-host.ts` follows the same rule, so a deployed scenario no longer leaves on one answer. After ten minutes it says so and keeps asking.
    - **`nameNewApp` goes, and `saveAbout` takes the mesh node to write to.** That is the page's own for the account's parts. For the app's parts, and for "+ App", it is the app's Galaxy, through `client.at` as `nameNewApp` does today. Every write starts from the version that is stored. The first write to a new app may arrive before its page has read one, so it reads first.
-   - **The one address to write to** when setup goes wrong is a constant beside the page's words (Q8).
+   - **The one address to write to** when setup goes wrong is `support@lumenize.io`, a constant beside the page's words (D27). It forwards to Larry already, so there is nothing to set up.
    - **Success criteria (capable of failing):**
      - A new container-free scenario, `waiting-page`, with a real login and the app's host failing as the preamble says. The founder presses "+ App", gives a name, and lands on `/setup/{app}`. A logo and a description saved there are read back from the app's `_About`, beside the name. The record of each names the founder.
      - In it, the host starts to answer. With nothing typed, Studio opens by itself. With a description typed and not saved, the page stays for ten seconds and offers both buttons. "Save and open Studio" stores the text, and "Open Studio without saving" does not.
-     - In it, the host answers twice, fails once, and then answers. The page does not leave on the first two. Each limb that fails or holds a request asserts how many, as Q9's paragraph says.
+     - In it, the host answers twice, fails once, and then answers. The page does not leave on the first two. Each limb that fails or holds a request asserts how many, as D28's paragraph says.
      - In it, a picture that is still uploading keeps the page from leaving.
      - In it, a page loaded again offers only what is still empty. A second app's page does not offer the account's logo once there is one.
      - In it, `/setup/nothere` says that there is no such app and links to the account's page. A refused save keeps what was typed and says so beside its part.
@@ -385,7 +381,7 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
      - `studio-overlays-by-url` passes. It waits today for `HostWait` on the account's page after "Create", and that wait is now this page.
      - `home-logic.test.ts` holds where each kind of person is sent, since it is a table.
    - **Mutation note:** leaving on the first answer reds the limb with one failure. Writing `{ name }` as the whole `_About` erases the logo. Reading "nothing unsaved" from the text fields alone lets the page leave during an upload.
-   - **Standing guidance:** `live-scenarios.md` gains Q9's paragraph, once Larry has said yes. The Galaxy bullet of `website/docs/nebula/auth-flows.md` says that the account's page counts the seconds, and now names this page. ADR-021's sentence on the wait for a new account's first app moves with phase 3, which is what moves that wait. Rows RM269 and RM270 leave the backlog, and RM272 names this page as its place.
+   - **Standing guidance:** `live-scenarios.md` gains D28's paragraph. The Galaxy bullet of `website/docs/nebula/auth-flows.md` says that the account's page counts the seconds, and now names this page. ADR-021's sentence on the wait for a new account's first app moves with phase 3, which is what moves that wait. Rows RM269 and RM270 leave the backlog, and RM272 names this page as its place.
 
 3. **One form founds an account, and submitting it is the acceptance.** *Builds DI3, DI4, DI5, DI6, DI8's first two and its tenant line, and DI18 · D2, D3, D5, D20, D21, D22, D25 and D26. Proves C2 and C6, and does G2, G3 and G4's first half. Removes B1.* A person gets to the form as they do today, by typing a new email on the login page. Phase 4 adds the other ways. The login page's "Create a new account" and `claim-universe` go on working beside it until phases 4 and 5 take them out.
    - **The stored shapes** all change here, in migrations 28 and up. `MagicLinks.purpose` admits `signup`, which needs the table dropped and created again, since SQLite cannot change a `CHECK`. A link's row records when it was cancelled and when it was reported. A ticket's row records the membership, the account and the app it made.
