@@ -48,10 +48,11 @@ export function openChat(lmz: LmzApi, plane: Resources, others: string[]): strin
   // Without the node, or the agent's `admin` on it, no chat opens.
   plane.restoreHostNode();
   const star = lmz.instanceName!;
+  const chatKey = chatKeyOf(people);
   return lmz.asAgentPrincipal(agentOfStar(star), () => {
     const tree = plane.requests.orgTree(undefined);
     for (const [nodeId, { value }] of Object.entries(tree.getState())) {
-      if (value.parents.includes(APP_CHATS_NODE_ID) && chatKeyOf(Object.keys(value.grants)) === chatKeyOf(people)) return nodeId;
+      if (value.parents.includes(APP_CHATS_NODE_ID) && chatKeyOf(Object.keys(value.grants)) === chatKey) return nodeId;
     }
     const nodeId = crypto.randomUUID();
     plane.withProfilesOf([opener], () => tree.ensureNode(nodeId, APP_CHATS_NODE_ID, `chat-${nodeId.slice(-12)}`, CHAT_LABEL,
