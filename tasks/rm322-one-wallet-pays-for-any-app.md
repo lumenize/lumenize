@@ -64,7 +64,7 @@ I saw only search summaries for the two we go up against. [Bubble](https://manua
 
 - **B1. Nothing records what an action cost.** Each model call logs its token counts and who it was for, and nothing stores them. AI Gateway's own cost figure is an estimate.
 - **B2. An app has no way to state a price.** Nothing in its source says `$0.40 per report`, and nothing would read it.
-- **B3. The balance has no home.** Any Star a person uses can spend from their wallet, so it cannot live in one Star. A singleton cannot hold it either ([ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md)).
+- **B3. The balance has no home.** Any Star a person uses can spend from their wallet, so it cannot live in one Star. A singleton cannot hold it either ([ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md)). One Durable Object per person adds a hop to each charge. A Star that settles its charges in batches avoids the hop, and lets a person overspend a little, which G7 would have to allow for.
 - **B4. Some of the agent's turns have nobody to charge.** When an app's agent speaks first, the turn runs as the Star's own system principal, because no person asked for it.
 
 ## Before the design
@@ -76,6 +76,7 @@ These take weeks and need no code, so they can start while RM5 is built:
 - **Ask a lawyer what the wallet is.** The question is whether holding Betty's $50, and later paying part of it to Dana, makes Lumenize a money transmitter.
   - **The federal rule may leave room.** It excludes a prepaid balance of up to $2,000 that can be spent only with a defined group of merchants. [FinCEN's FAQ](https://www.fincen.gov/resources/statutes-regulations/guidance/frequently-asked-questions-regarding-prepaid-access) says those merchants may be unaffiliated. Whether a group that anyone can join by building an app still counts is the question to ask.
   - **Each state has its own rules,** and an exemption from the federal one does not settle them.
+  - **A processor may carry this for us,** by holding the money and making the payouts under its own licenses.
 - **Choose the payment processor.** Stripe was the plan, chosen before the wallet existed. The wallet asks for more than taking a card: someone to be the merchant of record, payouts to many people with identity checks and tax forms, and prepaid credit with metering.
   - **Stripe's own merchant of record service looks like a poor fit.** [Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility) does not support a platform on Stripe Connect, and requires that the product is not sold through a platform or marketplace. Ask Stripe whether Lumenize could still sell its own usage packs that way.
   - **Compare it with processors that are the merchant of record,** such as Paddle.
