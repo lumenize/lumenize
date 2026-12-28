@@ -12,6 +12,7 @@
 - **RM10, Studio drives the preview.** The agent loop's tools change under RM29 and RM30.
 - **RM14 and RM28.** Nothing forces them earlier. Each keeps the trigger it had.
 - **RM322, the wallet.** The cost it exists to cover is a model call an app's own agent makes. RM29 added that agent before the first invite, when nobody pays and Larry chooses the users. So an app that charges, or a bill we no longer want to carry, moves it earlier.
+- **RM424, an icon on a phone.** It waits for the first user-developer who wants one. A phone's browser opens every app until then.
 
 ## RM27: Retiring the code that writes an old platform shape
 
@@ -109,3 +110,27 @@ Every dependency here needs Larry's approval. Selector generation in the style o
 - **Metering and prepaid credit** come from the processor or from a billing layer above it.
 
 The analysis compares Stripe with the processors that act as merchant of record, such as Paddle. It also compares the billing layers built for prepaid credit and metering, such as Orb, Metronome and Lago, on top of whichever processor they need. For each, it says how each need above is met, and what a pack, a debit and a payout cost.
+
+## RM424: A person puts an app's icon on their phone
+
+**Goal:** a person who uses an app puts its icon on their iPhone or Android phone. The icon opens the app full screen, with no address bar, and they stay signed in as they do in a browser. The layout at phone width is the app's own CSS, which RM365 lets a user-developer preview.
+
+**Trigger:** the first user-developer who wants their app on people's phones. Gigi Kaizen is the likely one.
+
+**The first step is a test on a real iPhone, because its answers decide how sign-in is built.** An iPhone keeps an installed web app's cookies apart from Safari's ([WebKit](https://webkit.org/tracking-prevention/)). Our emailed link opens in the browser, so it signs in the browser and not the installed app. The test runs against the deployed test target and answers these:
+
+- **Does the app start signed in?** iOS is reported to copy Safari's cookies into the app when it is installed ([firt.dev](https://firt.dev/notes/pwa-ios/)). Our refresh cookies belong to `platform.lumenize.dev` and not to the app's host, such as `tenant1.crm.acme.lumenize.dev`. So the copy may leave them out.
+- **Does a sign-in on our login page reach the app?** That page is on another host, so iOS opens it in a sheet over the app. Nobody has checked whether the sheet shares the app's cookies.
+
+**What it needs:**
+
+- **A sign-in that finishes inside the installed app.** A session lasts 30 days, so even an app that starts signed in needs this a month later. The likely shape is a short code in the login email, typed where the person asked for it. If the sheet shares the app's cookies, our login page can take the code. If it does not, a page on the app's own host has to, which is RM347 of [roadmap-backlog.md](roadmap-backlog.md).
+- **A manifest and an icon for each app.** The manifest gives the icon its name and picture. The Worker could write one for each Star's host. The scaffold has neither today, and its page title is "Nebula preview". `serveApp` answers a missing file with `index.html`, so a request for a manifest gets a page.
+- **An "Install this app" component.** On Android, Chrome lets a page offer a real button once the manifest is there, and may also ask for a small service worker. No page can offer one on an iPhone, so there the component shows the steps: Share, then Add to Home Screen. Since iOS 26 any site added that way opens as a web app ([WebKit](https://webkit.org/blog/17333/)).
+- **Guidance for Studio's agent** on when to add the component, and on asking the user-developer for an icon.
+
+**Not this item:**
+
+- **An app of its own in a store for each user-developer.** Rule 4.2 of [Apple's guidelines](https://developer.apple.com/app-store/review/guidelines/) refuses a repackaged website. Rule 4.2.6 has the user-developer submit the app, not us.
+- **One Lumenize app in the stores that opens everyone's apps.** Rule 4.2.6 allows that shape. It would mean one review and one sign-in, and we would answer for what every app inside it shows. It is the next step if people ask to find us in a store.
+- **Notifications.** An installed web app can receive them on an iPhone since iOS 16.4. No item sends one yet. RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md), an agent that speaks at a time it chose, is the likely first use.
