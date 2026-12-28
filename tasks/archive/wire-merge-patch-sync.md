@@ -1,11 +1,13 @@
 # Wire Merge-Patch Synchronization (DAG + Resources)
 
+> **Superseded, 2026-12-28.** The live query work built what this file set out to build, on 2026-11-24, in a shape of its own. A commit sends each subscribed tab its moment alone, and the tab's next batch brings a patch for each resource that changed since the moment the tab holds ([nebula-query-upgrade.md](nebula-query-upgrade.md)). The orgTree became resources that a tab holds by a live query ([nebula-org-tree-keeps-its-history.md](nebula-org-tree-keeps-its-history.md)). RM14 closed with it. What was left is RM432 and RM433 of [roadmap-backlog.md](../roadmap-backlog.md), and a write that sends a patch is RM339 there.
+
 **Status**: On hold — picked up as [roadmap-on-demand.md](../roadmap-on-demand.md) § *RM14*, after pre-alpha
 **Depends on**:
 - W4 wire format + `diff` / `applyMergePatch` utilities — shipped in [PR #11](https://github.com/lumenize/lumenize/pull/11) (merge commit `260c242`)
-- DAG normalization (originally Phase 3 of the wire-format task) — ✅ shipped 2026-05-16, archived at [tasks/archive/nebula-dag-normalize.md](../archive/nebula-dag-normalize.md)
-- **A format a merge patch can address — ✅ built 2026-10-14** by [archive/structured-clone-patches-small-and-exact.md](../archive/structured-clone-patches-small-and-exact.md), ahead of the wipe. A Map, Set or long id list patches one entry at a time, a shared object is a `$ref` pointer, and a patch keeps a `null`, a `__proto__` key, and every Map's, Set's and array's order.
-**Related**: [tasks/archive/nebula-frontend.md](../archive/nebula-frontend.md) "DAG-binding update strategies" Options C and D — both became cheaper after W4 shipped.
+- DAG normalization (originally Phase 3 of the wire-format task) — ✅ shipped 2026-05-16, archived at [tasks/archive/nebula-dag-normalize.md](nebula-dag-normalize.md)
+- **A format a merge patch can address — ✅ built 2026-10-14** by [archive/structured-clone-patches-small-and-exact.md](structured-clone-patches-small-and-exact.md), ahead of the wipe. A Map, Set or long id list patches one entry at a time, a shared object is a `$ref` pointer, and a patch keeps a `null`, a `__proto__` key, and every Map's, Set's and array's order.
+**Related**: [tasks/archive/nebula-frontend.md](nebula-frontend.md) "DAG-binding update strategies" Options C and D — both became cheaper after W4 shipped.
 
 ## Goal
 
@@ -18,7 +20,7 @@ Most plumbing is common; the DAG path adds a few specifics (per-Star fanout, sna
 
 ## Why on hold (post-demo)
 
-- The demo ships with **Option 0** for DAG (eTag-bump-and-pull per [tasks/archive/nebula-frontend.md](../archive/nebula-frontend.md)) and full-snapshot reads — both functional, just not bandwidth-optimal.
+- The demo ships with **Option 0** for DAG (eTag-bump-and-pull per [tasks/archive/nebula-frontend.md](nebula-frontend.md)) and full-snapshot reads — both functional, just not bandwidth-optimal.
 - The encoding, `diff` and `applyMergePatch` are in place, so this task is purely the integration into Nebula's fanout / read paths.
 - Worth picking up once a real workload exposes the scale concern: 1k-node DAG full-resends saturating bandwidth, or large resources read often where most reads return "unchanged."
 
@@ -26,7 +28,7 @@ Most plumbing is common; the DAG path adds a few specifics (per-Star fanout, sna
 
 From [PR #11](https://github.com/lumenize/lumenize/pull/11):
 
-- The encoding `preprocess()` writes and `postprocess()` reads, made patchable by [archive/structured-clone-patches-small-and-exact.md](../archive/structured-clone-patches-small-and-exact.md): a Map is `{"$type":"map","object":{…}}` and a Set likewise, a shared object is `{"$ref":"#/…"}`, and `null` is a tag. Its § *Build notes* records the measured patch sizes.
+- The encoding `preprocess()` writes and `postprocess()` reads, made patchable by [archive/structured-clone-patches-small-and-exact.md](structured-clone-patches-small-and-exact.md): a Map is `{"$type":"map","object":{…}}` and a Set likewise, a shared object is `{"$ref":"#/…"}`, and `null` is a tag. Its § *Build notes* records the measured patch sizes.
 - `diff(before, after)` → `{ kind: 'same' }`, `{ kind: 'patches', patches }` (one, or two when a collection under a plain object changed order) or `{ kind: 'full' }`.
 - `applyMergePatch(before, patch)` → the next encoding, one patch at a time; SQLite's `json_patch` gives the same result.
 - Both exported from `@lumenize/structured-clone`.
@@ -134,7 +136,7 @@ If the tree does keep history, Larry's refinement of Option B (2026-11-16) makes
 3. Fanout: send `{ patch, fromETag, toETag }` to every subscribed client.
 4. If a subscriber's known ETag doesn't match `prev`'s ETag → send a full snapshot instead.
 
-**DAG normalization (shipped 2026-05-16, archive: [tasks/archive/nebula-dag-normalize.md](../archive/nebula-dag-normalize.md))** was the hard prerequisite for this work. Without it, the inline `parentIds[]` / `childIds[]` arrays would have forced whole-array replacement under merge-patch on every edge change — defeating the diff. With normalized `{ nodes, edges, permissions }`, adding a node is two key flips (one new node entry + one new edge entry), now that the encoding writes `OrgTreeState`'s Map and Set as objects.
+**DAG normalization (shipped 2026-05-16, archive: [tasks/archive/nebula-dag-normalize.md](nebula-dag-normalize.md))** was the hard prerequisite for this work. Without it, the inline `parentIds[]` / `childIds[]` arrays would have forced whole-array replacement under merge-patch on every edge change — defeating the diff. With normalized `{ nodes, edges, permissions }`, adding a node is two key flips (one new node entry + one new edge entry), now that the encoding writes `OrgTreeState`'s Map and Set as objects.
 
 ### Client-side (NebulaClient)
 
@@ -260,7 +262,7 @@ Estimated effort: ~150–300 LOC + tests. Phase-3-adjacent; Phase 3 code is fres
 
 - **Patch-history retention concrete N for resources.** Memory budget vs. cache hit rate.
 - **Subscriptions on resources** — do they use the same patch fanout as DAG, or stay read-only? If subscriptions land, the DAG and Resource paths converge.
-- **Permissions-only DAG changes** — produce a tiny patch, `{"permissions":{"object":{"<nodeId>":{"object":{"<sub>":"admin"}}}}}`. [archive/structured-clone-patches-small-and-exact.md](../archive/structured-clone-patches-small-and-exact.md) § *Build notes* records the measured size.
+- **Permissions-only DAG changes** — produce a tiny patch, `{"permissions":{"object":{"<nodeId>":{"object":{"<sub>":"admin"}}}}}`. [archive/structured-clone-patches-small-and-exact.md](structured-clone-patches-small-and-exact.md) § *Build notes* records the measured size.
 - **Patch generation cost** — measured: `diff` costs about 36 ms of CPU on a 10,000-node tree (§ *Applying and building a patch*). A push could skip `diff` by writing its patch from the mutation itself, since a moved node is one edge key removed and one added, at the price of OrgTree knowing the encoding's shape. Raised while writing up 2026-11-16, not yet discussed.
 - **Compression interaction** — WS `permessage-deflate` is on by default for `compatibility_date >= 2023-08-15` (verified via the workerd#4091 thread; Lumenize is at `2026-03-12`). Patches compress less aggressively than uniform snapshots; raw bytes matter slightly more here than for snapshots.
 
@@ -276,8 +278,8 @@ Phase A depends on `tasks/archive/nebula-dag-normalize.md` shipping first. Phase
 
 ## References
 
-- [tasks/archive/structured-clone-object-based-wire-format.md](../archive/structured-clone-object-based-wire-format.md) — design context for Phases 1+2 (the W4 wire format itself), shipped
-- [tasks/archive/nebula-dag-normalize.md](../archive/nebula-dag-normalize.md) — Phase 3, prerequisite for the DAG half of this work
-- [tasks/archive/nebula-frontend.md](../archive/nebula-frontend.md) — DAG-binding update strategies (Options 0–D); see Option D for the strategy this task implements
+- [tasks/archive/structured-clone-object-based-wire-format.md](structured-clone-object-based-wire-format.md) — design context for Phases 1+2 (the W4 wire format itself), shipped
+- [tasks/archive/nebula-dag-normalize.md](nebula-dag-normalize.md) — Phase 3, prerequisite for the DAG half of this work
+- [tasks/archive/nebula-frontend.md](nebula-frontend.md) — DAG-binding update strategies (Options 0–D); see Option D for the strategy this task implements
 - [RFC 7396](https://datatracker.ietf.org/doc/html/rfc7396) — JSON Merge Patch
 - [PR #11](https://github.com/lumenize/lumenize/pull/11) — W4 wire format ship
