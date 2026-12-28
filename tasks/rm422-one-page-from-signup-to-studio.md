@@ -1,6 +1,6 @@
 # One page takes a new person from their emailed link into Studio
 
-**Status:** Pass 1, reviewed once (2026-12-28), with Q3 to Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
+**Status:** Pass 1, reviewed once (2026-12-28), with Q4 to Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
 
 ## Conventions
 
@@ -20,6 +20,7 @@ A few words are kept apart throughout. A **name** is the friendly one, "Northwin
 - **G4. Account, App and Tenant are explained where each one first matters.** Signup explains an account and an app beside the fields for them. App settings explains a tenant beside the list of them. Today none is explained anywhere.
 - **G10. The wait for a new app's Studio host is a chance to dress it up.** While `crm.northwind-traders.lumenize.dev` is set up, Robin waits at `northwind-traders.lumenize.dev/setup/crm`, **the waiting page**, and can add a logo and a description. Robin can also leave them, and Studio opens by itself. Today the wait is a spinner and a count of seconds.
 - **G5. Someone already signed in can start another account without a second email.** Larry presses the plus on Home and gets the same page, with his email at the top and "Use a different email" beneath it. Either way he stays signed in everywhere else. Today he is asked to sign in again and mailed another link.
+- **G11. Someone who never asked for our email can tell us.** A stranger types Robin's email into the signup page. Robin presses "I didn't ask for this", in the email or at the top of the form, and we see it in our logs. Today the email says to ignore it, so nobody ever hears.
 
 *On Home:*
 
@@ -70,7 +71,8 @@ Each part that exists, and what becomes of it:
 - **`uploadPicture`, `saveAbout` and the profile save in `App.vue`: carried over.** An account's page already saves a picture, the account's own name, logo and description, and the person's Profile.
 - **`nameNewApp`: adapted.** It writes `{ name }` as an app's whole `_About`, so a logo saved with it would erase the name. It becomes a write that starts from what is stored.
 - **`claimUniverseWithTicket`: adapted.** It answers yes to anyone whose email holds any membership at the address, an invited one included. DI18 narrows that to an account the email founded.
-- **`/auth/magic-link`, the page an emailed link opens: Q3 decides.** It changes nothing until the person presses "Continue as robin@example.com", so that a mail scanner opening the link does not use it up.
+- **`/auth/magic-link`, the page an emailed link opens: adapted.** A sign-in link keeps its "Continue as robin@example.com" button, the one confirmation before it signs anyone in. A signup link goes straight to the form (DI22).
+- **`defaultMagicLinkHtml` in `auth-email-sender.ts`: adapted.** Its one text says "Sign in to Lumenize" to everyone, new people included. A signup link gets a text of its own, and both gain the line of DI23.
 - **`slugFromName`: carried over.** The Create an app dialog uses it, and stops rewriting the address once the person edits it. Signup gains the same behaviour.
 - **The signup ticket: adapted.** A link opened by an email with no membership issues a short-lived cookie, and `POST /auth/signup` spends it. It becomes the only way a new person signs up.
 - **`#convergePendingClaims` in `auth-registry.ts`: left behind.** It retires an email's other unaccepted accounts, and it looks only for ones that `claim-universe` sent a link for.
@@ -92,6 +94,7 @@ Each part that exists, and what becomes of it:
   - **One email signed in:** the form opens for it at once.
   - **Several signed in:** the page lists them, and the person picks one.
   - **"Use a different email"** goes back to the email field, with any signed-in emails listed above it. The new link's ticket replaces the old one. Nobody is logged out, and no open tab changes.
+- **DI22. A signup link opens straight onto the form.** As it loads, the page trades the link for a ticket and shows the form. "Create account" at the bottom is the confirmation, and nothing exists before it. Some mail systems open a link to check it, so the trade does not use the link up. The link works until an account is made with it, someone reports it, or its thirty minutes pass. Loading the page again works, because the ticket is in a cookie.
 - **DI3. The form has a part for the person, the account and the app, and each says what it is for.**
 
 | Part | Asked on this page | Offered during the wait (DI15) |
@@ -123,6 +126,11 @@ Everything on the page is required, so nothing on it needs marking. Each address
   - **The ticket has expired or was spent:** "Your account may already exist. Sign in to check, or ask for a new link."
   - **The person has as many apps as one person may own:** it says so before anything is written.
 - **DI20. Signing in and signing up link to each other.** The login page says "New here? Sign up", and the signup page says "Already signed up? Sign in". `/` with nobody signed in still leads to the login page.
+- **DI23. "I didn't ask for this" cancels the link and tells us.** It is in two places:
+  - **In the email,** where today's line becomes "If you didn't ask for this, you can ignore it, or tell us." The link opens a page with one button, so a mail system that opens links reports nothing.
+  - **At the top of the form,** beside the email, for someone who came from a link and is not signed in with that email.
+
+  Pressing it cancels every unused link and ticket for that email, invitations excepted, and thanks the person. It logs the email and when the link was asked for, at error level, so it shows in Workers Issues beside our other errors. Sign-in emails carry it too. An invitation does not, because it already names who sent it. Each of the two places has a server route of its own, since one proves itself with the link and the other with the ticket.
 
 ### The waiting page
 
@@ -190,12 +198,10 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 ## Open questions
 
-- **Q3. Does a signup link keep the press before the form?** The page a link opens shows "Continue as robin@example.com" today. The press is there because some mail systems open links to check them, and opening one must neither sign anyone in nor use the link up.
-  - **Drop it for a signup link (recommended).** The page trades the link for a ticket as it loads, and shows the form. That signs nobody in, and the link still works until an account is made with it or its thirty minutes pass. So a mail checker does no harm. Loading the page again works, because the ticket is in a cookie. A sign-in link keeps its press.
-  - **Keep it.** One more press, and nothing to change.
 - **Q4. How does signing in avoid an empty page?** Only someone whose one membership is a `.dev` workspace or a tenant can land on one.
-  - **Stop sending that person straight in, for now (recommended).** They see Home, and open the workspace from there. It only removes code. When published apps run for tenants, RM5 brings the question back.
-  - **Build DI10.** Each app's host gains a route that answers the platform host's pages, and signing in waits for it.
+  - **Build DI10 (recommended).** Home already asks an app's host whether it answers before it sends anyone there. This has the same request ask whether there is an app to show. It is what tenants' users need once published apps run for them.
+  - **Always stop at Home.** It only removes code, and an app's user then has one more press at every sign-in, until we build DI10 after all.
+  - **Leave it.** The empty page now has the avatar menu, so nobody is stuck, but it is still the first thing they see.
 - **Q5. Is the typed list of pages (G9, DI14) part of this build?** `/auth/signup` is in every list already, and the waiting page needs an entry in none.
   - **Give it a row of its own, after the first invite (recommended).** RM32 and RM39 each rebuild half of it, so it is better designed with them. DI13 stays here.
   - **Keep it here.** Mesh's router cannot read a list kept in Nebula, so this has to settle first which of them owns it.
@@ -222,3 +228,5 @@ Everything on the page is required, so nothing on it needs marking. Each address
 | D14 | **The waiting page is on the account's host, and every new app uses it** (Claude, 2026-12-28). | On the platform host: a page there has no token, so each part would need a new route to save it. For signup alone: "+ App" has the same wait, and would keep the spinner. |
 | D15 | **The waiting page offers what is still empty** (Claude, 2026-12-28). | One list after signup and another after "+ App": the URL is the same for both, so a page loaded again could not tell which to show. |
 | D16 | **Someone signed in starts another account with the email they are using, or picks "Use a different email"** (Larry, 2026-12-28; was Q2). It is built now and not left for later. | Everyone giving an email again: one more email for each account. Taking the session on the signup route itself: a route answers one credential (`security.md`), and it would need a rule for which proof wins. |
+| D17 | **A signup link opens straight onto the form** (Larry, 2026-12-28; was Q3). | Keeping the "Continue as" button first: it leads only to the form, so there is nothing yet to confirm or to back out of. |
+| D18 | **"I didn't ask for this" is on the form and in the email, and we log each report** (Larry, 2026-12-28). | Relying on "you can safely ignore this email": we would never learn that someone is doing it. Keeping the network address each request came from, to say who did it: data about everyone who signs in, for a problem no report has shown yet. |
