@@ -1,6 +1,6 @@
 # An app reaches the outside world through a thin substrate, and Studio's agent writes each integration
 
-**Status (2026-12-19):** the starting point for rows RM3, RM367, RM368, RM369 and RM370 of [roadmap-later.md](roadmap-later.md), which Larry split this file into that day. Each row's task file takes from it what is still true, and this file goes once the last of them has. It was written in June, before the Galaxy collapse, ADR-021's hosts and RM30, whose Dynamic Worker sandbox now carries most of Phase 2. The status it was written with follows.
+**Status (2026-12-19):** the starting point for rows RM3 and RM367 to RM370 of [roadmap-later.md](roadmap-later.md), which Larry split this file into that day. Each row's task file takes from it what is still true, and this file goes once the last of them has. It was written in June, before the Galaxy collapse, ADR-021's hosts and RM30, whose Dynamic Worker sandbox now carries most of Phase 2. The status it was written with follows.
 
 **Status as written**: Design + phased build plan — **reactive on demand** (no longer "do not build"): Larry expects first pre-alpha users to ask for outside-world capabilities (one wants `fetch`, another email). Pick up per user demand, but **gated on a `/review-task` pass** (the Open forks below must close first) + the in-flight Studio/branch work settling (several phases touch `star.ts`). Spikes proven + mutation-checked (2026-06-17); not yet `/review-task`'d or built. Parent index: [`roadmap-later.md`](roadmap-later.md).
 

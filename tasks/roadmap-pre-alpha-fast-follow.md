@@ -36,7 +36,7 @@
 Some of this file's items left it on 2026-12-05, and others on 2026-12-28 (Larry). An item keeps its number and its name where it went:
 
 - **In [roadmap-later.md](roadmap-later.md):** each item there starts when something calls for it, such as a user who asks.
-  - Left on 2026-12-05: RM6, RM10, RM14, RM16, and RM26 to RM28.
+  - Left on 2026-12-05: RM6, RM10, RM14, RM16 and RM26 to RM28.
   - Left on 2026-12-28: RM3, RM25, RM367 to RM370, RM377 and RM403.
 - **In [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md):** the checklist for that release. It waits for this file and not for `roadmap-later.md`.
 - **In [roadmap-pre-alpha.md](roadmap-pre-alpha.md):** RM1, media storage, moved on 2026-12-19, since Jennifer is ready to start Gigi Kaizen and an `Entry` in it needs a photo. RM24, anonymous visitors, moved there the same day and came back the same day: see § *RM24: Anonymous visitors read what anyone may*.
