@@ -245,7 +245,7 @@ store.lmz.toasts.push({ message: 'Saved.', color: 'success', timeoutMs: 3000 });
 
 **A connection that keeps dropping adds one toast**, from the third batch in a row it cut off: *"Your connection keeps dropping. Recent changes are not saved yet."* The page's writes wait while a batch runs, so they are sent only once one lands, and the toast goes then. A stop refuses them, and the toast goes then too. A page adds no toast of its own for it.
 
-`src/main.ts` installs `createLumenizeUi({ store })` from `@lumenize/ui`, which shows the list in daisyUI's `toast` container. It also turns an error the page throws into a toast that offers a reload, and logs the error with `console.error`. `src/style.css` holds an `@source` line for the package, so Tailwind finds the classes the list writes. Keep both lines.
+`src/main.ts` installs `createLumenizeUi({ store })` from `@lumenize/ui`, which shows the list in daisyUI's `toast` container. It also turns an error the page throws into a toast that offers a reload, and logs the error with `console.error`. Keep that line. The build adds the classes the list writes to the app's CSS.
 
 ## Modal
 
@@ -367,6 +367,8 @@ Every page answers with a `Content-Security-Policy` the platform sets. The app's
 - **Script, styles, pictures and fonts load from the page's own host.** Whatever is in the app's source is served there.
 - **Google Fonts is allowed by name:** a stylesheet from `fonts.googleapis.com`, and the font files from `fonts.gstatic.com`.
 - **Every other host is refused**, for a script, a stylesheet, a picture, a frame or a `fetch`. Inline `<script>` and `<style>` blocks and `style="…"` attributes are refused too, so write classes. A bound `:style` still works, since Vue sets it from script: use it for a value only known at run time, such as a width in percent.
+
+The build loads Tailwind and daisyUI ahead of `src/style.css`, so that file holds only the app's own theme, typefaces and CSS.
 
 A web font is loaded once in `index.html` and named once in `src/style.css`, so it is part of the theme and no element carries it:
 

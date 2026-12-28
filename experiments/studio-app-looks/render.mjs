@@ -6,7 +6,7 @@
 // `@lumenize/ui` are stand-ins: a store that answers with made-up values for the types in the app's own
 // ontology, and a plain chat box. So this shows the look, and proves nothing about whether an app works.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, cpSync, rmSync } from 'node:fs';
-import { build } from 'vite';
+import { build, loadConfigFromFile } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import Icons from 'unplugin-icons/vite';
 import tailwindcss from '@tailwindcss/vite';
@@ -36,6 +36,8 @@ export const client = { claims: { sub: 'me', profileId: 'p' }, resources: { perm
 export const ready = Promise.resolve();`;
 const CHAT = `<script setup lang="ts">defineProps<{ chat?: string }>(); defineEmits(['update:chat']);</script>
 <template><section class="flex h-full min-h-80 w-full flex-col gap-2 p-2"><h2 class="font-semibold">Assistant</h2><div class="flex-1"><div class="chat chat-start"><div class="chat-bubble">Hello. Ask me about this app.</div></div></div><textarea class="textarea w-full" placeholder="Write a message"></textarea></section></template>`;
+// The lines the build adds ahead of an app's `src/style.css`.
+const APP_STYLES = (await loadConfigFromFile({ command: 'build', mode: 'production' }, `${SCAFFOLD}/vite.config.ts`)).config.plugins.find((p) => p.name === 'lumenize-app-styles');
 async function site(name) {
   const dir = `${SITES}${name}/`; rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
   cpSync(SCAFFOLD, dir, { recursive: true }); cpSync(APPS + name, dir, { recursive: true });
@@ -43,7 +45,7 @@ async function site(name) {
   writeFileSync(`${dir}src/AppChat.vue`, CHAT);
   writeFileSync(`${dir}src/ui.ts`, `export { default as AppChat } from './AppChat.vue'; const None = { render: () => null }; export { default as Modal } from './AppChat.vue'; export const FileImage = None, FileLink = None; export const createLumenizeUi = () => ({ install() {} }); export const loadFileImages = async () => {};`);
   await build({ root: dir, base: './', logLevel: 'error', configFile: false, build: { outDir: `${dir}out`, emptyOutDir: true, minify: false },
-    resolve: { alias: { '@lumenize/ui': `${dir}src/ui.ts` } }, plugins: [swc.vite({ tsconfigFile: false, include: /\.ts$/, exclude: [], jsc: { parser: { syntax: 'typescript', decorators: true }, transform: { decoratorVersion: '2022-03' }, target: 'es2022' } }), vue({ features: { vapor: true } }), Icons({ compiler: 'vue-vapor' }), tailwindcss()] });
+    resolve: { alias: { '@lumenize/ui': `${dir}src/ui.ts` } }, plugins: [APP_STYLES, swc.vite({ tsconfigFile: false, include: /\.ts$/, exclude: [], jsc: { parser: { syntax: 'typescript', decorators: true }, transform: { decoratorVersion: '2022-03' }, target: 'es2022' } }), vue({ features: { vapor: true } }), Icons({ compiler: 'vue-vapor' }), tailwindcss()] });
 }
 const failed = {}; let next = 0;
 await Promise.all([0, 1, 2, 3].map(async () => { while (next < names.length) { const n = names[next++]; await site(n).catch((e) => { failed[n] = e.message.slice(0, 200); }); } }));

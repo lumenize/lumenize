@@ -118,16 +118,14 @@ The pages were static, and the request held real data. The daisyUI ones were als
 
 **Nothing asks a real turn for a look, and that is what flattens it.** On 2026-12-28 Studio's real prompt was sent 62 times for a new app, with one thing changed at a time ([RESULTS.md](../experiments/studio-app-looks/RESULTS.md)):
 
-- **As the prompt is today,** none of 10 apps set a color or a typeface. Cutting the long part on data changed nothing, and neither did cutting the rule that ties a theme to the user's wish.
+- **As the prompt was,** none of 10 apps set a color or a typeface. Cutting the long part on data changed nothing, and neither did cutting the rule that ties a theme to the user's wish.
 - **With one paragraph that asks the first build to choose a look,** all 10 did. They also all looked alike, with a cream page under Fraunces headings.
 - **With colors asked for from the app's own subject,** all 12 did, and they looked different from each other.
 - **Of those 22 styled apps, 3 lost part of their styling.** The model removed the lines of `src/style.css` that load Tailwind or daisyUI while it added its theme.
 
-**Then, for the apps** (proposed, Claude):
+**The first build now chooses a look** (built 2026-12-28). `apps/nebula/platform/AGENTS.md` asks for it, with colors from the app's own subject. The build adds the lines that load Tailwind and daisyUI, so no edit to `src/style.css` can remove them. It no longer loads daisyUI's stock dark theme, which replaced an app's own colors on a computer set to dark mode. On the new guidance 12 replayed first builds each had a look, and so did a real one in Studio.
 
-- **That paragraph goes in `apps/nebula/platform/AGENTS.md`,** in the wording the experiment calls `varied`. The look goes in the theme, so the user-developer can change it with a sentence.
-- **The lines that load Tailwind and daisyUI move out of the file the model edits.** Then no edit to the theme can remove them.
-- **`AppChat` and the rest of `@lumenize/ui` look finished in any theme,** a dark one included, since every app carries them.
+**What is left for the apps** (proposed, Claude): `AppChat` and the rest of `@lumenize/ui` look finished in any theme, a dark one included, since every app carries them. In that real build the agent's chat sat in a thin strip along the bottom of the page.
 
 **And for Studio** (proposed, Claude): fill in the theme block in `apps/nebula-studio-ui/src/style.css`, then rework the sizes, spacing and chat in its markup. RM422 changed the sign-up and Home pages first.
 

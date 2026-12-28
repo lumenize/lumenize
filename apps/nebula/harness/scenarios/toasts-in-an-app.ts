@@ -362,8 +362,8 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(new URL(page.url()).searchParams.get('deal'), null, 'Escape must take ?deal out of the URL');
     });
 
-    // Mutation: drop `@source` from the seed's `style.css` → the built CSS holds neither class.
-    // This is the app's second build, so the seed's `@source not "../dist"` is what keeps the
+    // Mutation: drop `@source` from the image's `vite.config.ts` → the built CSS holds neither class.
+    // This is the app's second build, so the build's `@source not "../dist"` is what keeps the
     // first build's bundle from supplying them.
     await limb('the built app\'s CSS holds the toast list\'s classes', async () => {
       // The CSS the page loaded, read in the page: it names its assets relative to the `<base>`
