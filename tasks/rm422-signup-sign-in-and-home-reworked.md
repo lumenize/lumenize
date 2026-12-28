@@ -95,7 +95,7 @@ Each part that exists, and what becomes of it:
 - **DI24. With no proof, the page says this:**
   - **Heading:** "Build the app you wish existed"
   - **Below it:** "You just need a good idea. No coding or tech experience required. Describe what you want, and Lumenize builds it with you, with security built in."
-  - **Under the email field:** "Use an email you'll keep. If it's an employer's and you leave, you could lose access to what you build. You can invite your work address later."  <!-- That doesn't work for enterprise account users but they will generally create a Galaxy, not a Universe (I know we don't support that yet, but we will have to. We may need a new Registry level grant type for just founding Galaxies on Universes.). I know that's all later but I don't want to risk this being left in, so let's reword this to just say "Use an email you own". If someone loses access, we'll provide a support ticket way for them to prove it isn't owned by their employer. -->
+  - **Under the email field:** "Use an email you own."
 - **DI2. The proof is a signup ticket, and nothing else.** A ticket is a cookie that proves one email. It can found a new account, and it never opens one that already exists. A person gets one:
   - **From a signup link,** the one the signup page emails. It gives a ticket even when the email already has memberships, and it signs nobody in. Suppose larry@ and larry2@ both belong to `acme`. Signing larry2@ in would make larry@'s open tabs act as larry2@ (row RM301 of [roadmap-backlog.md](roadmap-backlog.md)).
   - **From a session.** Someone already signed in trades that session for a ticket, through a route of its own. The request names the membership, as Home's Accept does. The answer names the email it proved. A membership not yet accepted will do, since its cookie also came from a link to that mailbox.
@@ -106,7 +106,7 @@ Each part that exists, and what becomes of it:
   - **The page itself reads the ticket first.** With no ticket and one email signed in, it trades that session at once. With several, it lists them, and the person picks one.
   - **"Use a different email"** drops the ticket and goes back to the email field, with any signed-in emails listed above it. Nobody is logged out, and no open tab changes.
   - **The form sends the email it shows,** and the server refuses if the ticket is for another. Without that, a second link opened in another tab would switch whose account the first tab founds.
-  - **An email with no account of its own yet:** the form shows DI24's three lines above it. Someone invited to an app is already signed in when they press "New account", often with a work address, and may never have been told what Lumenize is.
+  - **An email with no account of its own yet:** the form shows DI24's heading and the lines below it. Someone invited to an app is already signed in when they press "New account", often with a work address, and may never have been told what Lumenize is.
 - **DI22. A signup link opens straight onto the form.** Robin's is `/auth/signup?token=…`.
   - **What opening it does:** the page drops the token from the address bar, trades it for a ticket and shows the form. The trade writes only the ticket. The email counts as proved when the account is made.
   - **What confirms:** "Create account" at the bottom. No account exists before it.
@@ -234,6 +234,8 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 - ⚠️ Design consideration: an app's own signup for its tenants (row RM267 of [roadmap-backlog.md](roadmap-backlog.md)) can take the same shape, which is email first, then one page with a ticket.
 - ⚠️ Design consideration: an adopter of Mesh may set other labels than Account, App and Tenant ([roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md)). DI8's explanations then change with the labels, so they belong beside each other in the code.
+- ⚠️ Design consideration: a person in an enterprise will usually make an app inside their company's account, and no account of their own. Nothing today lets an account say "this person may make apps here" without making them its admin. The Registry may need a grant for that. DI24's line about emails says nothing that would be wrong for them.
+- ⚠️ Design consideration: someone who loses the email their account hangs on will need a way back in, by showing us that the account is theirs and not their employer's. That is a support matter, and nothing here builds it.
 - ⚠️ Design consideration: nobody can leave an app they were invited to, or be removed from one (row RM423 of [roadmap-backlog.md](roadmap-backlog.md)). Home would be where a person does it.
 
 ## Open questions
