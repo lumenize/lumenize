@@ -25,7 +25,7 @@
 |---|---|---|---|---|
 | RM422 | **Signing up, signing in and Home are reworked** — one page asks for the names and addresses of an account and its first app, and pictures and descriptions are offered while the app is set up. Signing in never leads to an empty page, and a second account needs no second email | [rm422-signup-sign-in-and-home-reworked.md](rm422-signup-sign-in-and-home-reworked.md) | Reviewed, ready to build | data |
 | RM6 | **Studio's agent answers only the posts meant for it** — today it answers every post, even one that Jennifer writes to Austen | § *RM6: Studio's agent answers only the posts meant for it* | None: its section is the spec | deploy |
-| RM434 | **Studio and the apps it builds look good** — Studio wears beige and daisyUI's stock indigo, and an app it builds is black text on white. The site shows illustrations because neither was fit to show | § *RM434: Studio and the apps it builds look good* | None yet: Larry picks Studio's look first | deploy |
+| RM434 | **Studio and the apps it builds look good** — Studio wears beige and daisyUI's stock indigo, and an app it builds is black text on white. The site shows illustrations because neither was fit to show | § *RM434: Studio and the apps it builds look good* | None yet: Larry picks Studio's look from mock-ups first | deploy |
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
@@ -132,12 +132,15 @@ Send the model a real turn's prompt, then the same prompt with one of these chan
 
 **And for Studio** (proposed, Claude): fill in the theme block in `apps/nebula-studio-ui/src/style.css`, then rework the sizes, spacing and chat in its markup. RM422 is changing the sign-up and Home pages, so this follows it.
 
+**Studio is bold, and what an app's own users see of ours is plain** (Larry, 2026-12-28). Studio is seen only by the people building, so it can be as bold as the site. Login and Profile management also show up in the daily use of a finished app, beside a look its user-developer chose. Those pages stay plain, so they clash with nothing.
+
 **What is open:**
 
-- **Which look Studio wears.** The site is Poster: orange, very large type and heavy outlines. [ADR-020](../docs/adr/020-one-theme-per-surface.md) wants our own pages neutral, because an app's users meet our login and Profile pages beside a palette we did not choose. Studio itself is seen only by the people building. Larry picks from mock-ups.
+- **Which bold look Studio wears.** Larry picks from mock-ups.
+- **Whether a plain page wears the app's own theme.** It would match the app better, but Larry calls it risky (2026-12-28). A user-developer's CSS would then style the login page, on the host that holds everyone's sessions. Taking only the theme's color values might be safe enough.
 - **Whether the agent sees a picture of its page.** Today it reads a page through code it runs there, so it cannot tell that one looks bare.
 
-**What it changes in our guidance.** `.claude/rules/ui-theming.md` and ADR-020 both say that the design work is deferred. This item ends that.
+**What it changes in our guidance.** `.claude/rules/ui-theming.md` and ADR-020 both say that the design work is deferred. This item ends that. ADR-020 also gives all of our pages one theme, and the decision above needs two.
 
 ## RM50: The wipe
 
