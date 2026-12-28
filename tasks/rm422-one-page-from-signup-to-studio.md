@@ -1,6 +1,6 @@
 # One page takes a new person from their emailed link into Studio
 
-**Status:** Pass 1, reviewed once (2026-12-28), with Q5 to Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
+**Status:** Pass 1, reviewed once (2026-12-28), with Q6 and Q7 waiting for Larry. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages. No phases are written yet.
 
 ## Conventions
 
@@ -57,7 +57,8 @@ The next sections say what stays, and then the design.
 - **RM272, in the same file,** would ask during the wait what the app should do, and open Studio's chat with the answer. It stays open, and the waiting page is now its place.
 - **RM278, in the same file,** would let one person hold several emails. Until then a different email is a different person to us, with a Profile of its own, and Home shows the two as separate groups.
 - **RM199, in the same file,** holds where Home sends each kind of person. DI10 and DI11 settle parts of it, so its text is corrected when this is built.
-- **RM300, in the same file,** says a claim made without a token records nothing. This removes one of its two cases, `claim-universe`, and leaves `claim-star`.
+- **RM39, in [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md),** lets an adopter of Mesh serve its own pages at these addresses. It can start from DI14's list.
+- **RM300, in [roadmap-backlog.md](roadmap-backlog.md),** says a claim made without a token records nothing. This removes one of its two cases, `claim-universe`, and leaves `claim-star`.
 - **RM13, in the same file,** says a founder always passes a card that asks for a nickname. That stops being true, and DI5 says what asks instead.
 - **Text this makes stale,** corrected by the build that removes `claim-universe`: rows RM123, RM267 and RM283, `on-hold/turnstile-on-in-prod.md`, the account of the first invites in [roadmap-pre-alpha.md](roadmap-pre-alpha.md), `docs/vision/auth.md` and `website/docs/nebula/auth-flows.md`.
 - **RM4 and RM5, in [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md),** give a tenant's own copy of an app something to show. Until then a tenant's host always answers no to DI10's question, and that build makes it answer yes.
@@ -170,7 +171,12 @@ Everything on the page is required, so nothing on it needs marking. Each address
 ### Pages and links
 
 - **DI13. A page is a path, and a query flag never stands for a page.** It may open a dialog over one, and the page you came from still shows behind it. `?profile`, `?about`, `?app`, `?transcript` and an account page's `?create` all follow this today. A query may also carry a value, such as `return_to` or the open tab.
-- **DI14. One typed list declares every page of ours**, those on the platform host and the waiting page on an account's. The Worker's routes, the dev server's and each app's screens are all built from it. A page with no screen does not compile. The functions that spell a link take a declared page and a declared dialog, not any string.
+- **DI14. One typed list declares every page on the platform host, and Mesh owns it.** Mesh's router serves those pages, and Studio's code already imports from Mesh.
+  - **What an entry looks like:** `signup: '/auth/signup'`.
+  - **Who reads it:** the Worker's routes, the dev server's, and the table that gives each page its screen. A page with no screen does not compile.
+  - **Links:** the functions that spell a link take a declared page and a declared dialog, not any string. `platformUrl('signup')` compiles, and `platformUrl('/auth/login?create')` does not.
+  - **Pages on an account's or app's host** are Nebula's, the waiting page among them. Nebula declares those in the same form, and the same functions take them.
+  - **It is built first,** so that the new pages are added through it and the old ones leave through it.
 
 ### Claims to check
 
@@ -202,9 +208,6 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 ## Open questions
 
-- **Q5. Is the typed list of pages (G9, DI14) part of this build?** `/auth/signup` is in every list already, and the waiting page needs an entry in none.
-  - **Give it a row of its own, after the first invite (recommended).** RM32 and RM39 each rebuild half of it, so it is better designed with them. DI13 stays here.
-  - **Keep it here.** Mesh's router cannot read a list kept in Nebula, so this has to settle first which of them owns it.
 - **Q6. What do ADR-012 and `auth.md` say an acceptance is?** Larry reads the words before they change.
 - **Q7. The words on the pages.** The first page's few sentences on what Lumenize is for, DI8, DI15's opening line, the warning `auth.md` promises at signup about using an email you will keep, and where "Built with Lumenize" goes.
 
@@ -230,3 +233,4 @@ Everything on the page is required, so nothing on it needs marking. Each address
 | D16 | **Someone signed in starts another account with the email they are using, or picks "Use a different email"** (Larry, 2026-12-28; was Q2). It is built now and not left for later. | Everyone giving an email again: one more email for each account. Taking the session on the signup route itself: a route answers one credential (`security.md`), and it would need a rule for which proof wins. |
 | D17 | **A signup link opens straight onto the form** (Larry, 2026-12-28; was Q3). | Keeping the "Continue as" button first: it leads only to the form, so there is nothing yet to confirm or to back out of. |
 | D18 | **"I didn't ask for this" is on the form and in the email, and we log each report** (Larry, 2026-12-28). | Relying on "you can safely ignore this email": we would never learn that someone is doing it. Keeping the network address each request came from, to say who did it: data about everyone who signs in, for a problem no report has shown yet. |
+| D19 | **The typed list of pages is the first step of this build, and Mesh owns it** (Larry, 2026-12-28; was Q5). | After the first invite: this build adds and removes pages, so it would edit the old lists and a later one would redo that. Nebula owning it: Mesh's router serves the pages, and Mesh cannot import from Nebula. |
