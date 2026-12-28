@@ -17,7 +17,7 @@ The first five versions ran five times on each of two requests, a wishlist and a
 
 - **`ask` made every app look the same.** All ten have a cream page and Fraunces headings (`wishlist.png`, `papers.png`).
 - **`varied` fixed that.** It told the model to name three things from the app's world and take the colors from them, and it named the cream page with Fraunces as what to avoid. None of its twelve apps uses Fraunces. Their looks run from a dark climbing log to a pale green ledger (`varied.png`).
-- **Three of those 22 styled apps lost part of their styling.** While adding its theme, the model removed lines from the top of `src/style.css`. `ask-wishlist-0` and `varied-chores-2` lost both Tailwind and daisyUI, and `varied-papers-1` lost daisyUI. None of the 40 other apps in the table did, since almost none edited the file.
+- **Three of those 22 styled apps lost part of their styling.** While adding its theme, the model removed lines from the top of `src/style.css`. `ask-wishlist-0` and `varied-chores-2` lost both Tailwind and daisyUI, and `varied-papers-1` lost daisyUI. None of the 39 other apps in the table did, since almost none edited the file.
 - **It took no more work.** The median turn made 24 calls with `ask` and 28 with `varied`, against 25 today.
 
 ## What this cannot see

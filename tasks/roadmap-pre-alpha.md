@@ -117,7 +117,7 @@ Where each thing that waits is tracked:
 
 The pages were static, and the request held real data. The daisyUI ones were also told how a page sets a theme. So the test clears daisyUI and the styling rules.
 
-**Nothing asks a real turn for a look, and that is what flattens it.** On 2026-12-28 Studio's real prompt built a new app 62 times, with one thing changed at a time ([RESULTS.md](../experiments/studio-app-looks/RESULTS.md)):
+**Nothing asks a real turn for a look, and that is what flattens it.** On 2026-12-28 Studio's real prompt was sent 62 times for a new app, with one thing changed at a time ([RESULTS.md](../experiments/studio-app-looks/RESULTS.md)):
 
 - **As the prompt is today,** none of 10 apps set a color or a typeface. Cutting the long part on data changed nothing, and neither did cutting the rule that ties a theme to the user's wish.
 - **With one paragraph that asks the first build to choose a look,** all 10 did. They also all looked alike, with a cream page under Fraunces headings.
