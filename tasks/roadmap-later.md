@@ -28,8 +28,7 @@ The order below is by subject. Only a *needs* says that one item comes before an
 | | RM402 Studio's agent speaks first in its own chat | Nothing holds it back |
 | | RM405 The chat draws charts and richer layouts of data | People ask for a view the agent can only describe, after RM397 of fast-follow |
 | | RM26 A long chat is compacted | A chat nears the model's context |
-| Checking an app | RM10 Studio drives the preview | Personas and the preview's error channel leave a gap |
-| | RM25 The build checks templates | A preview breaks on a template mistake |
+| Checking an app | RM25 The build checks templates | A preview breaks on a template mistake |
 | | RM403 An app has tests that run by themselves | A change breaks something that worked, and a person finds it |
 | The platform and its data | RM27 Retiring the code that writes an old platform shape | A platform type must drop, rename or retype a field |
 | | RM14 A change travels as a merge patch, not a full value | A full resend costs something a user notices |
@@ -331,34 +330,6 @@ const { respond } = await env.AI.run('typesafe/jev', {
 - **What a turn does today when the thread passes the model's context.** `studioMessages` in `studio-agent.ts` has no history budget, and what the model call answers then has not been checked (2026-11-24).
 - **What it retires.** `#thread()` reads a page at a time once the summary stands in for older posts, and the exception goes.
 - **Whether Studio's thread still holds every post,** or shows the summary with older posts read on request.
-
-## RM10: Studio drives the preview — the model exercises the app it just wrote
-
-**Goal:** the model runs the app it just wrote, clicking and reading it, to check its own work. Larry, 2026-09-09: *"The LLM is eventually going to need to drive actual `.dev` Star usage at some point to check its own work."* Today its whole self-check is one `build`, whose steps are the ontology, an advisory type check, the container and the preview. It has never run the app, so it cannot see whether a button works, data loads or a denial renders.
-
-**Trigger: not until both cheaper answers have shipped and a gap remains.** Most of the motive is answered more cheaply:
-
-- **Does the permission model behave?** Personas answer it through the data plane, with no work on the page.
-- **Why is the screen blank?** The preview's error channel answers it ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *Shipped*, the RM23 line): code the model runs in a tab reads the page's recent log, which probably answers "blank" better than a click driver.
-
-If the model still cannot close a loop it should, real turns will by then say what it needs to address on the page.
-
-**The topology has to be re-derived first.** The research below assumed a preview on Studio's own origin, where Studio's page reaches the frame's document through `iframe.contentDocument` and nothing is injected into the app. Since 2026-10-04 the preview runs on the dev Star's own host ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md)), so Studio cannot reach it. The engine would have to run inside the preview page, shipped with the scaffold, with the mesh carrying commands where Chrome's DevTools protocol would. The model wrote the app it would be driving, so that is a trust surface, not merely a capability.
-
-**Buy the engine, don't build it.** Playwright's selector engine addresses an element as `role=button, name="Add todo"`, the notation the model knows from training.
-
-- **`@vitest/browser`'s `./locators` packages it for use in a page**, MIT, and is already a transitive devDependency. Its `getBy*` queries and `filter` and `nth` run synchronously in the page; its actions, such as `click` and `fill`, hand off to Playwright, which a page does not have. It also exports `convertElementToCssSelector`, which turns an element into a stable selector.
-- **Take the engine, not `@vitest/browser`.** That module imports the vitest runner's browser context and pins vitest exactly, which would make a vitest bump a product change. `ivya` is the same engine published on its own, and the likely buy; its license, size and pins need a spike.
-
-**What is not free:**
-
-- **Actions.** Hand-rolled dispatch, or `@testing-library/user-event` (MIT), since a naive `.click()` misses focus and pointer events and ignores `disabled`.
-- **Knowing the app has settled.** `@testing-library/dom`'s `waitFor`, which polls with a MutationObserver.
-- **Screenshots.** Page script cannot rasterize a document, so this needs `snapdom`, `modern-screenshot` or `html2canvas` (all MIT), which approximate. Decide first whether "blank screen" can be answered from structure alone.
-- **The glue:** the mesh continuation, the loop tool and its guard, and the policy on what the model may address.
-- **Not axe-core**, whose MPL-2.0 license is not on `workflow.md`'s permissive list.
-
-Every dependency here needs Larry's approval. Selector generation in the style of `@medv/finder` is well under 1,000 lines, so it is copied with attribution rather than installed. All of it would ship in the preview's bundle rather than the Worker's, and whether it ships only on `.dev` is part of the re-derivation.
 
 ## RM25: The build checks templates
 
