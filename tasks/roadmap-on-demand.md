@@ -1,8 +1,8 @@
-# Nebula: Later
+# Nebula: On Demand
 
-**What this file is.** The items we mean to build after [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). Each has a goal, and something that starts it. An item gets a task file of its own, drafted with `/write-task`, when it goes active. When it is built it leaves this file, and its archived task file records it.
+**What this file is.** The items we mean to build, each when something calls for it. [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) holds what is next, and comes before this file. Each item here has a goal, and something that starts it. An item gets a task file of its own, drafted with `/write-task`, when it goes active. When it is built it leaves this file, and its archived task file records it.
 
-**Later or backlog.** An item belongs here when we mean to build it and can say what would start it. A small task, or an idea we may never build, belongs in [roadmap-backlog.md](roadmap-backlog.md).
+**On demand or backlog.** An item belongs here when we mean to build it and can say what would start it. A small task, or an idea we may never build, belongs in [roadmap-backlog.md](roadmap-backlog.md).
 
 **Where the items came from.** On 2026-12-28 this file replaced `roadmap-agent-generalization.md` and `roadmap-after-agent-generalization.md` (Larry), which archived files still name. The core that Studio's agent and an app's agent share had shipped with RM29 and RM401, so neither name described an order any more. Fast-follow's items that wait for a user to ask came here the same day.
 

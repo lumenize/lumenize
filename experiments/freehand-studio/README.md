@@ -1,6 +1,6 @@
 # Freehand-shaped Studio loop: brief for an unattended cloud experiment
 
-**What this experiment asks.** Does Studio's loop build apps better or more cheaply when the model gets one code tool, a short prompt and a meter, instead of a tool per operation? And does that make Opus 5.5 or an OpenAI model affordable enough to replace DeepSeek V4.1 Flash as Studio's default? `tasks/roadmap-later.md` § *RM30* holds the background: what the Freehand paper measured, what it means for code mode, and the open questions. Read that section first.
+**What this experiment asks.** Does Studio's loop build apps better or more cheaply when the model gets one code tool, a short prompt and a meter, instead of a tool per operation? And does that make Opus 5.5 or an OpenAI model affordable enough to replace DeepSeek V4.1 Flash as Studio's default? `tasks/roadmap-on-demand.md` § *RM30* holds the background: what the Freehand paper measured, what it means for code mode, and the open questions. Read that section first.
 
 **Who runs it.** A cloud session, unattended, on a branch of its own. Larry reads the result. He is not to be asked anything except at the stops named in § *When to come back*.
 

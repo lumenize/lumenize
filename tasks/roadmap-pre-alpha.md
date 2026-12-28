@@ -58,7 +58,7 @@
 Where each thing that waits is tracked:
 
 - **Publishing, and photos and font files that ship with the app:** RM4, RM5 and RM321 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
-- **An AI that speaks first**, such as one that brings a memory back at the right season: an app's agent may speak first in a chat that has gone quiet (RM29). One that speaks at a time it chose is RM396 in [roadmap-later.md](roadmap-later.md).
+- **An AI that speaks first**, such as one that brings a memory back at the right season: an app's agent may speak first in a chat that has gone quiet (RM29). One that speaks at a time it chose is RM396 in [roadmap-on-demand.md](roadmap-on-demand.md).
 - **The app's agent is something a person chooses in her app** (Jennifer and Larry, 2026-12-23). A "Chat with Gigi" button opens the chat, and it comes as her last slice. Everything else works without it. That is in [jmaccherone/gigikaizen#4](https://github.com/jmaccherone/gigikaizen/pull/4), which waits on her.
 - **Trying the app at phone size:** RM365, which shipped 2026-12-20. A photo from a real phone's camera was checked by hand as RM388, which shipped 2026-12-26.
 - **Inheriting an almanac**, a copy of its entries into other people's Stars: RM366 in fast-follow. Jennifer asked on 2026-12-19 that it be built in from the start. It cannot matter before RM5, since every persona of a `.dev` Star is in one Star (Larry, 2026-12-19).
@@ -123,7 +123,7 @@ After pre-alpha ships (Larry, 2026-09-02). Reviewing is not ratifying, and no AD
 
 - **Pre-alpha, this file:** user-developers build data-bound multi-user apps, which they and we evaluate through personas. There is no real third-party end-user signup and no migration testing, since users have the wipe.
 - **Alpha:** the publish path for real use, plus data migration. Writing migration code is easy. Testing it is the hard part, and probably needs Star branching (`tasks/icebox/branches.md`).
-- **Beta:** automated testing, to near production-ready. RM403 and RM428 of [roadmap-later.md](roadmap-later.md) start it. Then production.
+- **Beta:** automated testing, to near production-ready. RM403 and RM428 of [roadmap-on-demand.md](roadmap-on-demand.md) start it. Then production.
 
 **The turn record is where involvement and feedback meet.** Every turn is stored from the first one. Involvement runs through the wipe (RM50) to the first invite, which waits on RM47 reading a turn back from production. Feedback reads the same record, in RM47 and in fast-follow RM19.
 
@@ -153,7 +153,7 @@ The code is the authority for each of these, so do not re-derive them.
 ## Links
 
 - **Engine design**, reference only: `tasks/reference/agentic-engine-design.md`. Dev and publish flows: `tasks/reference/dev-flows.md`.
-- **Fast-follow**, picked up on demand after the core: [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), where each item carries its own trigger. [roadmap-later.md](roadmap-later.md) holds what we mean to build after it. Outside-world connectivity has its own design file, [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md).
+- **Fast-follow**, picked up on demand after the core: [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), where each item carries its own trigger. [roadmap-on-demand.md](roadmap-on-demand.md) holds what we mean to build after it. Outside-world connectivity has its own design file, [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md).
 - **Deferred out of pre-alpha:** `tasks/on-hold/`. Each file's status line says why it waits and what would bring it back.
 - **The live harness.** Local runs use `apps/nebula/harness/`, through the `/live` skill and the `live.md` rule. Production is driven and read through `apps/nebula/harness/prod.ts`, with standing authorization when Larry asks; writes and deploys stay deliberate. Findings are in `apps/nebula/harness/FINDINGS.md`.
 - **Turnstile is off in production** (`TURNSTILE_SECRET_KEY` is unset). The `AUTH_TURNSTILE_BYPASS_TOKEN` header exists for when it is turned on.
@@ -205,7 +205,7 @@ Newest first. Where a build's own date was not recorded, the date is the day its
 - 2026-11-11 — The agent posts as itself and acts for several people in one chat. A turn its Galaxy's reset cuts off is answered at the next post, and the agent asks whether to proceed; what is left of answering on wake is backlog RM15 → [archive/nebula-agent-posts-as-itself.md](archive/nebula-agent-posts-as-itself.md)
 - 2026-11-08 — `validFrom` is a resource's only version → [archive/resources-validfrom-is-the-only-version.md](archive/resources-validfrom-is-the-only-version.md)
 - 2026-10-15 — A build reaches every Studio, which tells each one which build landed → [archive/nebula-build-reaches-every-studio.md](archive/nebula-build-reaches-every-studio.md)
-- 2026-10-14 — Every stored value is in a form a merge patch can address. Sending patches is RM14 of [roadmap-later.md](roadmap-later.md) → [archive/structured-clone-patches-small-and-exact.md](archive/structured-clone-patches-small-and-exact.md)
+- 2026-10-14 — Every stored value is in a form a merge patch can address. Sending patches is RM14 of [roadmap-on-demand.md](roadmap-on-demand.md) → [archive/structured-clone-patches-small-and-exact.md](archive/structured-clone-patches-small-and-exact.md)
 - 2026-10-12 — The `.dev` Star runs the last build's ontology, and its compiled row lives in the Galaxy's own storage. Where a published version's validator lives is fast-follow RM4 → [archive/nebula-star-ontology.md](archive/nebula-star-ontology.md)
 - 2026-10-11 — RM49, the ontology history file, was iceboxed. During development the ontology's history is the file's git history → [icebox/ontology-history-file.md](icebox/ontology-history-file.md)
 - 2026-10-09 — The Gateway routes a Client's call, and a call it refuses wakes nothing → [archive/mesh-gateway-routes-client-calls.md](archive/mesh-gateway-routes-client-calls.md)

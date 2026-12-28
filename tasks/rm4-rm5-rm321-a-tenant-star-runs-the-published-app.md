@@ -44,8 +44,8 @@ Jennifer adds `dueDate?: string` to `Deal` in `.dev` and publishes. Her tenant S
 
 **Work beside it:**
 
-- [roadmap-later.md](roadmap-later.md) § *RM30: The agent writes code that runs in a Dynamic Worker* — where a backfill script runs.
-- [roadmap-later.md](roadmap-later.md) § *RM27: Retiring the code that writes an old platform shape* — the contract step for a platform type.
+- [roadmap-on-demand.md](roadmap-on-demand.md) § *RM30: The agent writes code that runs in a Dynamic Worker* — where a backfill script runs.
+- [roadmap-on-demand.md](roadmap-on-demand.md) § *RM27: Retiring the code that writes an old platform shape* — the contract step for a platform type.
 - [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) § *RM43: Durable calls* — the outbox that RM4's reload carry must not resend alongside.
 - [on-hold/mesh-call-durable.md](on-hold/mesh-call-durable.md) § *Findings from the reload detour* — why the outbox alone cannot carry a reload.
 - [reference/dev-flows.md](reference/dev-flows.md) § *Findings — Cloudflare Artifacts* — a git remote for an app's history, off this file's critical path.
