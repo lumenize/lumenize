@@ -17,7 +17,8 @@
  *
  * **Where the model writes the app, its code may throw while the model still tries it,** and the
  * model then mends it. A scenario of that kind exports `modelWritesTheApp`, and an error thrown by
- * code of the app's own `.dev` page is printed and fails nothing. One from Studio's page still does.
+ * code of the app's own `.dev` page is printed and fails nothing, and neither does the toast that
+ * `@lumenize/ui`'s Vue error handler adds for it. One from Studio's page still does.
  * Our own components are part of that `.dev` page's code, so an error in `AppChat` is printed there
  * too. `app-chat-page` has it on a page nobody is writing, and fails on it.
  *
@@ -45,6 +46,8 @@ export const pageCapture: PageCapture = { errors: [], toasts: [] };
 
 const UNCAUGHT = '[lumenize] uncaught';
 const TOAST = '[lumenize] toast ';
+/** What `createLumenizeUi`'s error handler adds a toast of, once for each error it logs. */
+const PAGE_BROKE = 'Something on this page broke.';
 const heard = new WeakSet<BrowserContext>();
 
 /** Hear `context`'s pages into `capture`. Hearing one context twice adds nothing. */
@@ -98,7 +101,10 @@ export function pageCheck(capture: PageCapture, expected: PageExpectations): str
     }
     for (const p of patterns) if (!matched.has(p)) findings.push(`a declared ${kind} never arrived: ${p}`);
   };
-  judge('page error', expected.modelWritesTheApp ? capture.errors.filter((line) => !isFromDevApp(line)) : capture.errors, expected.expectedPageErrors);
-  judge('toast', capture.toasts, expected.expectedToasts);
+  // A toast says nothing of the page it is on, so as many are passed as the app's own errors account for.
+  const passed = expected.modelWritesTheApp ? capture.errors.filter(isFromDevApp) : [];
+  let toastsPassed = passed.filter((line) => line.startsWith(UNCAUGHT)).length;
+  judge('page error', capture.errors.filter((line) => !passed.includes(line)), expected.expectedPageErrors);
+  judge('toast', capture.toasts.filter((toast) => !(toast === PAGE_BROKE && toastsPassed-- > 0)), expected.expectedToasts);
   return findings;
 }

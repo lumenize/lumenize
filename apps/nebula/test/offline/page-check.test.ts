@@ -56,6 +56,18 @@ describe('pageCheck', () => {
     expect(pageCheck(capture({ errors: [inStudio] }), { modelWritesTheApp: true })).toHaveLength(1);
   });
 
+  // Mutation: pass every such toast → the one with no error of the app's behind it is not a finding.
+  it('passes the toast that such an error raises, and no other', () => {
+    const inApp = '[lumenize] uncaught TypeError: e.trim is not a function\n    at y (http://abby--dev.groceries.acme.lumenize.localhost:5174/assets/index.js:1:2)';
+    const broke = 'Something on this page broke.';
+    const pass = { modelWritesTheApp: true };
+    expect(pageCheck(capture({ errors: [inApp], toasts: [broke] }), pass)).toEqual([]);
+    expect(pageCheck(capture({ errors: [inApp], toasts: [broke, broke] }), pass)).toHaveLength(1);
+    expect(pageCheck(capture({ errors: [inApp], toasts: ['You do not have permission to make this change.'] }), pass)).toHaveLength(1);
+    expect(pageCheck(capture({ toasts: [broke] }), pass)).toHaveLength(1);
+    expect(pageCheck(capture({ errors: [inApp], toasts: [broke] }), {}), 'where nobody is writing the app').toHaveLength(2);
+  });
+
   it('refuses a pattern with the g flag, whose test() changes with each call', () => {
     expect(() => pageCheck(capture({}), { expectedToasts: [/x/g] })).toThrow(/g flag/);
   });
