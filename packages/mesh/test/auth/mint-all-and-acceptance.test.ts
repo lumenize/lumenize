@@ -81,7 +81,7 @@ describe('one click, a session per membership', () => {
     expect(cookieScopes(resp)).toContain(PLATFORM_SCOPE);
   });
 
-  it('...and that cookie is INERT — the consent modal, not a carve-out, is what gates superuser-ship', async () => {
+  it('...and that cookie is INERT — the consent card, not a carve-out, is what gates superuser-ship', async () => {
     // The safety story the carve-out used to carry, asserted where it now lives. An ambient platform
     // cookie grants NOTHING: it mints no token until its membership is accepted, and accepting means
     // clicking through a modal that says "Only accept if you initiated this signup."
@@ -168,10 +168,10 @@ describe('one click, a session per membership', () => {
   });
 });
 
-describe('the consent modal can be rendered before any session exists', () => {
+describe('the consent card can be rendered before any session exists', () => {
   /**
    * ⚠️ **This endpoint exists because a refresh REFUSES an unaccepted membership**, which is exactly
-   * the membership Home renders a modal for — so without it the screen that takes consent could
+   * the membership Home asks consent for — so without it the screen that takes consent could
    * never learn what it was taking consent for. Found by driving the rendered page
    * (`harness/scenarios/auth-pages-render.ts`), not by any suite.
    */
@@ -187,7 +187,8 @@ describe('the consent modal can be rendered before any session exists', () => {
 
     const resp = await card(star, refreshCookie(star, tokenFor(star)));
     expect(resp.status).toBe(200);
-    expect(await resp.json()).toMatchObject({ universeGalaxyStarId: star, accepted: false });
+    // The login page knows no other way which of a person's emails the membership is for.
+    expect(await resp.json()).toMatchObject({ universeGalaxyStarId: star, accepted: false, email: claimer });
   });
 
   it('marks an INVITED membership `invited`, even when the sender supplied NO name', async () => {

@@ -32,7 +32,7 @@
  * ⚠️ **The profile-completion limbs were REMOVED on 2026-09-02, and that is a design change rather
  * than a coverage cut.** They asserted a blocking "what should we call you?" modal in Studio, plus
  * the byline back-filling on a message posted before the identity had a name. The nickname is now
- * collected once at the consent modal every arrival passes through (`ConsentModal.vue` /
+ * collected once at the consent every arrival passes through (`ConsentCard.vue` /
  * `canAccept`), so Studio has no completion gate to assert and a human can no longer reach a thread
  * unnamed — the transient those limbs watched is unreachable by construction. The underlying
  * mechanism (a profile write fans out and updates a live subscriber's byline) is still exercised at

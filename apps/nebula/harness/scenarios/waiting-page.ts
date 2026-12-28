@@ -50,7 +50,7 @@ import { limbs } from '../lib/limbs';
 import { testSlug } from '../lib/test-scopes';
 import { until } from '../lib/until';
 import {
-  launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, sessionInBrowser, letterLink, acceptInviteInBrowser, holdFrames, drawPngs, captureArtifacts,
+  launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, sessionInBrowser, letterLink, acceptInviteInBrowser, holdFrames, homeRow, drawPngs, captureArtifacts,
   steerHost, movedOnceReady, type HostSteering,
 } from '../lib/browser';
 
@@ -312,7 +312,7 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     await localLimb('limb 9 — from Home, Olive\'s row led to the setup page, and Gale, invited to the app alone, waited on the platform host', async () => {
-      const row = (on: Page) => on.locator(`[data-testid="home-row"][data-scope="${CRM}"] button`).first();
+      const row = (on: Page) => homeRow(on, CRM).getByRole('button').first();
       await waitingTab(CRM, async (tab, host) => {
         await tab.goto(`${vite.viteBaseUrl}/home`, { waitUntil: 'domcontentloaded' });
         await row(tab).click({ timeout: 30_000 });

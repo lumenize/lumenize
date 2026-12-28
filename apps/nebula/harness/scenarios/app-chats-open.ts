@@ -24,6 +24,9 @@
  *  8. **A wipe leaves `chats` and its grant, and no chat.** *Reds if the Star's `onStart` writes it.*
  *  9. **Sally and Sam open their chat at the same moment, before it exists, and are answered one
  *     node.** *Reds if anything is awaited between the look for a chat and its creation.*
+ *  10. **Sally signs in from the login page, and is taken straight into the app.** This one has a
+ *     build, so its host answers Home's question with a yes; `home-asks-the-app` holds the other
+ *     answers. *Reds if the host lets nobody read its answer, or if Home takes a 200 for a no.*
  *
  * `needsContainer = true` — a Star stores a post only once it runs an ontology version, so the app
  * is built once. It claims an app of its own, since a leased app's reset leaves members behind.
@@ -34,6 +37,7 @@ import { APP_CHATS_NODE_ID, ROOT_NODE_ID, type OrgNodes } from '@lumenize/resour
 import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, treeOf } from '../lib/harness';
+import { bootStudioVite, instrumentedPage, launchChromium, signInByLetter } from '../lib/browser';
 import { joinByEmail } from '../lib/join-by-email';
 import { limbs } from '../lib/limbs';
 import { servedOntologyVersion } from '../lib/own-app';
@@ -72,7 +76,9 @@ export async function run(stack: DevStack): Promise<void> {
     const jennifer = await open({ scope: dev, ontologyVersion, session: await refreshAccessToken(origin, session, dev) });
     const invite = (email: string) => jennifer.client.invite(dev, [{ email }]);
     let samsTree: OrgNodes = {};
-    const sally = await open({ scope: dev, ontologyVersion, session: await joinByEmail(stack, testToken, dev, 'Sally', invite) });
+    let sallysEmail = '';
+    const inviteSally = (email: string) => { sallysEmail = email; return invite(email); };
+    const sally = await open({ scope: dev, ontologyVersion, session: await joinByEmail(stack, testToken, dev, 'Sally', inviteSally) });
     const sam = await open({
       scope: dev, ontologyVersion, session: await joinByEmail(stack, testToken, dev, 'Sam', invite), onTree: (tree) => { samsTree = tree; },
     });
@@ -189,6 +195,21 @@ export async function run(stack: DevStack): Promise<void> {
       const [first, second] = await Promise.all([sally.client.chats.open([sam.sub]), sam.client.chats.open([sally.sub])]);
       assert.equal(first, second, 'the ids the two pages were answered');
       assert.deepEqual(chatsIn(await treeNow()), [...alone, first].sort(), 'the chats in the tree');
+    });
+
+    await limb('limb 10 — Sally signed in from the login page, and was taken straight into the app', async () => {
+      const browser = await launchChromium();
+      const vite = await bootStudioVite(stack.baseUrl);
+      try {
+        const { page } = await instrumentedPage(browser);
+        await signInByLetter(page, vite.viteBaseUrl, { email: sallysEmail, testToken });
+        await page.waitForURL(`${vite.scopeUrl(dev)}/`, { timeout: 60_000 })
+          .catch(() => assert.fail(`Sally must land in the app, is at ${page.url()}`));
+        assert.equal(await page.locator('#app').count(), 1, 'the page she lands on must be the app');
+      } finally {
+        await browser.close();
+        await vite.close();
+      }
     });
     finish();
   } finally {

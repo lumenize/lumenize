@@ -87,13 +87,6 @@ describe('waitUntilHostAnswers', () => {
     expect(new Set(asked.map((a) => a.origin))).toEqual(new Set(['https://crm.acme.lumenize.dev']));
   });
 
-  it("enters a relative URL at once, since it is on the page's own host", async () => {
-    const { asked, seen, done } = wait('/auth/signup', '-');
-    await done;
-    expect(asked).toEqual([]);
-    expect(seen.ended).toBe(true);
-  });
-
   it('asks and says nothing more once the page has gone', async () => {
     const gone = new AbortController();
     const { asked, seen } = wait(APP, '-', gone.signal);

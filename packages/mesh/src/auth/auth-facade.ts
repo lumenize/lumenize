@@ -219,7 +219,7 @@ export abstract class AuthFacade extends MeshWorker {
 
     // ── The inviter's display name, sanitized HERE because this is the ADR-001 boundary and the
     // value is the one thing on this call the CALLER asserts about themselves. It is stamped on the
-    // invitee's membership and rendered in their consent modal, where the adversary that modal
+    // invitee's membership and rendered in their consent card, where the adversary that card
     // defends against is the person supplying it — so it is capped, stripped of control characters
     // (which could otherwise reflow the modal's own copy), and never presented as an identity we
     // vouch for. The handles beside it (`sub`, `profileId`) come from verified claims and carry the

@@ -54,15 +54,12 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
  * `onWaiting` fires once, at the first probe that misses, so a page shows its wait only when there is
  * one. `onOverdue` fires once the wait has lasted {@link OVERDUE_MS}, and the probes go on. When
  * `signal` aborts, since the page that would show the wait has gone, it resolves without a further
- * probe, and a probe still in flight that misses says nothing. A relative `url`, such as the
- * `/auth/signup` a link's page may be sent to, is on this page's own host, which is answering, so it
- * resolves at once.
+ * probe, and a probe still in flight that misses says nothing.
  */
 export async function waitUntilHostAnswers(
   url: string,
   opts: { onWaiting?: () => void; onOverdue?: () => void; probe?: (origin: string) => Promise<unknown>; signal?: AbortSignal } = {},
 ): Promise<void> {
-  if (!URL.canParse(url)) return;
   const origin = new URL(url).origin;
   const probe = opts.probe ?? probeHost;
   const overdue = setTimeout(() => opts.onOverdue?.(), OVERDUE_MS);

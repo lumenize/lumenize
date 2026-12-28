@@ -173,7 +173,7 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 5 — Back closes the editor and the workspace is still there');
 
     // ── LIMB 6: the button path goes through the URL, and Back closes without leaving ──────────
-    await page.locator('button[title="Account"]').click();
+    await page.locator('button[title="Menu"]').click();
     await page.getByTestId('menu-profile').click();
     await nick.waitFor({ state: 'visible', timeout: 20_000 });
     assert.ok(new URL(page.url()).searchParams.has('profile'), 'the Profile button must open the editor BY NAVIGATING to ?profile');

@@ -1270,7 +1270,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
    * carries the raw invite URLs, and a production summary never does.
    *
    * ⚠️ **`inviterName` is the inviter's own text, and is shown as their claim.** The invitee's
-   * consent modal renders it as "{name} (supplied by the sender)", because the person it defends
+   * consent card renders it as "{name} (supplied by the sender)", because the person it defends
    * against is the one who typed it. The facade caps its length and strips control characters; left
    * out, the modal says "Someone".
    */

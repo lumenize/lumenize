@@ -3,29 +3,35 @@
  * The plain wait before entering a new app: a count-up while its host's certificate is issued, then
  * the move there (`host-wait.ts` says why). Rendered by whichever page is sending the person,
  * standing on its own rather than in that page's `v-if` chain. It shows nothing until the first
- * probe misses, so a host that already answers is entered at once.
+ * probe misses, so a host that already answers is entered at once. This page's own host is answering
+ * already, so a move that stays on it, such as an Accept that leads Home, waits for nothing.
  *
  * Someone who may write at the app's account waits on the account's setup page, which has something
  * for them to do meanwhile. The sender names that page as `setupUrl`, and the first miss goes there
  * in place of showing a wait. Anyone else, such as a person invited to the app alone, waits here.
+ *
+ * With `replace`, for a wait that began with no press, each move takes the place of the page it
+ * leaves in the browser's history. Back would otherwise open that page, which sends the person on again.
  */
 import { onMounted } from 'vue';
-import { leaveTo } from './view-state';
+import { leaveTo, onThisHost } from './view-state';
 import { useHostWait } from './use-host-wait';
 import HostWaitProgress from './HostWaitProgress.vue';
 
 /** `setupUrl` is asked for even where there is none, so a page that sends people somewhere has said
  *  which wait they get. */
-const props = defineProps<{ url: string; setupUrl: string | undefined }>();
+const props = defineProps<{ url: string; setupUrl: string | undefined; replace?: boolean }>();
+const go = (url: string) => leaveTo(url, { replace: props.replace });
 
 const { wait, start } = useHostWait();
-/** The host awaited, read only once there is a wait, which only an absolute URL can have. */
+/** The host awaited, read only once there is a wait. */
 const host = () => new URL(props.url).host;
 
 onMounted(async () => {
+  if (onThisHost(props.url)) { go(props.url); return; }
   const { setupUrl } = props;
-  await start(props.url, setupUrl === undefined ? undefined : () => leaveTo(setupUrl));
-  if (wait.phase === 'ready') leaveTo(props.url);
+  await start(props.url, setupUrl === undefined ? undefined : () => go(setupUrl));
+  if (wait.phase === 'ready') go(props.url);
 });
 </script>
 
@@ -42,7 +48,7 @@ onMounted(async () => {
   <dialog v-else-if="wait.phase === 'late'" class="modal" open data-testid="host-wait-late">
     <div class="modal-box text-center space-y-3">
       <p><strong>{{ host() }}</strong> is ready.</p>
-      <button type="button" class="btn btn-primary btn-sm" data-testid="host-wait-open" @click="leaveTo(url)">Open it</button>
+      <button type="button" class="btn btn-primary btn-sm" data-testid="host-wait-open" @click="go(url)">Open it</button>
     </div>
   </dialog>
 </template>

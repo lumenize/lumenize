@@ -477,7 +477,7 @@ export async function inviteViaMesh(
   session: { accessToken: string; sub: string },
   targetScope: string,
   invitees: Array<{ email: string; scopeAdmin?: boolean }>,
-  /** Sender-supplied display name — what the invitee's consent modal attributes to them. */
+  /** Sender-supplied display name — what the invitee's consent card attributes to them. */
   inviterName?: string,
   page: { scopeUrl: (scope: string) => string; platformOrigin: string } =
     { scopeUrl: (scope) => scopeUrlOf(stack, scope), platformOrigin: stack.baseUrl },

@@ -46,7 +46,7 @@ const CLOUDFLARE_ANALYTICS_SCRIPT = 'https://static.cloudflareinsights.com/beaco
  *   policy so an app runs published under what it was tested under. It adds Google Fonts by name.
  * - **Studio frames only hosts beneath its own**, which are its dev Star's and its personas'.
  * - **Our own pages may call any host of the deployment**, since Home and Studio probe an app's
- *   host until its certificate answers.
+ *   host until its certificate answers, and Home asks an app whether it has something to show.
  *
  * @example pageContentSecurityPolicy({ kind: 'studio' }, 'https://crm.acme.lumenize.dev', 'https://lumenize.dev')
  */

@@ -101,8 +101,9 @@ export async function run(stack: DevStack): Promise<void> {
     // directly. The Worker builds the emailed link from the request origin, so requesting where the page
     // lives is what makes the link land there, followed AS SENT.
     const { galaxy } = await sharedApp(stack, testToken);
+    const star = `${galaxy}.${testSlug('render')}`;
     const link = await letterLink(testToken, person, async () => {
-      const claimed = await requestStarClaim({ baseUrl: vite.viteBaseUrl, universeGalaxyStarId: `${galaxy}.${testSlug('render')}`, email: person });
+      const claimed = await requestStarClaim({ baseUrl: vite.viteBaseUrl, universeGalaxyStarId: star, email: person });
       assert.notEqual(claimed, null, 'the claim was refused — the slug should be free');
     });
     assert.ok(link.startsWith(vite.viteBaseUrl),
@@ -129,8 +130,8 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 5 (read before clicking): the self flavour carries the notice ─────────────────────
     await page.getByTestId('data-use-notice').waitFor({ state: 'visible' });
-    const selfWarning = await page.getByText('Only accept if you initiated this signup.').count();
-    assert.equal(selfWarning, 1, 'the SELF flavour must lead with its warning');
+    assert.equal(await textOf(page, 'consent-signup'), `Only accept if you initiated this signup, for ${person} at ${star}.`,
+      'the SELF flavour must lead with its warning, and name the email and the address');
     console.error('  ✓ limb 5 — the self flavour shows the warning and the data-use notice');
 
     // ── LIMB 4: the box AND a nickname enable Accept ───────────────────────────────────────────

@@ -96,7 +96,7 @@ describe.runIf(HAS_DOCKER)('Studio UI smoke (wrangler dev + Docker)', () => {
     // 5. Studio, on the workspace's host, with nothing to complete on arrival. The composer
     //    `loginToStudio` waited for renders only once the /gateway connect completes, and that
     //    connect needs this host's refresh to find the universe's cookie on the platform host. The
-    //    nickname is collected once at the consent modal, so Studio has no blocking gate of its
+    //    nickname is collected once at the consent card, so Studio has no blocking gate of its
     //    own — asserted as the absence of an open dialog, which is what would red if one came back.
     await page.getByTestId('studio-app-name').waitFor({ state: 'visible' });
     expect(await page.locator('dialog.modal[open]').count()).toBe(0);

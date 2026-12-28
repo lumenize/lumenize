@@ -16,8 +16,8 @@
  *     rail renders before there is a session.*
  *  3. **Each page costs EXACTLY its one session probe**, each answered 401 and logged by the browser
  *     as a console error: Home's summary on the platform host; the refresh from the workspace's
- *     host; and the login's own read of Home's summary, which a `return_to` naming a scope's host
- *     triggers so a pending membership there is offered its consent. The probes are how an
+ *     host; and the login's own read of the membership waiting there, which a `return_to` naming a
+ *     scope's host triggers so that one still pending is offered its consent. The probes are how an
  *     HttpOnly cookie's absence is learned at all. *Reds against any other failed request or
  *     console error, and against a probe going missing, which would mean a returning person's
  *     session — or their pending consent — is no longer found on arrival.*
@@ -74,7 +74,7 @@ export async function run(stack: DevStack): Promise<void> {
       [
         { url: `${vite.viteBaseUrl}/auth/home-summary`, status: 401, method: 'POST' },
         { url: `${vite.viteBaseUrl}/auth/refresh-token`, status: 401, method: 'POST' },
-        { url: `${vite.viteBaseUrl}/auth/home-summary`, status: 401, method: 'POST' },
+        { url: `${vite.viteBaseUrl}/auth/pending-membership`, status: 401, method: 'POST' },
       ],
       `expected exactly the three session probes' 401s, got ${JSON.stringify(inst.failedRequests)}`,
     );

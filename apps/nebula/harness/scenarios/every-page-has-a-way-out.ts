@@ -25,7 +25,7 @@ import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, captureArtifacts } from '../lib/browser';
+import { launchChromium, bootStudioVite, homeRow, instrumentedPage, signUpInBrowser, captureArtifacts } from '../lib/browser';
 import { NOTHING_BUILT_TEXT, NOT_PUBLISHED_TEXT } from '../../src/serve';
 
 export const needsContainer = false;
@@ -46,10 +46,10 @@ export async function run(stack: DevStack): Promise<void> {
     /** Open the page's menu and choose Home, which must show the account's row and stay there. */
     const homeFromHere = async (where: string) => {
       const menu = page.getByTestId('account-menu');
-      await menu.getByTitle('Account').click({ timeout: 20_000 });
+      await menu.getByTitle('Menu').click({ timeout: 20_000 });
       await menu.getByTestId('menu-home').click();
       await page.waitForURL((u) => u.origin === vite.viteBaseUrl && u.pathname === '/home', { timeout: 20_000 });
-      await page.locator(`[data-testid="home-row"][data-scope="${universe}"]`).waitFor({ state: 'visible', timeout: 20_000 });
+      await homeRow(page, universe).waitFor({ state: 'visible', timeout: 20_000 });
       assert.equal(page.url(), `${vite.viteBaseUrl}/home`, `${where}: Home must stay once its list shows`);
     };
 
@@ -63,11 +63,11 @@ export async function run(stack: DevStack): Promise<void> {
       const res = await page.goto(`${vite.scopeUrl(`${galaxy}.${star}`)}/`, { waitUntil: 'domcontentloaded' });
       assert.equal(res?.status(), 404, `${star}: a page with no app is still a 404`);
       await page.getByRole('heading', { name: text }).waitFor({ state: 'visible' });
-      await page.getByTitle('Account').click();
+      await page.getByTitle('Menu').click();
       const drawn = await page.getByTestId('account-menu').locator('nav').evaluate((nav) => getComputedStyle(nav).position);
       assert.equal(drawn, 'absolute', `${star}: the page's one style block must be applied, which its policy allows by hash`);
       await captureArtifacts(inst, `every-page-has-a-way-out-${star}`);
-      await page.getByTitle('Account').click();
+      await page.getByTitle('Menu').click();
       await homeFromHere(star);
       console.error(`  ✓ limb ${limb} — the ${star} Star's page says why it is empty, and its menu leads to Home`);
     }
@@ -78,7 +78,7 @@ export async function run(stack: DevStack): Promise<void> {
       await homeFromHere(path);
     }
     await page.goto(`${vite.viteBaseUrl}/auth/emails`, { waitUntil: 'domcontentloaded' });
-    await page.getByTitle('Account').click();
+    await page.getByTitle('Menu').click();
     await page.getByTestId('menu-logout').click();
     await page.getByTestId('logout-confirm').waitFor({ state: 'visible', timeout: 20_000 });
     console.error('  ✓ limb 4 — /auth/emails and /auth/logout lead to Home, and Log out opens its page');

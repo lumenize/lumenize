@@ -200,6 +200,11 @@ export function platformUrl<P extends PlatformPage>(page: P, query?: PlatformPag
   return platformPageUrl(originOf({ kind: 'platform' }), page, query);
 }
 
+/** Whether `url`, relative or whole, is on the host this page came from. */
+export function onThisHost(url: string): boolean {
+  return new URL(url, location.href).origin === location.origin;
+}
+
 /** This page's whole URL, fragment included — what a login is asked to return to. */
 export function currentUrl(): string {
   return hasWindow ? location.href : '';

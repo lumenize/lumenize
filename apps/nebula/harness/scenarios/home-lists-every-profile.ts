@@ -21,11 +21,15 @@
  *     every row reads as reachable from here.* The account A founded also offers its add and its
  *     delete, which sit in a `<template v-if>`, and C's app offers neither. *Reds if that template
  *     draws nothing.*
- *  3. **Home's page sends no request but the summary and the consent pair.** Every request the page
- *     made across both loads was a `home-summary`, a `pending-membership` or an `accept-membership`
- *     `POST`, and it opened no socket. *Reds if Home gains an acting route.*
+ *  3. **Home's page sends no request but the summary, the consent pair and its question to an app.**
+ *     Every request the page made across both loads was a `home-summary`, a `pending-membership` or an
+ *     `accept-membership` `POST`, or the `HEAD` that asks a workspace A joined whether it has anything
+ *     to show. It opened no socket. *Reds if Home gains an acting route, or asks an account or a
+ *     Studio, which always have something.*
  *  4. **Someone whose one account holds one app goes straight into its Studio.** D, signed up alone,
- *     opens Home and lands on the app's host. *Reds if Home stops at the account's page instead.*
+ *     opens Home and lands on the app's host. Home leaves no entry of its own in the browser's
+ *     history, since Back to it would send D on again. *Reds if Home stops at the account's page
+ *     instead, or if its move is a push.*
  *  5. **Home's "New account" opens the signup page, which asks whose account it is for.** Two people
  *     are signed in, so the press sends one request, to drop any proof of an email the browser holds,
  *     and the page offers both. *Reds if the press leads anywhere else, or if it signs up whichever
@@ -39,7 +43,7 @@ import type { Page } from 'playwright';
 import type { DevStack } from '../lib/harness';
 import { inviteViaMesh, readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, offeredEmails, signUpInBrowser } from '../lib/browser';
+import { launchChromium, bootStudioVite, historyOf, homeRow, instrumentedPage, offeredEmails, signUpInBrowser } from '../lib/browser';
 
 export const needsContainer = false;
 
@@ -75,7 +79,7 @@ export async function run(stack: DevStack): Promise<void> {
       const u = new URL(r.url());
       // `/cdn-cgi/` is Cloudflare's own path, such as the analytics beacon it injects on a deployed zone.
       if (u.pathname.startsWith('/cdn-cgi/')) return;
-      if (r.method() !== 'GET' || u.pathname.startsWith('/auth/')) sent.push(`${r.method()} ${u.pathname}`);
+      if (r.method() !== 'GET' || u.pathname.startsWith('/auth/')) sent.push(`${r.method()} ${u.origin === origin ? '' : u.origin}${u.pathname}`);
     });
     const loadHome = async (page: Page) => {
       const summary = page.waitForRequest((r) => new URL(r.url()).pathname === '/auth/home-summary');
@@ -123,7 +127,7 @@ export async function run(stack: DevStack): Promise<void> {
     await y.context().close();
 
     await loadHome(home);
-    const row = (scope: string) => home.locator(`[data-testid="home-row"][data-scope="${scope}"]`);
+    const row = (scope: string) => homeRow(home, scope);
     await row(`${uc}.crm`).waitFor({ state: 'visible', timeout: 15_000 });
     assert.equal(await row(`${uc}.crm`).getByTestId('home-relogin').count(), 1,
       "the app A accepted elsewhere must be marked for a fresh login here");
@@ -137,18 +141,22 @@ export async function run(stack: DevStack): Promise<void> {
 
     assert.equal(await home.getByTestId('home-logout').getAttribute('href'), `${origin}/auth/logout`, 'Home must link to log out');
 
-    // ── LIMB 3: Home's page sends no request but the summary and the consent pair ──────────────
+    // ── LIMB 3: Home's page asks its own host's routes, and the workspace A joined ─────────────
     assert.ok(sent.includes('POST /auth/home-summary'), "Home must read its summary — the positive control");
-    const stray = sent.filter((s) => !HOME_ROUTES.has(s));
-    assert.deepEqual(stray, [], `Home must send nothing but its summary and the consent pair: ${JSON.stringify(stray)}`);
-    console.error('  ✓ limb 3 — across two loads Home sent only its summary, and opened no socket');
+    const others = sent.filter((s) => !HOME_ROUTES.has(s));
+    assert.deepEqual(others, [`HEAD ${vite.scopeUrl(`${uc}.crm.dev`)}/`],
+      `besides its summary and the consent pair, Home must send one question, to the workspace A joined: ${JSON.stringify(others)}`);
+    console.error('  ✓ limb 3 — across two loads Home sent its summary and one question to the workspace A joined, and opened no socket');
 
     // ── LIMB 4: one account with one app goes straight into its Studio ─────────────────────────
     const z = await instrumentedPage(browser);
     await signUpInBrowser(z, origin, { universe: ud, appSlug: 'crm', email: d, nickname: 'Dee', testToken });
     await z.page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
     await z.page.waitForURL((u) => u.origin === vite.scopeUrl(`${ud}.crm`), { timeout: 30_000 });
-    console.error("  ✓ limb 4 — D's Home stepped aside into the one app's Studio");
+    const entries = await historyOf(z.page);
+    assert.equal(new URL(entries.at(-1)!).origin, vite.scopeUrl(`${ud}.crm`), 'the history must end at the Studio D landed on — the control');
+    assert.ok(!entries.includes(`${origin}/`), `Back must not lead to the Home that sent D on: ${JSON.stringify(entries.map((url) => new URL(url).pathname))}`);
+    console.error("  ✓ limb 4 — D's Home stepped aside into the one app's Studio, and left no entry behind it");
 
     // ── LIMB 5: "New account" opens the signup page, which asks whose it is for ────────────────
     // The login page is the control: it asks for an email too, and is not the page looked for.

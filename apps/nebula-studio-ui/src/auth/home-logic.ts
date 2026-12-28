@@ -1,7 +1,7 @@
 /**
  * Every decision the Home screen makes, as pure functions over the summary.
  *
- * ⚠️ **These are functions rather than template branches on purpose.** Which modal a row opens, and
+ * ⚠️ **These are functions rather than template branches on purpose.** Which consent a row opens, and
  * whether a row is clickable at all, are decisions — and a decision spelled as the ORDER of a
  * `v-if` / `v-else-if` chain lives where no mutation can flip it and no test can see it
  * (`calibration.md` § *You will put a decision in a framework's syntax*). Home has several such
@@ -19,7 +19,7 @@ export interface ScopeNode {
   tier: Tier;
   scopeAdmin?: boolean;
   accepted?: boolean;
-  /** True iff the membership was INVITE-minted — the flavour discriminator. See `modalFlavorFor`. */
+  /** True iff the membership was INVITE-minted, which `rowAction` tells an invitation by. */
   invited?: boolean;
   invitedByName?: string;
   invitedByProfileId?: string;
@@ -95,13 +95,21 @@ export const PLATFORM_SCOPE = '_platform';
  */
 export const RENDER_ALL_THRESHOLD = 20;
 
+/** What pressing a row of Home does, named by what its badge says. `open` goes to its page. */
+export type RowAction = 'invitation' | 'confirm' | 'sign-in-to-accept' | 'sign-in-again' | 'open';
+
 /**
- * Which consent modal a row needs, or `undefined` if it needs none.
+ * What the row of `email`'s membership offers this browser, or `undefined` for one with nothing to
+ * press. The badge, the press and whether the row can be pressed all follow the one answer.
  *
- * ⚠️ **Acceptance is the trigger, and `invited` is the discriminator.** The two flavours say
- * materially different things — an invitation names who sent it, a self-signup warns the person that
- * nobody should be here unless they started it — so reading the wrong one is a real failure, not a
- * cosmetic one.
+ * **A membership that waits is accepted here only with its own session,** held for the email it was
+ * sent to. A signup link signs nobody in at another account, so someone who was invited first and then
+ * signed up on their own holds none, and signs in to accept.
+ *
+ * ⚠️ **`invited` is what tells an invitation from a signup of the person's own.** The two consents say
+ * materially different things — an invitation names who sent it, a signup warns the person that nobody
+ * should be here unless they started it — so reading the wrong one is a real failure, not a cosmetic
+ * one.
  *
  * ⚠️ **It keys on `invited`, NOT on the attribution fields, and that is a correction.** It used to
  * read `invitedByName || invitedByProfileId`; both are optional, so an inviter who supplied no
@@ -114,19 +122,23 @@ export const RENDER_ALL_THRESHOLD = 20;
  * A row with no `accepted` field is not a membership at all (it is a descendant reached through
  * one), and descendants are never consented to individually.
  */
-export function modalFlavorFor(node: ScopeNode): 'invite' | 'self' | undefined {
-  if (node.accepted !== false) return undefined;
-  return node.invited === true ? 'invite' : 'self';
+export function rowAction(row: ScopeNode, email: string, { held, pending }: Pick<HomeSummary, 'held' | 'pending'>): RowAction | undefined {
+  if (row.accepted === false) {
+    if (!pending.some((p) => p.scope === row.scope && p.email === email)) return 'sign-in-to-accept';
+    return row.invited === true ? 'invitation' : 'confirm';
+  }
+  if (!surfaceFor(row.scope)) return undefined;
+  return needsFreshLogin(row, held) ? 'sign-in-again' : 'open';
 }
 
 /**
- * Whether the modal's Accept button may fire.
+ * Whether a consent card's Accept button may fire.
  *
  * Trivial by design — the point is that the rule has a NAME, so "Accept needs the box AND a
  * nickname" is a property a test can hold the component to rather than a `:disabled` expression
  * nobody reviews.
  *
- * Two conditions. The checkbox is what makes this a decision rather than a dialog someone dismisses.
+ * Two conditions. The checkbox is what makes this a decision rather than a card someone clicks past.
  * The nickname is what everyone else in the account sees next to anything this person posts, and
  * collecting it HERE is what lets every app surface drop its own blocking "what should we call you?"
  * modal: a person is asked once, at the moment they agree to be somewhere, and is never interrupted
@@ -137,7 +149,7 @@ export function canAccept(consentChecked: boolean, nickname: string): boolean {
 }
 
 /**
- * The scope whose page clicking a row opens, or `undefined` when the row has no surface of its own.
+ * The scope whose page the row of `scope` opens, or `undefined` when it has no surface of its own.
  *
  * Every scope is served from its own host (ADR-021): a Universe's page at `acme.lumenize.dev`, a
  * Galaxy's Studio at `crm.acme.lumenize.dev`, a Star's running app at
@@ -148,8 +160,8 @@ export function canAccept(consentChecked: boolean, nickname: string): boolean {
  * without this line the platform root would be clickable into a host no scope spells. The guard is
  * reachable and `home-logic.test.ts` reds if it is removed.
  */
-export function surfaceFor(node: ScopeNode): string | undefined {
-  return node.scope === PLATFORM_SCOPE ? undefined : node.scope; // the platform root has no page of its own
+export function surfaceFor(scope: string): string | undefined {
+  return scope === PLATFORM_SCOPE ? undefined : scope; // the platform root has no page of its own
 }
 
 /**
@@ -185,22 +197,59 @@ export function setupAppFor(scope: string, held: readonly HeldScope[]): { accoun
   return held.some((h) => h.scopeAdmin && isAtOrAbove(h.scope, account)) ? { account, app } : undefined;
 }
 
+/** What an app's host said when asked whether it has something to show. `unknown` is no answer in
+ *  time, or none this page could read. */
+export type AppAnswer = 'something' | 'nothing' | 'unknown';
+
+/**
+ * Whether the page at `scope` may have nothing to show: a `.dev` workspace until a build lands there,
+ * and a tenant's until the app is published. An app's Studio and an account's page always have
+ * content, so neither is asked.
+ */
+export function mayBeEmpty(scope: string): boolean {
+  return scope !== PLATFORM_SCOPE && parseId(scope).tier === 'star';
+}
+
+/**
+ * Whether an app's answer sends a person to its page when they did not press its row: at `/`, or by an
+ * Accept. Only a yes does. Anyone else stays on Home or is taken there, where the row says why.
+ */
+export function sendsUnpressed(answer: AppAnswer): boolean {
+  return answer === 'something';
+}
+
+/** The workspaces and tenants a person has joined, each once, which Home asks as it opens. */
+export function appsToAsk({ groups }: Pick<HomeSummary, 'groups'>): string[] {
+  const joined = groups.flatMap((g) => g.summary.emails.flatMap((e) => e.memberships)).filter((m) => m.accepted === true);
+  return [...new Set(joined.map((m) => m.scope).filter(mayBeEmpty))];
+}
+
+/**
+ * What the row of a workspace or tenant says of the answer its host gave. `only` is whether it is the
+ * person's one place to go, which `/` sends them straight to once it has something.
+ */
+export function rowNote(scope: string, answer: AppAnswer | undefined, only: boolean): string | undefined {
+  if (answer === 'unknown') return "We couldn't check this app just now.";
+  if (answer !== 'nothing') return undefined;
+  const why = scope.endsWith('.dev') ? 'Nothing is built here yet.' : "This app isn't published yet.";
+  return only ? `${why} You'll go straight in once there is something to see.` : why;
+}
+
 /** Whether a level renders every child, or collapses behind a disclosure. */
 export function rendersExpanded(children: readonly unknown[] | undefined): boolean {
   return (children?.length ?? 0) <= RENDER_ALL_THRESHOLD;
 }
 
 /**
- * The one scope to skip Home for entirely, if there is one.
+ * The one place a summary leaves a person to go, if there is only one.
  *
  * Someone whose entire account is a single membership came here to use it, not to choose between one
- * option — so Home fast-forwards them to it: a universe holding one app to that app's Studio, a
- * universe holding none or several to its page, a lone Star to its running app. Every other shape
- * renders Home: more than one membership (a real choice), anything unaccepted (its consent comes
- * first), or a single membership with no surface.
+ * option: a universe holding one app leads to that app's Studio, a universe holding none or several to
+ * its page, a lone Star to its app. Every other shape leaves none: more than one membership is a real
+ * choice, anything unaccepted has its consent first, and one membership may have no surface.
  *
  * ⚠️ **ACCEPTED is load-bearing.** Fast-forwarding an unaccepted membership would carry the person
- * past the consent modal into a surface whose session is inert, which is both the wrong outcome and
+ * past their consent into a surface whose session is inert, which is both the wrong outcome and
  * a confusing one: they would arrive somewhere that immediately refuses them.
  *
  * ⚠️ **A surfaceless single membership stays on Home, and that is what keeps the superuser here.** A
@@ -217,29 +266,17 @@ export function fastForwardTarget(summary: ScopeSummary): string | undefined {
   // An account holding exactly one app: the one place to work is that app. A frontier past the
   // children listed means more apps than the level shows, so the person has a choice to make.
   const apps = only.tier === 'universe' ? only.children ?? [] : [];
-  if (apps.length === 1 && only.childCount === undefined) return surfaceFor(apps[0]);
-  return surfaceFor(only);
+  if (apps.length === 1 && only.childCount === undefined) return surfaceFor(apps[0].scope);
+  return surfaceFor(only.scope);
 }
 
 /**
- * Where Home sends a browser with no choice to make: its cookies resolve to one Profile, nothing is
- * pending, and that summary fast-forwards ({@link fastForwardTarget}). The root alone asks this
- * (`mayGoStraightIn`): forwarding someone who opened `/home` returns them to the page they left.
+ * The one place to go for a browser with no choice to make: its cookies resolve to one Profile,
+ * nothing is pending, and that summary leaves one ({@link fastForwardTarget}). The root alone goes
+ * there by itself (`mayGoStraightIn`), once there is something to see: forwarding someone who opened
+ * `/home` returns them to the page they left.
  */
 export function homeFastForward(home: HomeSummary): string | undefined {
   const only = home.groups.length === 1 && home.pending.length === 0 ? home.groups[0].summary : undefined;
   return only ? fastForwardTarget(only) : undefined;
 }
-
-/**
- * The scope of the pending membership a login page should offer consent for instead of a login form, if any.
- *
- * A person who signed in through a plain link without accepting an invite holds that membership's
- * cookie, pending. Visiting the invite's host then fails its refresh, which sends them here with
- * `return_to` naming that host — so the membership at the host's scope is the one to consent to. A
- * pending membership anywhere else is not what they came for, and a login form is.
- */
-export function pendingFor(pending: readonly Session[], returnScope: string | undefined): string | undefined {
-  return pending.find((p) => p.scope === returnScope)?.scope;
-}
-

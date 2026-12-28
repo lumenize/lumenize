@@ -17,8 +17,8 @@
  *     *Reds if the letter links to a path the host model deleted.*
  *  2. **A 401 with a pending membership offers its consent.** P, holding the invite's cookie but no
  *     acceptance, visits the invite's host; its 401 sends P to the platform host, which shows that
- *     membership's consent rather than the login form. *Reds if the login is shown — P would sign
- *     in and come back to the same 401.*
+ *     membership's consent rather than the login form, and says which email was invited. *Reds if
+ *     the login is shown — P would sign in and come back to the same 401.*
  *  3. **An invite's destination is the server's, whatever the link's query says.** R's invite link
  *     with `return_to` naming another app's host still lands on the invite's host after Accept.
  *     *Reds if the consume takes `return_to` from the link.*
@@ -29,7 +29,7 @@ import assert from 'node:assert/strict';
 import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
 import type { DevStack } from '../lib/harness';
 import { inviteViaMesh, readDevVar } from '../lib/harness';
-import { launchChromium, bootStudioVite } from '../lib/browser';
+import { launchChromium, bootStudioVite, shows } from '../lib/browser';
 import { provisionAndLogin, refreshAccessToken, requestMagicLink } from '../../test/lib/email-login';
 import { sharedApp } from '../lib/shared-app';
 import { testSlug } from '../lib/test-scopes';
@@ -108,6 +108,8 @@ export async function run(stack: DevStack): Promise<void> {
     await pPage.getByTestId('consent-checkbox').waitFor({ state: 'visible', timeout: 30_000 });
     assert.equal(await pPage.getByPlaceholder('you@example.com').count(), 0,
       'a 401 with a pending membership must offer its consent, never the login form');
+    await shows(pPage, 'consent-invitation', `Olive (supplied by the sender) invited ${p} to collaborate in ${galaxy}.`);
+    assert.deepEqual(await pPage.getByRole('heading').allInnerTexts(), ['You were invited'], 'the login page must show nothing but the invitation');
     await pPage.context().close();
     console.error("  ✓ limb 2 — P's 401 on the invite's host was answered with the membership's consent");
 

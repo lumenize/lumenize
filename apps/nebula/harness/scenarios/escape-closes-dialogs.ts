@@ -2,8 +2,8 @@
  * **Escape closes each dialog a person closes in Studio and on the account's page, and takes its
  * overlay out of the URL.**
  *
- * Each of these dialogs is an overlay the URL opens (ADR-017): Profile, the transcript, About and
- * Create an app. Chromium 145 sends Escape to a `<dialog>` only when `showModal()` opened it, so a
+ * Each of these dialogs is an overlay the URL opens (ADR-017): Profile, the transcript, About,
+ * Create an app and App settings. Chromium 145 sends Escape to a `<dialog>` only when `showModal()` opened it, so a
  * dialog opened by its `open` attribute stays open whatever the key does. The dialog's `close`
  * then has to go through `navigate`, or the dialog vanishes while the URL still names it.
  *
@@ -19,6 +19,8 @@
  *     the URL loses `?about`.** *Reds the same two ways, for `AboutForm.vue`'s dialog.*
  *  4. **Create an app, opened by its button, closes on Escape, and the URL loses `?create`.** *Reds
  *     the same two ways, for `UniverseView.vue`'s dialog.*
+ *  5. **App settings, opened from the account menu, closes on Escape, and the URL loses `?app`.** *Reds the same
+ *     two ways, for `AppSettings.vue`'s dialog.*
  *
  * Each dialog is found by its accessible name, which is its heading, so a limb also reds when a
  * screen reader would be told of a dialog with no name.
@@ -81,7 +83,7 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByPlaceholder('Describe a change…').waitFor({ state: 'visible', timeout: 30_000 });
 
     await limb('limb 1 — Profile, opened from the account menu, closed on Escape and the URL lost ?profile', async () => {
-      await page.getByTitle('Account').click();
+      await page.getByTitle('Menu').click();
       await page.getByTestId('menu-profile').click();
       await escapeCloses(page, 'Your profile', 'profile-nickname', 'profile');
     });
@@ -103,6 +105,15 @@ export async function run(stack: DevStack): Promise<void> {
       await answerAboutForm(page, 'later');
       await page.getByRole('button', { name: 'Create app' }).click();
       await escapeCloses(page, 'Create an app', 'create-name', 'create');
+    });
+
+    await limb('limb 5 — App settings, opened from the account menu, closed on Escape and the URL lost ?app', async () => {
+      // The nameless app's Studio opens About on a load, over whatever its URL opened.
+      await page.goto(studioUrl, { waitUntil: 'domcontentloaded' });
+      await answerAboutForm(page, 'later');
+      await page.getByTitle('Menu').click();
+      await page.getByTestId('menu-app').click();
+      await escapeCloses(page, 'App settings', 'app-tenant-explained', 'app');
     });
   } finally {
     await vite.close();

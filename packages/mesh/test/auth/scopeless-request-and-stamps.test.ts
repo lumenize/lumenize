@@ -14,7 +14,7 @@
  *    scope in the system. It now waits for a click on mail delivered to that address, and arrives
  *    UN-taken-up like every other mint.
  *  - **An invite stamps who sent it — on the primary membership AND its `.dev` sibling.** The stamps
- *    are the consent modal's inputs and its flavor discriminator, so an unstamped sibling would show
+ *    are the consent card's inputs and its flavor discriminator, so an unstamped sibling would show
  *    a third party's membership under "only accept if you initiated this signup".
  */
 import { describe, it, expect } from 'vitest';
@@ -97,7 +97,7 @@ describe('the platform membership waits for mailbox proof', () => {
     const platform = rows.find((r) => r.scope === PLATFORM_SCOPE);
     expect(platform).toBeDefined();
     expect(platform.scopeAdmin).toBe(1);
-    // ⚠️ Un-taken-up. Entering the platform scope still passes the consent modal, and until then
+    // ⚠️ Un-taken-up. Entering the platform scope still passes the consent card, and until then
     // `getScopesForProfile` does not count it — reds if the ensure flips acceptance as it mints.
     expect(platform.acceptedAt).toBeNull();
   });

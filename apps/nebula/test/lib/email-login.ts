@@ -293,7 +293,7 @@ export async function acceptMembership(
 
 /**
  * Take a membership up on Home only while it is pending, since Home offers its Accept for a pending
- * row alone. The card's own nickname pre-fills the consent, as the modal does, and `nickname` stands
+ * row alone. The card's own nickname pre-fills the consent, as the page does, and `nickname` stands
  * in when the card has none. An accepted membership is left as it is, so a login that finds one
  * changes none of the person's names.
  */

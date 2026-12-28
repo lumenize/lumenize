@@ -6,7 +6,7 @@
  * cannot be a Node unit test.
  */
 import { describe, it, expect } from 'vitest';
-import { serveApp, NOTHING_BUILT_TEXT, NO_APP_STYLE_HASH, type ServeAppConfig, type GetFile } from '../src/serve';
+import { serveApp, noAppResponse, NOTHING_BUILT_TEXT, NO_APP_STYLE_HASH, type ServeAppConfig, type GetFile } from '../src/serve';
 
 const BASE = '/app/acme.crm.dev/';
 const CONFIG: ServeAppConfig = {
@@ -123,6 +123,27 @@ describe('serveApp — match-first + SPA fallback', () => {
     const head = await serveApp(new Request(req(BASE), { method: 'HEAD' }), CONFIG, empty);
     expect(head!.status).toBe(404);
     expect(await head!.text()).toBe('');
+  });
+
+  it('Home alone may read whether there is an app: the page, and each page that says there is none, name its origin', async () => {
+    const empty: GetFile = async () => null;
+    // The asker's own origin decides nothing, so a request from another site shows the value is fixed.
+    const ask = (method: string) => new Request(req(BASE, method), { headers: { Origin: 'https://evil.example' } });
+    for (const method of ['HEAD', 'GET']) {
+      const answers = {
+        app: await serveApp(ask(method), CONFIG, getFile),
+        unbuilt: await serveApp(ask(method), CONFIG, empty),
+        unpublished: noAppResponse(ask(method), 'unpublished', CONFIG.platformOrigin),
+      };
+      expect(Object.entries(answers).map(([what, r]) => [what, r!.status, r!.headers.get('Access-Control-Allow-Origin'), r!.headers.has('Access-Control-Allow-Credentials')]),
+        `what a ${method} from another site is answered`).toEqual([
+        ['app', 200, 'https://platform.lumenize.dev', false],
+        ['unbuilt', 404, 'https://platform.lumenize.dev', false],
+        ['unpublished', 404, 'https://platform.lumenize.dev', false],
+      ]);
+    }
+    const asset = await serveApp(req(`${BASE}assets/index-AbCdEf12.js`), CONFIG, getFile);
+    expect(asset!.headers.has('Access-Control-Allow-Origin'), 'an asset names no origin').toBe(false);
   });
 
   it('an unsupported not_found_handling THROWS rather than silently no-oping', async () => {

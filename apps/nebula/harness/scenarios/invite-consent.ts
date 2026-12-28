@@ -36,6 +36,19 @@
  *     later login naming another nickname leaves it as it was. *Reds when the form writes
  *     no names: the Profile has no nickname; and when a login accepts a membership already taken up:
  *     the second nickname replaces the first.*
+ *  8. **A person meets the invitation as a page's own card on its link, and as a dialog on Home.**
+ *     Both say which email was invited, and that the sender supplied the name. *Reds if the link's
+ *     page draws a dialog over nothing, if Home's has no name, or if either leaves the email out.*
+ *  9. **An invitation this browser holds no session for says "Sign in to accept", and the letter that
+ *     press leads to ends with it accepted.** The invitee joined the account in this browser and was
+ *     invited to an app's workspace afterwards, where nothing may be built. The card already holds the
+ *     nickname they gave the account. *Reds if Home offers a consent whose Accept would be refused, if
+ *     the letter returns to the workspace itself, whose page then runs no code that could ask, or if
+ *     the names on file are not read for a membership still waiting.*
+ * 10. **Someone whose one place to go is an invitation meets it as they sign in, and accepting it
+ *     leaves no page behind that would send them on again.** Where the consent cannot be read, the page
+ *     says so and draws none, which is checked locally alone since it fails a request. *Reds if Home
+ *     guesses at who invited them, or if Back leads to the page that goes straight in.*
  *
  * `needsContainer = false` — auth + the invite facade, never a build.
  */
@@ -48,8 +61,11 @@ import { parseJwtUnsafe } from '@lumenize/crypto';
 import type { Profile } from '@lumenize/mesh/auth/profile';
 import {
   provisionAndLogin, refreshTokenForScope, setCookieHeaders, acceptMembership, consumeLink, lookupLink,
-  refreshCookie, refreshFromPage, homeSummary, requestMagicLink, nicknameFor, loginViaEmail,
+  refreshCookie, refreshFromPage, homeSummary, requestMagicLink, nicknameFor, loginViaEmail, refreshAccessToken,
 } from '../../test/lib/email-login';
+import {
+  acceptConsent, acceptInviteInBrowser, bootStudioVite, freshPage, historyOf, homeRow, launchChromium, letterLink, shows, signInByLetter, signInFromHere,
+} from '../lib/browser';
 import { sharedApp } from '../lib/shared-app';
 import { debugLines, waitForDebugLines, type DebugLine } from '../lib/stdio';
 
@@ -207,6 +223,82 @@ export async function run(stack: DevStack): Promise<void> {
       reader.dispose();
     }
     console.error('  ✓ limb 7 — the signup form left the nickname it sent, and a later login left it as it was');
+  }
+
+  // ── LIMBS 8 AND 9: what a person sees, in a browser ─────────────────────────────────────────────
+  const browser = await launchChromium();
+  const vite = await bootStudioVite(stack.baseUrl);
+  try {
+    const page = { scopeUrl: vite.scopeUrl, platformOrigin: vite.viteBaseUrl };
+    const atAccount = await refreshAccessToken(origin, admin.session, app.universe);
+    const inviteTo = (scope: string, email: string) =>
+      letterLink(testToken, email, () => inviteViaMesh(stack, atAccount, scope, [{ email }], 'Dana Okonkwo', page));
+    const emptyBrowser = async () => (await browser.newContext()).newPage();
+    const offered = (email: string, scope: string) => `Dana Okonkwo (supplied by the sender) invited ${email} to collaborate in ${scope}.`;
+
+    const robin = uniqueTestEmail();
+    const onLink = await freshPage(browser, await inviteTo(galaxy, robin));
+    await shows(onLink, 'consent-invitation', offered(robin, galaxy));
+    assert.equal(await onLink.getByRole('dialog').count(), 0, "the link's page has nothing to draw a dialog over");
+    assert.deepEqual(await onLink.getByRole('heading').allInnerTexts(), ['You were invited'], "the link's page must show nothing but the invitation");
+    await onLink.context().close();
+
+    const onHome = await emptyBrowser();
+    await signInByLetter(onHome, vite.viteBaseUrl, { email: robin, testToken });
+    await onHome.getByTestId('home-pending').getByRole('button').filter({ has: onHome.getByText(galaxy, { exact: true }) }).click();
+    const dialog = onHome.getByTestId('consent-dialog').and(onHome.getByRole('dialog', { name: 'You were invited', exact: true }));
+    await dialog.getByTestId('consent').waitFor({ state: 'visible', timeout: 15_000 });
+    await shows(onHome, 'consent-invitation', offered(robin, galaxy));
+    assert.ok(await onHome.getByTestId('home-pending').isVisible(), "Home's list must stay behind the dialog");
+    await onHome.context().close();
+    console.error("  ✓ limb 8 — the invitation was the link page's own card, and a named dialog over Home; both named the email");
+
+    const lee = uniqueTestEmail();
+    const dev = `${galaxy}.dev`;
+    const joined = await acceptInviteInBrowser(browser, await inviteTo(app.universe, lee), 'Lee', vite.scopeUrl(app.universe));
+    await inviteTo(dev, lee); // never opened: the letter a person skips
+    const waiting = homeRow(joined, dev);
+    const rowSays = async () => {
+      await joined.goto(`${vite.viteBaseUrl}/home`, { waitUntil: 'domcontentloaded' });
+      return (await waiting.getByRole('button').innerText({ timeout: 15_000 })).replace(/\s+/g, ' ').trim();
+    };
+    assert.equal(await rowSays(), `${dev} Sign in to accept`, 'the row must say the one thing there is to do');
+    await waiting.getByRole('button').click();
+    await joined.waitForURL((u) => u.pathname === '/auth/login', { timeout: 30_000 });
+    await signInFromHere(joined, { email: lee, testToken });
+    await shows(joined, 'consent-invitation', offered(lee, dev));
+    assert.equal(await joined.getByTestId('consent-nickname').inputValue(), 'Lee', 'the card must already hold the nickname Lee joined the account with');
+    await acceptConsent(joined, 'Lee');
+    await joined.waitForURL((u) => u.pathname !== '/auth/login', { timeout: 60_000 });
+    assert.equal(await rowSays(), dev, 'the row must wait for nothing any more, neither consent nor a login');
+    console.error('  ✓ limb 9 — "Sign in to accept" led through a letter to the invitation, and its Accept took it up');
+
+    const kit = uniqueTestEmail();
+    await inviteTo(app.universe, kit); // never opened either
+    const only = await emptyBrowser();
+    if (process.env.HARNESS_TARGET_URL === undefined) {
+      const card = `${vite.viteBaseUrl}/auth/pending-membership`;
+      let refused = 0;
+      await only.route(card, (route) => { refused++; return route.abort('connectionclosed'); });
+      await signInByLetter(only, vite.viteBaseUrl, { email: kit, testToken });
+      await only.getByText('Could not open that one. Reload the page to try again.').waitFor({ state: 'visible', timeout: 15_000 });
+      assert.deepEqual([refused, await only.getByTestId('consent').count()], [1, 0], 'a consent that could not be read must be drawn by no guess');
+      await only.unroute(card);
+      await only.reload({ waitUntil: 'domcontentloaded' });
+    } else {
+      await signInByLetter(only, vite.viteBaseUrl, { email: kit, testToken });
+    }
+    await shows(only, 'consent-invitation', offered(kit, app.universe));
+    assert.equal(only.url(), `${vite.viteBaseUrl}/`, 'the consent must have opened where the sign-in ended');
+    await acceptConsent(only, 'Kit');
+    await only.waitForURL((u) => u.origin === vite.scopeUrl(app.universe), { timeout: 60_000 });
+    const entries = await historyOf(only);
+    assert.ok(!entries.includes(`${vite.viteBaseUrl}/`), `Back must not lead to the page that would send Kit on again: ${JSON.stringify(entries.map((url) => new URL(url).pathname))}`);
+    await only.context().close();
+    console.error('  ✓ limb 10 — the one invitation Kit had opened by itself, and its Accept left no page behind that would send them on again');
+  } finally {
+    await browser.close();
+    await vite.close();
   }
 
   console.error('  ── an invitation is an offer: a page that changes nothing, then consent');

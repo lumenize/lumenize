@@ -13,9 +13,11 @@
  * holding anything at the account above it.
  */
 import { ref, onMounted } from 'vue';
+import { Modal } from '@lumenize/ui';
 import Trash2 from '~icons/lucide/trash-2';
 import ConfirmDelete from './ConfirmDelete.vue';
 import type { DeletionPlan as Plan } from './delete-summary';
+import { WORDS } from './words';
 
 const props = defineProps<{
   /** This page's galaxy, e.g. `acme.crm`. */
@@ -68,12 +70,13 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="modal modal-open" role="dialog" aria-modal="true" data-testid="app-settings">
+  <Modal aria-labelledby="app-settings-title" data-testid="app-settings" @close="emit('close')">
     <div class="modal-box space-y-4">
-      <h3 class="font-bold text-lg">App settings</h3>
+      <h3 id="app-settings-title" class="font-bold text-lg">App settings</h3>
 
       <section class="space-y-2">
         <h4 class="font-semibold">Tenants</h4>
+        <p class="text-sm opacity-70" data-testid="app-tenant-explained">{{ WORDS.tenant.explained }}</p>
         <p v-if="!loaded" class="text-sm opacity-70">Loading…</p>
         <p v-else-if="error" class="text-sm text-error">{{ error }}</p>
         <p v-else-if="tenants.length === 0" class="text-sm opacity-70">No tenants yet.</p>
@@ -111,5 +114,5 @@ onMounted(load);
       @deleted="onDeleted"
       @cancel="confirming = undefined"
     />
-  </div>
+  </Modal>
 </template>

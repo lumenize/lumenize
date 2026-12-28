@@ -76,7 +76,7 @@ describe('the summary is the whole picture, bounded', () => {
     expect(accepted.children).toBeDefined();          // positive control: descent works
     expect(pending).toBeDefined();                    // the invitation is offered…
     expect(pending.children).toBeUndefined();         // …bare, because it was never taken up
-    expect(pending.invitedByName ?? null).not.toBeUndefined(); // and carries its consent-modal inputs
+    expect(pending.invitedByName ?? null).not.toBeUndefined(); // and carries its consent-card inputs
   });
 
   it('an IMPERSONATION token buys nothing — the read answers a browser\'s cookies, never a token', async () => {

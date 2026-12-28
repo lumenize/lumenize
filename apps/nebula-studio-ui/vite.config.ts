@@ -161,6 +161,9 @@ export default defineConfig({
   server: {
     port: 5174,
     strictPort: true,
+    // vite would otherwise let any local origin read an answer that carries no
+    // `Access-Control-Allow-Origin`, so one the Worker forgot would work here and fail deployed.
+    cors: false,
     // ⚠️ `changeOrigin: false` is load-bearing. The Worker reads the browser's REAL `Host` to decide
     // which page a host is and which scope a refresh is for, and builds every emailed link's port
     // from it; `changeOrigin: true` would rewrite it to the proxy target. wrangler dev passes `Host`

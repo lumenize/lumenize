@@ -16,14 +16,17 @@
  *
  * **A pending membership is offered before a login form.** Someone who signed in through a plain
  * link without accepting an invite holds that membership's cookie; visiting the invite's host fails
- * its refresh and lands them here. This page asks Home's summary which pending cookies the browser
- * holds and, when one is the membership at the host `return_to` names, offers its consent instead.
+ * its refresh and lands them here. So does the letter that follows Home's "Sign in to accept". This
+ * page asks for the consent card of the membership at the host `return_to` names, and draws that
+ * instead when one is waiting. A membership waiting anywhere else is not what they came for.
  */
 import { onMounted, ref } from 'vue';
-import { pageQuery, leaveTo, platformUrl } from '../view-state';
+import { pageQuery, platformUrl } from '../view-state';
 import { parseHost, deploymentOriginOfPage } from '@lumenize/mesh/client';
-import ConsentModal from './ConsentModal.vue';
-import { pendingFor, type HomeSummary } from './home-logic';
+import { afterAccepting } from './ask-app';
+import { acceptMembership, readConsent, type AcceptedAs, type Consent } from './consent';
+import ConsentCard from './ConsentCard.vue';
+import HostWait from '../HostWait.vue';
 import { answerTo } from './post';
 
 const returnTo = pageQuery('login', 'return_to');
@@ -40,28 +43,24 @@ function returnScope(): string | undefined {
   }
 }
 
-/** The pending membership to consent to instead of a login form, with its card. */
-const consent = ref<{ scope: string; invited: boolean; invitedByName?: string; nickname?: string; name?: string } | undefined>();
+/** The pending membership to consent to instead of a login form. */
+const consent = ref<Consent | undefined>();
 const accepting = ref(false);
+/** Where an acceptance leads, entered once its host answers. */
+const waitingFor = ref<string | undefined>();
 
 onMounted(async () => {
   const scope = returnScope();
-  if (!scope) return;
-  // The login form is the fallback, so a refusal here says nothing.
-  const { answer: home } = await answerTo<HomeSummary>('/auth/home-summary');
-  const target = home && pendingFor(home.pending, scope);
-  if (!target) return;
-  const { answer: card } = await answerTo<{ invited?: boolean; invitedByName?: string; nickname?: string; name?: string }>('/auth/pending-membership', { scope: target });
-  if (card) consent.value = { scope: target, invited: card.invited === true, invitedByName: card.invitedByName, nickname: card.nickname, name: card.name };
+  if (scope) consent.value = await readConsent(scope);
 });
 
-async function acceptPending(names: { nickname: string; name?: string }) {
+async function acceptPending(names: AcceptedAs) {
   if (!consent.value) return;
+  const { scope } = consent.value;
   accepting.value = true;
-  const { refused } = await answerTo<unknown>('/auth/accept-membership', { scope: consent.value.scope, ...names });
-  accepting.value = false;
-  if (refused) { error.value = refused.error_description; consent.value = undefined; return; }
-  leaveTo(returnTo!);
+  const { refused } = await acceptMembership(scope, names);
+  if (refused) { error.value = refused.error_description; consent.value = undefined; accepting.value = false; return; }
+  waitingFor.value = await afterAccepting(scope, returnTo!);
 }
 
 const email = ref('');
@@ -79,7 +78,10 @@ async function submit() {
 </script>
 
 <template>
-  <div class="card bg-base-200 w-full max-w-md mx-auto" data-testid="login-screen">
+  <HostWait v-if="waitingFor" :url="waitingFor" :setup-url="undefined" />
+  <ConsentCard v-if="consent" class="card card-body bg-base-200 w-full max-w-md mx-auto" :consent="consent" :busy="accepting"
+    @accept="acceptPending" @decline="consent = undefined" />
+  <div v-else class="card bg-base-200 w-full max-w-md mx-auto" data-testid="login-screen">
     <div class="card-body">
       <h1 class="card-title">Sign in to Lumenize</h1>
 
@@ -87,18 +89,6 @@ async function submit() {
         <p>Check your email — we sent a link to <span class="font-medium">{{ email }}</span>.</p>
         <p class="text-base-content/70 text-sm">The link works for about half an hour.</p>
       </div>
-
-      <ConsentModal
-        v-else-if="consent"
-        :flavor="consent.invited ? 'invite' : 'self'"
-        :scope="consent.scope"
-        :invited-by-name="consent.invitedByName"
-        :nickname="consent.nickname"
-        :name="consent.name"
-        :busy="accepting"
-        @accept="acceptPending"
-        @decline="consent = undefined"
-      />
 
       <form v-else class="space-y-3" @submit.prevent="submit">
         <fieldset class="fieldset">

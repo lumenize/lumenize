@@ -525,6 +525,7 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
    - **Local vite must not add its own.** Where an answer has no such header, vite adds one that lets any local origin read it. A Worker that forgot the header would then pass here and fail deployed. So `vite.config.ts` sets `server.cors` to `false`.
    - **Home** asks each `.dev` workspace and tenant the person is a member of, all at once, each with a few seconds to answer. `/` and the link's page both decide through one function, from the memberships and the answers.
    - **`ConsentModal.vue`** splits into the card, which holds the words and the button, and a `Modal` around it for Home. The link's page and the login page draw the card alone. The email comes from the link's lookup, and on Home from the summary (phase 4). The login page gets it from `POST /auth/pending-membership`, whose answer has no email today and gains it.
+   - **"Sign in to accept"** leads to a login whose letter returns to the login page, which then shows the invitation. The app's own host could not send the person there. One with nothing built runs no code of ours, so it never finds out that they have no session.
    - **`AppSettings.vue`** moves onto `Modal` and gains the tenant's explanation beside the list of them.
    - **Success criteria (capable of failing):**
      - A new scenario, `home-asks-the-app`, with two real logins. Austen's one membership is a `.dev` workspace with no build, and signing in leaves her on Home, with the row's words. The same is so when she accepts its invitation.
@@ -871,3 +872,57 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 | What is logged, and a link a founding spent | `r_askedat` · `r_state` · `r_spend` · `r_spentlink` |
 | `someone-else-asked-for-it`, limb by limb | `s1` · `s2t` · `s2l` · `s3m` · `s3w` · `s3t` · `s3a` · `s4r` · `s4o` · `s4h` · `s4p` · `s5s` · `s5i` · `s5c` · `s6u` · `s6r` · `s6e` |
 | `profile.ts`, before the tidy | `p_unwritten` · `p_norow` · `p_unwrittenrow` · `p_firstpush` · `p_reapfirst` |
+
+### Phase 7: nobody is sent to an empty page, and an invitation says who and which email
+
+**What was built beyond the phase's words**
+
+- **One function says what a row of Home offers.** `rowAction` answers with one of what the badge can say, or that the row opens. The badge and the press both follow it, and so does whether the row can be pressed. It replaced four functions that each decided a part.
+- **A move that `/` makes by itself leaves no page behind it.** Back would otherwise open `/`, which sends the person on again. The same holds for an Accept there that a visit would have led to.
+- **A move that stays on the page's own host waits for nothing.** An Accept that leads Home is one.
+- **The login page asks for one consent card, where it used to ask for the whole of Home's summary.**
+- **The avatar menu's button is titled "Menu".** It said "Account", which DI7 keeps for the thing that holds apps.
+- **A person's own signup also names the email and the address** in its consent, as an invitation does.
+
+**Where the phase's words and the build differ**
+
+- **"You'll go straight in once there is something to see" stands only where it is true,** on the row that is the person's one place to go. A person with several places reads the reason alone.
+- **`ConsentModal.vue` stays, as a thin dialog around `ConsentCard.vue`.** Home alone draws it.
+- **The scenario that holds an app's answer back runs that limb locally only,** since no scenario may fail or hold a request deployed.
+
+**For the human**
+
+- **A consent that could not be read now says so.** Home used to draw the card for a signup of the person's own, which warns off someone who was invited.
+- **App settings closes whole when Escape is pressed over its delete confirmation.** RM419 now says so, and its fix is to move `ConfirmDelete.vue` onto `Modal`.
+
+**Retro notes**
+
+- **The first version of "Sign in to accept" did not work, and only the scenario showed it.** Its letter went back to the app, whose empty page asked for nothing.
+- **Four functions had to agree about one row,** and `/simplify` found it. Its reviewers also found both of the faults above that a person could meet: the page Back returned to, and the guessed consent.
+
+**Close-out notes**
+
+- Row RM277 is out of the backlog. `invite-consent` now reads the nickname already filled in for a membership still waiting.
+- RM419 keeps `ConfirmDelete.vue` and loses the two dialogs this phase moved. RM199 says when a lone tenant is entered.
+- The random file for `/simplify` was `packages/mesh/src/page-origin.ts`. It is small and there was nothing to simplify.
+- **What `/simplify` proposed and this phase left alone,** each a candidate row:
+  - One server read behind both routes that answer a consent card, `POST /auth/magic-link/lookup` and `POST /auth/pending-membership`.
+  - Home's error card replaces the whole page, so one row that could not be opened hides the others until a reload.
+- `apps/nebula-studio-ui/src/auth/AddressFields.vue` has been unused since phase 4. It waits for a yes to delete it.
+
+**Runs**
+
+- The whole of `packages/mesh` (1222 passed) and of `apps/nebula` (2144 passed), which phase 6 left to this one. The `chromium` project too (162 passed).
+- These scenarios passed, each by name: `home-asks-the-app` · `invite-consent` · `home-lists-every-profile` · `invites-land-on-their-host` · `auth-pages-render` · `studio-signed-out-landing` · `studio-app-settings` · `escape-closes-dialogs` · `studio-overlays-by-url` · `every-page-has-a-way-out` · `pages-ask-for-names` · `signup-to-first-app` · `signup-one-email` · `whose-account-it-will-be` · `someone-else-asked-for-it` · `failed-send-says-try-again` · `links-sign-in-once` · `links-sign-nobody-in` · `logout-ends-every-host` · `superuser-front-door` · `claim-lifecycle` · `hosts-and-frames` · `identity-convergence` · `waiting-page` · `app-chats-open` with Docker.
+
+**Mutations, all caught**
+
+| What it guards | Mutations |
+|---|---|
+| Who may read whether there is an app | `v_star` · `v_asker` · `v_nopage` · `v_noapp` · `v_creds` · `v_assets` |
+| The email on the login page's card | `w_email` |
+| Which apps Home asks, and what a row says | `h_empty` · `h_platform` · `h_accepted` · `h_once` · `h_tenant` · `h_only` · `h_unknown` · `h_something` · `h_undef` · `h_sends` |
+| What a row offers | `h_herescope` · `h_hereemail` · `h_invited` · `h_self` · `h_falsy` · `h_nosurface` · `h_held` |
+| `home-asks-the-app`, limb by limb | `l1_unasked` · `l1_header` · `l1_norow` · `l1_waits` · `l2_unasked` · `l3_words` · `l3_email` · `l4_notime` · `l4_unknown` · `l5_star` · `l5_asker` · `l6_asks` · `l6_card` |
+| `invite-consent`, limbs 8 to 10 | `i8_dialog` · `i8_name` · `i8_email` · `i9_offers` · `i9_letter` · `i9_names` · `i10_guess` · `i10_push` |
+| The limbs added to other scenarios | `il_email` · `il_form` · `hl_asks` · `hl_studio` · `hl_replace` · `es_close` · `ac_never` · `ac_header` · `ap_self` · `st_explained` · `so_probe` |

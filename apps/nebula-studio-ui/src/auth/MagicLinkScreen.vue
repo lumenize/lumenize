@@ -10,24 +10,29 @@
  * link shows "Continue as {address}". Either way the answer names where to go next, and the page
  * goes there once that host answers (`HostWait`). An invite to an app may name a host whose
  * certificate is still being issued, so the count-up runs here meanwhile; a claim's Star is on a host
- * whose app has its certificate already.
+ * whose app has its certificate already. An Accept whose app has nothing to show leads Home instead.
  */
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { leaveTo, platformUrl, takeToken } from '../view-state';
-import ConsentModal from './ConsentModal.vue';
+import { afterAccepting } from './ask-app';
+import type { AcceptedAs, Consent } from './consent';
+import ConsentCard from './ConsentCard.vue';
 import HostWait from '../HostWait.vue';
 import { drain, post, UNREACHABLE } from './post';
 
-interface Lookup {
-  email: string;
+interface Lookup extends Pick<Consent, 'email' | 'nickname' | 'name'> {
   spent: boolean;
-  pending?: { scope: string; invited: boolean; invitedByName?: string };
-  nickname?: string;
-  name?: string;
+  pending?: Pick<Consent, 'scope' | 'invited' | 'invitedByName'>;
 }
 
 const token = takeToken('magicLink') ?? '';
 const lookup = ref<Lookup | undefined>();
+/** The membership this link opens, for its consent card. */
+const consent = computed<Consent | undefined>(() => {
+  if (!lookup.value?.pending) return undefined;
+  const { email, nickname, name, pending } = lookup.value;
+  return { ...pending, email, nickname, name };
+});
 const loading = ref(true);
 const busy = ref(false);
 const error = ref('');
@@ -36,14 +41,18 @@ const invalid = ref(false);
 const waitingFor = ref<string | undefined>();
 
 /** The page's one consuming request: Continue, or Accept with the names the consent screen took. */
-async function consume(names: { nickname?: string; name?: string } = {}) {
+async function consume(names: Partial<AcceptedAs> = {}) {
   busy.value = true;
   error.value = '';
   let leaving = false;
   try {
     const resp = await post('/auth/magic-link', { token, ...names });
     const body = await resp.json().catch(() => ({})) as { redirect?: string; error?: string; error_description?: string };
-    if (resp.ok && body.redirect) { leaving = true; waitingFor.value = body.redirect; return; }
+    if (resp.ok && body.redirect) {
+      leaving = true;
+      waitingFor.value = consent.value ? await afterAccepting(consent.value.scope, body.redirect) : body.redirect;
+      return;
+    }
     if (body.error === 'link_used') { lookup.value = lookup.value ? { ...lookup.value, spent: true } : undefined; return; }
     error.value = body.error_description ?? 'Something went wrong. Try again.';
   } catch {
@@ -89,7 +98,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div v-else-if="lookup && !lookup.pending" class="card bg-base-200">
+    <div v-else-if="lookup && !consent" class="card bg-base-200">
       <div class="card-body items-center text-center">
         <button class="btn btn-primary" :disabled="busy" data-testid="link-continue" @click="consume()">
           Continue as {{ lookup.email }}
@@ -98,18 +107,9 @@ onMounted(async () => {
       </div>
     </div>
 
-    <template v-else-if="lookup?.pending">
+    <template v-else-if="consent">
       <p v-if="error" class="alert alert-error text-sm mb-4" data-testid="link-error">{{ error }}</p>
-      <ConsentModal
-        :flavor="lookup.pending.invited ? 'invite' : 'self'"
-        :scope="lookup.pending.scope"
-        :invited-by-name="lookup.pending.invitedByName"
-        :nickname="lookup.nickname"
-        :name="lookup.name"
-        :busy="busy"
-        @accept="consume"
-        @decline="leaveTo(platformUrl('arrival'))"
-      />
+      <ConsentCard class="card card-body bg-base-200" :consent="consent" :busy="busy" @accept="consume" @decline="leaveTo(platformUrl('arrival'))" />
     </template>
 
     <p v-else-if="error" class="text-error text-sm text-center">{{ error }}</p>

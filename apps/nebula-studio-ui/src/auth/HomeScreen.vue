@@ -9,19 +9,21 @@
  * each Profile gets a card of its own.
  *
  * Home acts on no scope. Every row links to the host that can act on it: entering a scope, adding an
- * app on its account's page, deleting an account there. Its only requests are the summary, the consent
- * pair, and the two that say whom the signup page is for. They live on this host because they are
- * about the cookies.
+ * app on its account's page, deleting an account there. What it asks of this host is the summary, the
+ * consent pair, and the two that say whom the signup page is for, all about the cookies.
  *
- * ⚠️ **A row's decisions are NOT made in this template.** Which modal a row opens, whether it is
- * clickable, whether it needs a fresh login, and whether the whole screen fast-forwards all come from
- * `home-logic.ts`, so they are assertable. See that file's header for why.
+ * ⚠️ **A row's decisions are NOT made in this template.** `rowAction` names what a row offers, and its
+ * badge, its press and whether it can be pressed all follow that. It is in `home-logic.ts` with the
+ * rest, so each is assertable. See that file's header for why.
+ *
+ * **Home asks each workspace and tenant the person has joined whether it has something to show**
+ * (`ask-app.ts`), all at once. Nobody is sent to an empty page without choosing it: `/` and an Accept
+ * stay here instead, and the row says why. Pressing a row goes there whatever its host answered.
  *
  * **Every move into a scope's host waits for that host to answer** (`HostWait`). An Accept moves to
- * the accepted row's own page, so a Star claimed and never accepted lands on the Star's page, as its
- * emailed link does. The account's host answers at once; an app's may still be waiting for its
- * certificate. Someone who may write at the app's account then waits on its setup page there, and
- * anyone else on the count-up here, instead of a certificate error.
+ * the accepted row's own page, as its emailed link does. The account's host answers at once; an app's
+ * may still be waiting for its certificate. Someone who may write at the app's account then waits on
+ * its setup page there, and anyone else on the count-up here, instead of a certificate error.
  *
  * ⚠️ **Accept re-reads the summary before it navigates or re-renders.** Taking up a membership can
  * change what the tree contains rather than just how one row looks — accepting the platform root
@@ -30,53 +32,65 @@
  * with.
  */
 import { viewState, leaveTo, scopeUrl, platformUrl } from '../view-state';
-import { ref, onMounted, computed } from 'vue';
+import { ref, reactive, onMounted, computed } from 'vue';
 import LogOut from '~icons/lucide/log-out';
 import Plus from '~icons/lucide/plus';
 import Trash2 from '~icons/lucide/trash-2';
+import { askApp } from './ask-app';
+import { acceptMembership, readConsent, type AcceptedAs, type Consent } from './consent';
 import ConsentModal from './ConsentModal.vue';
+import RowBadge from './RowBadge.vue';
 import { mayGoStraightIn } from './routes';
 import { answerTo, drain, post, UNREACHABLE } from './post';
 import HostWait from '../HostWait.vue';
 import {
-  modalFlavorFor, surfaceFor, rendersExpanded, homeFastForward, needsFreshLogin, offersAccountActions, offersAppDelete,
-  setupAppFor, signedInEmails,
-  type HomeSummary, type ScopeNode,
+  appsToAsk, homeFastForward, offersAccountActions, offersAppDelete, rendersExpanded, rowAction, rowNote,
+  sendsUnpressed, setupAppFor, signedInEmails, surfaceFor,
+  type AppAnswer, type HomeSummary, type ScopeNode, type Session,
 } from './home-logic';
 
 const home = ref<HomeSummary | undefined>();
 const error = ref('');
 const loading = ref(true);
-const pending = ref<ScopeNode | undefined>(); // the row whose modal is open
-/** The display names already on file, handed to the consent modal to pre-fill. Kept beside
- *  `pending` rather than on the node: they belong to the PERSON, not to the membership. */
-const pendingNickname = ref('');
-const pendingName = ref('');
+/** The pending row whose consent is open. */
+const consent = ref<Consent | undefined>();
 const accepting = ref(false);
-/** The scope whose page this one is entering once its host answers. */
-const waitingFor = ref<string | undefined>();
+/** The scope whose page this one is entering once its host answers. `replace` takes this page out of
+ *  the history, for one that would only send the person on again. */
+const waitingFor = ref<{ scope: string; replace: boolean } | undefined>();
 /** Where that wait is held, for someone who may write at the app's account. */
 const setupUrl = computed(() => {
-  const setup = waitingFor.value === undefined ? undefined : setupAppFor(waitingFor.value, home.value?.held ?? []);
+  const setup = waitingFor.value && setupAppFor(waitingFor.value.scope, home.value?.held ?? []);
   return setup && scopeUrl(setup.account, { page: 'setup', app: setup.app });
 });
+/** The one place this person can go, if there is only one. */
+const onlyPlace = computed(() => home.value && homeFastForward(home.value));
+/** Where a visit to this page is taken, once there is something to see. */
+const straightIn = computed(() => mayGoStraightIn(viewState.value.pathname) ? onlyPlace.value : undefined);
 
 /**
  * Pending memberships no summary lists — the browser holds their cookies but no accepted one that
  * reaches the same Profile, as after a first invite or a Star's claim. Each still needs its consent.
  */
-const orphanPending = computed<ScopeNode[]>(() => {
+const orphanPending = computed<Session[]>(() => {
   const listed = new Set((home.value?.groups ?? [])
     .flatMap((g) => g.summary.emails.flatMap((e) => e.memberships.map((m) => m.scope))));
-  return (home.value?.pending ?? []).map(({ scope }) => scope).filter((scope) => !listed.has(scope)).map((scope) => {
-    const depth = scope.split('.').length;
-    return { scope, tier: depth === 1 ? 'universe' : depth === 2 ? 'galaxy' : 'star', accepted: false } as ScopeNode;
-  });
+  return (home.value?.pending ?? []).filter(({ scope }) => !listed.has(scope));
 });
 
-/** Whether a row this browser could not open from here should say so. Pending rows go to consent. */
-const marked = (m: ScopeNode) => m.accepted !== false && needsFreshLogin(m, home.value?.held ?? []);
+/** What `email`'s row offers. */
+const actionOf = (row: ScopeNode, email: string) => rowAction(row, email, home.value!);
 
+/** What each app answered, filled in as they do. */
+const answers = reactive<Record<string, AppAnswer>>({});
+const asked = new Map<string, Promise<AppAnswer>>();
+/** Whether there is something to see at `scope`, asked once however often it is wanted. */
+function ask(scope: string): Promise<AppAnswer> {
+  let answer = asked.get(scope);
+  if (!answer) asked.set(scope, answer = askApp(scope).then((said) => answers[scope] = said));
+  return answer;
+}
+const noteOf = (row: ScopeNode) => rowNote(row.scope, answers[row.scope], onlyPlace.value === row.scope);
 
 /** The summary, or `undefined` when no cookie of this browser covers anything. */
 async function loadHome(): Promise<HomeSummary | undefined> {
@@ -86,61 +100,44 @@ async function loadHome(): Promise<HomeSummary | undefined> {
   return await resp.json() as HomeSummary;
 }
 
-/** The pending row's consent inputs: whether it came by invite, who sent it, the names to pre-fill. */
-async function openConsent(node: ScopeNode) {
-  const resp = await post('/auth/pending-membership', { scope: node.scope });
-  if (resp.ok) {
-    const card = await resp.json() as { invited?: boolean; invitedByName?: string; nickname?: string; name?: string };
-    pendingNickname.value = card.nickname ?? '';
-    pendingName.value = card.name ?? '';
-    pending.value = {
-      ...node,
-      ...(card.invited ? { invited: true } : {}),
-      ...(card.invitedByName !== undefined ? { invitedByName: card.invitedByName } : {}),
-    };
-  } else {
-    await drain(resp);
-    pending.value = node;
+/** Open the consent to the membership waiting at `scope`. One that cannot be read shows no card: the
+ *  card says who put the membership there, and a guess at that could warn off someone invited. */
+async function openConsent(scope: string) {
+  consent.value = await readConsent(scope);
+  if (!consent.value) error.value = 'Could not open that one. Reload the page to try again.';
+}
+
+/** Do what the row offers. */
+function press(row: ScopeNode, email: string) {
+  const loginFor = (page: string) => platformUrl('login', { return_to: page });
+  switch (actionOf(row, email)) {
+    case 'invitation':
+    case 'confirm': void openConsent(row.scope); return;
+    // Its letter returns to the login page, which then draws the consent. The app's own page could
+    // not send the person there: one with nothing built runs no code of ours.
+    case 'sign-in-to-accept': leaveTo(loginFor(loginFor(scopeUrl(row.scope)))); return;
+    case 'sign-in-again': leaveTo(loginFor(scopeUrl(row.scope))); return;
+    case 'open': waitingFor.value = { scope: row.scope, replace: false };
   }
 }
 
-/** Consent for a pending row; otherwise its host, through a fresh login when this browser holds no
- *  cookie that opens it. */
-function openOrEnter(node: ScopeNode) {
-  if (modalFlavorFor(node)) { void openConsent(node); return; }
-  const surface = surfaceFor(node);
-  if (!surface) return;
-  if (marked(node)) leaveTo(platformUrl('login', { return_to: scopeUrl(surface) }));
-  else waitingFor.value = surface;
-}
-
-async function accept(names: { nickname: string; name?: string }) {
-  if (!pending.value) return;
-  const node = pending.value;
+async function accept(names: AcceptedAs) {
+  if (!consent.value) return;
+  const { scope } = consent.value;
   accepting.value = true;
-  let leaving = false;
   try {
-    // The names ride the acceptance itself — one request, so a person cannot end up enrolled
-    // somewhere while the name everyone will see them by failed to save separately.
-    const resp = await post('/auth/accept-membership', { scope: node.scope, ...names });
-    if (!resp.ok) {
-      const body = await resp.json().catch(() => ({})) as { error_description?: string };
-      error.value = body.error_description ?? 'Could not accept that. Try again.';
-      pending.value = undefined;
-      return;
-    }
-    await drain(resp);
-    // Re-read rather than patch — see the header.
-    home.value = await loadHome();
-    pending.value = undefined;
+    const { refused } = await acceptMembership(scope, names);
+    if (refused) { error.value = refused.error_description; return; }
     // The accepted row's own page, even where a fresh visit would fast-forward past it.
-    const target = surfaceFor(node);
-    if (target) { leaving = true; waitingFor.value = target; }
+    const target = surfaceFor(scope);
+    const [loaded, answer] = await Promise.all([loadHome(), target && ask(target)]);
+    home.value = loaded; // re-read rather than patched — see the header
+    if (target && answer && sendsUnpressed(answer)) waitingFor.value = { scope: target, replace: straightIn.value !== undefined };
   } catch {
     error.value = UNREACHABLE;
   } finally {
-    // A page on its way out stays busy, so Accept cannot be clicked again while the host is awaited.
-    if (!leaving) accepting.value = false;
+    consent.value = undefined;
+    accepting.value = false;
   }
 }
 
@@ -166,16 +163,21 @@ onMounted(async () => {
     const loaded = await loadHome();
     if (!loaded) { leaveTo(platformUrl('login')); return; }
     home.value = loaded;
+    for (const scope of appsToAsk(loaded)) void ask(scope);
 
     // One accepted place to work and nothing else: they came to use it, not to choose between one option.
-    const straightIn = mayGoStraightIn(viewState.value.pathname) ? homeFastForward(loaded) : undefined;
-    if (straightIn) { waitingFor.value = straightIn; return; }
+    const there = straightIn.value;
+    if (there && sendsUnpressed(await ask(there))) {
+      waitingFor.value = { scope: there, replace: true };
+      return;
+    }
 
     // A lone pending membership and nothing else opens its consent at once: it is the only thing here
     // to do.
-    if (loaded.groups.length === 0 && orphanPending.value.length === 1) void openConsent(orphanPending.value[0]);
+    const [lone, ...others] = orphanPending.value;
+    if (lone && !others.length && !loaded.groups.length) void openConsent(lone.scope);
   } catch {
-    error.value = 'Could not load your accounts.';
+    error.value = 'Could not load this page. Reload it to try again.';
   } finally {
     // A fast-forward keeps "Loading…" up rather than flashing the list it is skipping.
     if (!waitingFor.value) loading.value = false;
@@ -185,7 +187,7 @@ onMounted(async () => {
 
 <template>
   <div class="w-full max-w-2xl mx-auto space-y-4">
-    <HostWait v-if="waitingFor" :url="scopeUrl(waitingFor)" :setup-url="setupUrl" />
+    <HostWait v-if="waitingFor" :url="scopeUrl(waitingFor.scope)" :setup-url="setupUrl" :replace="waitingFor.replace" />
 
     <p v-if="loading" class="text-center text-base-content/70">Loading…</p>
 
@@ -200,10 +202,10 @@ onMounted(async () => {
       <div v-if="orphanPending.length" class="card bg-base-200" data-testid="home-pending">
         <div class="card-body">
           <ul class="space-y-1">
-            <li v-for="m in orphanPending" :key="m.scope">
-              <button class="btn btn-ghost btn-block justify-start" @click="openOrEnter(m)">
-                <span class="font-mono">{{ m.scope }}</span>
-                <span class="badge badge-warning badge-sm">Confirm</span>
+            <li v-for="{ scope } in orphanPending" :key="scope">
+              <button class="btn btn-ghost btn-block justify-start" @click="openConsent(scope)">
+                <span class="font-mono">{{ scope }}</span>
+                <RowBadge action="confirm" />
               </button>
             </li>
           </ul>
@@ -223,15 +225,11 @@ onMounted(async () => {
                 <div class="flex items-center gap-1">
                   <button
                     class="btn btn-ghost flex-1 justify-start"
-                    :disabled="!modalFlavorFor(m) && !surfaceFor(m)"
-                    @click="openOrEnter(m)"
+                    :disabled="!actionOf(m, section.email)"
+                    @click="press(m, section.email)"
                   >
                     <span class="font-mono">{{ m.scope }}</span>
-                    <span v-if="modalFlavorFor(m)" class="badge badge-warning badge-sm">
-                      {{ modalFlavorFor(m) === 'invite' ? 'Invitation' : 'Confirm' }}
-                    </span>
-                    <span v-else-if="marked(m)" class="badge badge-info badge-sm" data-testid="home-relogin">Sign in again</span>
-                    <span v-else-if="m.childCount" class="badge badge-ghost badge-sm">{{ m.childCount }}</span>
+                    <RowBadge :action="actionOf(m, section.email)" :count="m.childCount" />
                   </button>
                   <!-- An app's Studio deletes it; Home only links there. -->
                   <button v-if="offersAppDelete(m)" class="btn btn-ghost btn-sm btn-square" title="Delete this app"
@@ -251,18 +249,19 @@ onMounted(async () => {
                   </template>
                 </div>
 
+                <p v-if="noteOf(m)" class="pl-4 text-sm text-base-content/70" data-testid="home-row-note">{{ noteOf(m) }}</p>
+
                 <!-- Descendants, only for a membership that has been taken up (the server withholds
                      them otherwise), and only expanded while the level is small enough to read. -->
                 <ul v-if="m.children && rendersExpanded(m.children)" class="pl-6 space-y-1">
                   <li v-for="c in m.children" :key="c.scope" data-testid="home-row" :data-scope="c.scope" class="flex items-center gap-1">
                     <button
                       class="btn btn-ghost btn-sm flex-1 justify-start"
-                      :disabled="!surfaceFor(c)"
-                      @click="openOrEnter(c)"
+                      :disabled="!actionOf(c, section.email)"
+                      @click="press(c, section.email)"
                     >
                       <span class="font-mono">{{ c.scope }}</span>
-                      <span v-if="marked(c)" class="badge badge-info badge-xs" data-testid="home-relogin">Sign in again</span>
-                      <span v-else-if="c.childCount" class="badge badge-ghost badge-xs">{{ c.childCount }}</span>
+                      <RowBadge :action="actionOf(c, section.email)" :count="c.childCount" small />
                     </button>
                     <button v-if="offersAppDelete(c, m)" class="btn btn-ghost btn-xs btn-square" title="Delete this app"
                       data-testid="home-app-delete" @click="leaveTo(scopeUrl(c.scope, { dialog: 'app' }))">
@@ -278,11 +277,11 @@ onMounted(async () => {
                     <li v-for="c in m.children" :key="c.scope" data-testid="home-row" :data-scope="c.scope" class="flex items-center gap-1">
                       <button
                         class="btn btn-ghost btn-sm flex-1 justify-start"
-                        :disabled="!surfaceFor(c)"
-                        @click="openOrEnter(c)"
+                        :disabled="!actionOf(c, section.email)"
+                        @click="press(c, section.email)"
                       >
                         <span class="font-mono">{{ c.scope }}</span>
-                        <span v-if="marked(c)" class="badge badge-info badge-xs" data-testid="home-relogin">Sign in again</span>
+                        <RowBadge :action="actionOf(c, section.email)" small />
                       </button>
                       <button v-if="offersAppDelete(c, m)" class="btn btn-ghost btn-xs btn-square" title="Delete this app"
                         data-testid="home-app-delete" @click="leaveTo(scopeUrl(c.scope, { dialog: 'app' }))">
@@ -306,16 +305,6 @@ onMounted(async () => {
       </div>
     </template>
 
-    <ConsentModal
-      v-if="pending"
-      :flavor="modalFlavorFor(pending)!"
-      :scope="pending.scope"
-      :invited-by-name="pending.invitedByName"
-      :nickname="pendingNickname"
-      :name="pendingName"
-      :busy="accepting"
-      @accept="accept"
-      @decline="pending = undefined"
-    />
+    <ConsentModal v-if="consent" :consent="consent" :busy="accepting" @accept="accept" @decline="consent = undefined" />
   </div>
 </template>

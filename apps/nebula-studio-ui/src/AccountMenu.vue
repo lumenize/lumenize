@@ -22,7 +22,7 @@ const open = ref(false);
 
 <template>
   <div class="relative" data-testid="account-menu">
-    <button class="btn btn-sm btn-ghost gap-2" title="Account" @click="open = !open">
+    <button class="btn btn-sm btn-ghost gap-2" title="Menu" @click="open = !open">
       <img v-if="picture" :src="picture" :alt="name ?? ''" :title="name" class="size-7 rounded-full object-cover" data-testid="account-picture" />
       <span v-else class="inline-flex items-center justify-center size-7 rounded-full bg-primary text-primary-content"><User class="size-4" /></span>
     </button>

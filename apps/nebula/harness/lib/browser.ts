@@ -16,7 +16,7 @@ import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type Page, type Request } from 'playwright';
+import { chromium, type Browser, type Locator, type Page, type Request } from 'playwright';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { hostOrigin } from '@lumenize/mesh/client';
 import { ABOUT_ID } from '@lumenize/resources/client';
@@ -340,8 +340,13 @@ export async function askForLink(page: Page, email: string): Promise<void> {
  * link, which was followed AS SENT. Where the press lands is the server's answer: Home, a page that asked
  * for the login, or the signup form for someone new.
  */
-export async function signInByLetter(page: Page, viteBaseUrl: string, { email, testToken }: { email: string; testToken: string }): Promise<string> {
+export async function signInByLetter(page: Page, viteBaseUrl: string, who: { email: string; testToken: string }): Promise<string> {
   await page.goto(`${viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
+  return signInFromHere(page, who);
+}
+
+/** The same from a login page already on show, whose address may name a page to go back to. */
+export async function signInFromHere(page: Page, { email, testToken }: { email: string; testToken: string }): Promise<string> {
   const link = await letterLink(testToken, email, () => askForLink(page, email));
   await page.goto(link, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('link-continue').click();
@@ -506,12 +511,21 @@ export async function freshPage(browser: Browser, url: string): Promise<Page> {
   return page;
 }
 
+/** The address of each page Back can lead to from `page`, and of `page` itself, the last. */
+export async function historyOf(page: Page): Promise<string[]> {
+  const { entries } = await (await page.context().newCDPSession(page)).send('Page.getNavigationHistory');
+  return entries.map((e) => e.url);
+}
+
+/** The row of `scope` on the Home that `page` shows. */
+export const homeRow = (page: Page, scope: string): Locator => page.locator(`[data-testid="home-row"][data-scope="${scope}"]`);
+
 /** Fail when `page`'s address or an entry of its history holds `token`, a link's. */
 export async function assertTokenGone(page: Page, token: string): Promise<void> {
   assert.ok(!page.url().includes(token), 'the token must leave the address bar');
-  const { entries } = await (await page.context().newCDPSession(page)).send('Page.getNavigationHistory');
+  const entries = await historyOf(page);
   assert.ok(entries.length > 1, 'the history must hold the pages the person came through');
-  assert.deepEqual(entries.filter((e) => e.url.includes(token)).map((e) => new URL(e.url).pathname), [], 'no entry in the history may hold the token');
+  assert.deepEqual(entries.filter((url) => url.includes(token)).map((url) => new URL(url).pathname), [], 'no entry in the history may hold the token');
 }
 
 /**

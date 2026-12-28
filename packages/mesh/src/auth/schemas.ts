@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS Memberships (
 ) WITHOUT ROWID
 `;
 
-/** Who invited this membership, pinned at mint — the consent modal's inputs, and the discriminator
+/** Who invited this membership, pinned at mint — the consent card's inputs, and the discriminator
  *  that decides which flavor it renders (stamped → someone invited you; absent → you created it
  *  yourself, so the modal says "only accept if you initiated this signup").
  *
@@ -165,7 +165,7 @@ CREATE TABLE IF NOT EXISTS MagicLinks (
  *  - **`purpose` records HOW the link was issued, and it is explicit rather than inferred from the
  *    scope's presence** — inference would tie the answer to a column that now holds NULL for the
  *    common case. ⚠️ **It decides nothing**, which corrects what this bullet used to say: both values
- *    land on Home, and the self-consent modal opens because the
+ *    land on Home, and the self-consent card opens because the
  *    membership is unaccepted, not because a claim issued the link. Its consumer is the activity
  *    log, where "claim link or login link?" is a question a reader actually asks.
  *

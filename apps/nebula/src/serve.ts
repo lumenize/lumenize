@@ -50,7 +50,8 @@ export interface ServeAppConfig {
    * also exactly the injected `<base href>` value. Must end with `/`.
    */
   base: string;
-  /** The platform host's origin, where the menu on the page for a missing app links. */
+  /** The platform host's origin: where the menu on the page for a missing app links, and the one
+   *  other origin that may read whether there is an app. */
   platformOrigin: string;
 }
 
@@ -123,6 +124,16 @@ function containedPath(directory: string, rawRel: string): string | null {
   return stack.length === 0 ? `${root}/index.html` : `${root}/${stack.join('/')}`;
 }
 
+/**
+ * Lets Home, on the platform host, read whether a Star's host has an app to show: 200 for the app's
+ * page and 404 for the page that says there is none. No other site may read it. The value is the
+ * same for every asker, so an answer needs no `Vary`, and it allows no credentials.
+ */
+function readableByHome(page: Response, platformOrigin: string): Response {
+  page.headers.set('Access-Control-Allow-Origin', platformOrigin);
+  return page;
+}
+
 function injectBase(response: Response, base: string): Response {
   return new HTMLRewriter()
     .on('head', {
@@ -184,7 +195,7 @@ export const NO_APP_STYLE_HASH = "'sha256-khJfO8EQOCGANmtkxmLaSQHy8kYAJogCsvmPXb
  * to go back here.
  */
 const accountMenu = (platformOrigin: string) => `<details data-testid="account-menu">
-<summary title="Account" aria-label="Account"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></summary>
+<summary title="Menu" aria-label="Menu"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></summary>
 <nav>
 <a href="${platformPageUrl(platformOrigin, 'home')}" data-testid="menu-home">Home</a>
 <a href="${platformPageUrl(platformOrigin, 'emails')}" data-testid="menu-emails">Email addresses</a>
@@ -220,10 +231,10 @@ ${framed ? '' : accountMenu(platformOrigin)}<main>
 </body>
 </html>
 `;
-  return new Response(request.method === 'HEAD' ? null : page, {
+  return readableByHome(new Response(request.method === 'HEAD' ? null : page, {
     status: 404,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': NO_STORE },
-  });
+  }), platformOrigin);
 }
 
 /**
@@ -255,7 +266,7 @@ export async function serveApp(
     const root = config.directory.replace(/\/+$/, '');
     const index = await getFile(`${root}/index.html`);
     if (index === null) return noAppResponse(request, 'unbuilt', config.platformOrigin);
-    return injectBase(fileResponse(index, 'index.html', NO_STORE, head), config.base);
+    return injectBase(readableByHome(fileResponse(index, 'index.html', NO_STORE, head), config.platformOrigin), config.base);
   };
 
   const filePath = containedPath(config.directory, rawRel);

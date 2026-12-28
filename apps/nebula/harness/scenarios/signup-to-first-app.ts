@@ -299,7 +299,7 @@ export async function run(stack: DevStack): Promise<void> {
     // That mechanism is what the deleted completion modal's back-fill limb used to assert, so this
     // is where that coverage now lives.
     const RENAMED = 'Robin Renamed';
-    await page.locator('button[title="Account"]').click();
+    await page.locator('button[title="Menu"]').click();
 
     // ── LIMB 16: the menu's Home icon draws, at its class's size ────────────────────────────────
     const homeIcon = page.getByTestId('menu-home').locator('svg');
@@ -355,7 +355,7 @@ export async function run(stack: DevStack): Promise<void> {
     // An emptied full name removes it, and the save keeps what it did not change: the write is a
     // merge patch, where `null` removes a field and a field left alone stays. Reds if the editor
     // leaves an emptied name out of its patch, which keeps the old one.
-    await page.locator('button[title="Account"]').click();
+    await page.locator('button[title="Menu"]').click();
     await page.getByTestId('menu-profile').click();
     await page.getByTestId('profile-name').waitFor({ state: 'visible', timeout: 20_000 });
     assert.equal(await page.getByTestId('profile-name').inputValue(), 'Robin Q. Newcomer', 'the editor must reopen with the full name on file');

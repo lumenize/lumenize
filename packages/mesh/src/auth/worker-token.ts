@@ -774,10 +774,10 @@ export async function handleAcceptMembership(
 }
 
 /**
- * `POST /auth/pending-membership` — the consent card for a pending row on Home: its scope, whether it
- * came by invite, the sender-supplied name, and the person's display names to pre-fill. The body
- * names the scope, which picks the cookie; their own public fields, behind their own cookie, so no
- * disclosure question arises (ADR-012).
+ * `POST /auth/pending-membership` — what a consent card shows: the membership's scope, the email it is
+ * for, whether it came by invite, the sender-supplied name, and the person's display names to
+ * pre-fill. The body names the scope, which picks the cookie. Everything here is the person's own,
+ * behind their own cookie, so no disclosure question arises (ADR-012).
  */
 export async function handlePendingMembership(request: Request, env: Env): Promise<Response> {
   const body = await readJsonBody(request);
@@ -790,6 +790,7 @@ export async function handlePendingMembership(request: Request, env: Env): Promi
   debug('nebula-auth.worker.pendingMembership').debug('card answered', { sub: session.record.sub, scope: card.universeGalaxyStarId });
   return Response.json({
     ...card,
+    email: session.email,
     ...(names.nickname ? { nickname: names.nickname } : {}),
     ...(names.name ? { name: names.name } : {}),
   });

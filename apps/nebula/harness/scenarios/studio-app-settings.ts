@@ -11,7 +11,8 @@
  * Limbs, each isolated (`live.md` — per limb):
  *
  *  1. **The app's settings list its tenants.** O opens `?app` and sees both tenant Stars, and not
- *     the `.dev` workspace. *Reds if the list stops reading the galaxy's children.*
+ *     the `.dev` workspace, beside what a tenant is. *Reds if the list stops reading the galaxy's
+ *     children, or if nothing says what a tenant is.*
  *  2. **A tenant is deleted behind a confirmation the URL never carries, which says what goes.**
  *     The app's confirmation names its two tenants and is cancelled. O then deletes the first
  *     tenant; its confirmation opens without changing the address and names that tenant alone,
@@ -31,7 +32,7 @@ import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email
 import type { DevStack } from '../lib/harness';
 import { connectDriver, inviteViaMesh, readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
+import { launchChromium, bootStudioVite, instrumentedPage, shows, signUpInBrowser } from '../lib/browser';
 import { foundTenantStar } from '../../test/lib/email-login';
 
 export const needsContainer = false;
@@ -61,7 +62,8 @@ export async function run(stack: DevStack): Promise<void> {
     await tenant(t1).waitFor({ state: 'visible', timeout: 30_000 });
     await tenant(t2).waitFor({ state: 'visible', timeout: 10_000 });
     assert.equal(await tenant(`${galaxy}.dev`).count(), 0, "the .dev workspace is not a tenant to delete");
-    console.error("  ✓ limb 1 — the app's settings listed both tenant Stars, not the .dev workspace");
+    await shows(page, 'app-tenant-explained', 'A tenant is one customer, team or household that uses your app. Each has its own private data.');
+    console.error("  ✓ limb 1 — the app's settings said what a tenant is and listed both tenant Stars, not the .dev workspace");
 
     // ── LIMB 2: a tenant is deleted behind a confirmation the URL never carries ────────────────
     const address = page.url();

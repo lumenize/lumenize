@@ -289,7 +289,7 @@ export async function run(stack: DevStack): Promise<void> {
       await o.page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 60_000 });
       await until('the owner\'s upper left', 'Field Notes', () => textOf(o.page, 'studio-app-name'));
       assert.equal(await formShows(o.page), false, 'a named app must not ask');
-      await o.page.getByTitle('Account', { exact: true }).click();
+      await o.page.getByTitle('Menu', { exact: true }).click();
       await o.page.getByTestId('menu-about').click();
       await o.page.getByTestId('about-name').waitFor({ state: 'visible', timeout: 10_000 });
       assert.ok(new URL(o.page.url()).searchParams.has('about'), `the menu must navigate to ?about, is ${o.page.url()}`);
@@ -308,7 +308,7 @@ export async function run(stack: DevStack): Promise<void> {
       await until('the collaborator\'s upper left', 'Field Notes', () => textOf(readerPasted, 'studio-app-name'));
       await new Promise((r) => setTimeout(r, 2_000));
       assert.equal(await formShows(readerPasted), false, 'a pasted ?about must open nothing for the collaborator');
-      await readerPasted.getByTitle('Account', { exact: true }).click();
+      await readerPasted.getByTitle('Menu', { exact: true }).click();
       await readerPasted.getByTestId('menu-profile').waitFor({ state: 'visible', timeout: 10_000 });
       assert.equal(await readerPasted.getByTestId('menu-about').count(), 0, 'the collaborator\'s menu must have no About entry');
       await readerPasted.close();

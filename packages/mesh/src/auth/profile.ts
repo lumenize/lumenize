@@ -547,7 +547,7 @@ export class Profile extends UnscopedMeshDO<Env> {
     // The impersonation mint resolves its subject through the registry's accepted-only
     // `getIdentityScope`, so a token carrying somebody's `profileId` cannot exist unless that person
     // took their membership up, and acceptance needs the mailbox plus an explicit act behind the
-    // consent modal. The escalation this branch used to carry a no-actor-chain conjunct against —
+    // consent card. The escalation this branch used to carry a no-actor-chain conjunct against —
     // found a Universe, invite an address you guessed, impersonate the stranger — is closed at the
     // token's birth instead of at this one branch. Restoring that conjunct here would re-close
     // nothing; it would only take a person's profile away from the admin their membership reaches.

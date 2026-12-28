@@ -642,7 +642,7 @@ export interface ScopeNode {
   /** Present on a membership row: whether its holder has taken it up. */
   accepted?: boolean;
   /**
-   * Whether this membership was INVITE-minted — the consent modal's flavour discriminator.
+   * Whether this membership was INVITE-minted — the consent card's flavour discriminator.
    *
    * ⚠️ **A boolean, because the attribution fields cannot carry this.** The flavour used to be read
    * off `invitedByName`/`invitedByProfileId`, and both are optional: an inviter who supplied no
@@ -652,7 +652,7 @@ export interface ScopeNode {
    * a third party initiated: the wrong warning, silently. This says the fact directly.
    */
   invited?: boolean;
-  /** Present on an INVITED membership — the consent modal's inputs (ADR-013 attribution). */
+  /** Present on an INVITED membership — the consent card's inputs (ADR-013 attribution). */
   invitedByName?: string;
   invitedByProfileId?: string;
   children?: ScopeNode[];
@@ -679,11 +679,11 @@ export interface ScopeSummary {
 export const SCOPE_TREE_NODE_BUDGET = 50;
 
 /** Longest inviter display name stamped on a membership. Generous for real names, short enough
- *  that the consent modal's own copy cannot be pushed off screen by a hostile one. */
+ *  that the consent card's own copy cannot be pushed off screen by a hostile one. */
 export const INVITER_NAME_MAX = 64;
 
 /**
- * Make an inviter-supplied display name safe to store and to render in the invitee's consent modal.
+ * Make an inviter-supplied display name safe to store and to render in the invitee's consent card.
  *
  * ⚠️ **The adversary is the person who supplied it.** This value is the only identity that modal
  * shows, and the modal exists to help someone decide whether they know who invited them — so a name

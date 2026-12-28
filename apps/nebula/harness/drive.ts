@@ -157,6 +157,7 @@ import * as devTabFrame from './scenarios/dev-tab-frame';
 import * as buildReachesEveryStudio from './scenarios/build-reaches-every-studio';
 import * as bodiedGetAnswers from './scenarios/bodied-get-answers';
 import * as sessionSurvivesTokenLapse from './scenarios/session-survives-token-lapse';
+import * as homeAsksTheApp from './scenarios/home-asks-the-app';
 import * as homeListsEveryProfile from './scenarios/home-lists-every-profile';
 import * as logoutEverywhere from './scenarios/logout-everywhere';
 import * as studioAppSettings from './scenarios/studio-app-settings';
@@ -360,6 +361,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'bodied-get-answers': bodiedGetAnswers, // a GET or HEAD carrying an empty body answers as a plain one on the platform host
   'session-survives-token-lapse': sessionSurvivesTokenLapse, // a real 15-minute lapse, renewed through the platform host (no Docker, ~16 min)
   // ── every action lives on the page that owns it ─────────────────────────────────────────────
+  'home-asks-the-app': homeAsksTheApp, // nobody is sent to an empty page unasked: Home asks each workspace and tenant, and no other site reads the answer (no Docker)
   'home-lists-every-profile': homeListsEveryProfile, // Home groups by Profile, marks what needs a fresh login, acts on nothing, steps aside for one app (no Docker)
   'logout-everywhere': logoutEverywhere, // the Profile page's link ends a session on a device this browser never saw, and records whose (no Docker)
   'studio-app-settings': studioAppSettings, // Studio lists its tenants and deletes one; a caller without dominion is refused by the facade (no Docker)

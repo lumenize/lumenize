@@ -338,7 +338,7 @@ export class AuthRegistry extends DurableObject {
     // DO's scoped-admin authz check keys on (ADR-012), so it is load-bearing, not bookkeeping.
     //
     // The `invitedBy*` columns are written HERE and never again — ADR-013's write-time-pinned
-    // attribution. Their presence is also the consent modal's flavor discriminator: a stamped row was
+    // attribution. Their presence is also the consent card's flavor discriminator: a stamped row was
     // created FOR this person by someone else, an unstamped one they created themselves.
     this.ctx.storage.sql.exec(
       `INSERT INTO Memberships
@@ -392,7 +392,7 @@ export class AuthRegistry extends DurableObject {
    *  KV-miss self-heal, the `scopeAdmin` convergence re-put, and the impersonation mint — each threads
    *  `profileId` into the record it rebuilds so the claim survives. */
   /**
-   * The consent modal's inputs for ONE membership, by its `sub`.
+   * The consent card's inputs for ONE membership, by its `sub`.
    *
    * ⚠️ **Home cannot get these from the summary, and that is the whole reason this exists.** The
    * summary needs a Bearer token; a token needs a refresh; and a refresh REFUSES an unaccepted
@@ -1438,7 +1438,7 @@ export class AuthRegistry extends DurableObject {
    * each hash through {@link getRefreshRecord} and reaps a put whose row a revoke took meanwhile.
    *
    * Each record carries the membership's CURRENT acceptance, and an unaccepted one mints a cookie
-   * that refuses to produce a token until the consent modal flips it — the cookie is placed, inert.
+   * that refuses to produce a token until the consent card flips it — the cookie is placed, inert.
    *
    * ⚠️ **This is where a session becomes real, so this is where ADR-016 records one** — establishing
    * a session is named in that ADR's § *In scope today*: a login moves no authority, but it is the
@@ -1813,7 +1813,7 @@ export class AuthRegistry extends DurableObject {
       }
       const requestedBit = entry.scopeAdmin === true;
       try {
-        // Who is doing the inviting, pinned at mint for the invitee's consent modal. `sub` and
+        // Who is doing the inviting, pinned at mint for the invitee's consent card. `sub` and
         // `profileId` come from the caller's VERIFIED claims; the name is what that caller asserted
         // about themselves (capped and stripped at the facade), which is why the modal attributes it
         // as sender-supplied rather than vouching for it.
@@ -1832,7 +1832,7 @@ export class AuthRegistry extends DurableObject {
         //
         // ⚠️ The sibling carries the SAME stamps, written in the same statement-pair as the primary.
         // It is a membership a third party created for this person exactly as the primary is, so an
-        // unstamped one would render the self-flavor consent modal — "only accept if you initiated
+        // unstamped one would render the self-flavor consent card — "only accept if you initiated
         // this signup" — over a row they had nothing to do with.
         if (tier === 'galaxy') {
           const workspace = this.#mintIdentity(email, `${universeGalaxyStarId}.dev`, true, invitedBy);

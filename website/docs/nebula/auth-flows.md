@@ -107,7 +107,7 @@ Anyone can type someone else's email, so every such letter but an invitation lin
 
 :::note[Joining an existing scope]
 
-An invite's email links to the same page, `GET /auth/magic-link?token=…`. Its consent card names who invited them rather than warning them off, Accept takes the membership up, and the link returns them to the invited scope's host. A plain login (`email-magic-link`) never creates a membership: its page offers "Continue as \{address\}", proves the address, and hands back whatever that address already holds.
+An invite's email links to the same page, `GET /auth/magic-link?token=…`. Its consent card names who invited them rather than warning them off, and Accept takes the membership up. It then sends them to the invited scope's host, or to Home while that app has nothing to show yet. A plain login (`email-magic-link`) never creates a membership: its page offers "Continue as \{address\}", proves the address, and hands back whatever that address already holds.
 
 :::
 
@@ -144,7 +144,13 @@ sequenceDiagram
     end
 ```
 
-Home, at `https://platform.lumenize.dev/home`, lists every membership of each person the browser's cookies name, whichever browser accepted it. It reads them by cookie through `POST /auth/home-summary`, never by token, and each row links to its scope's host. A row no cookie in this browser covers is marked "Sign in again", and goes through login on its way to that host. A membership not yet taken up is accepted here too, and its Accept goes to its scope's page, as its emailed link's does. A login with no page to return to lands on `https://platform.lumenize.dev/`, which shows Home too, except that it takes someone with only one place to go straight there.
+Home, at `https://platform.lumenize.dev/home`, lists every membership of each person the browser's cookies name, whichever browser accepted it. It reads them by cookie through `POST /auth/home-summary`, never by token, and each row links to its scope's host. A row no cookie in this browser covers is marked "Sign in again", and goes through login on its way to that host.
+
+A membership not yet taken up is accepted here too, and its Accept goes where its emailed link's does. Where this browser holds no session for it, the row says "Sign in to accept". That login's link returns to the login page, which then shows the consent card.
+
+A login with no page to return to lands on `https://platform.lumenize.dev/`. That shows Home too, except that it takes someone with only one place to go straight there.
+
+Home sends nobody to an empty page unasked. It sends `HEAD /` to the host of each workspace and tenant the person has joined, which answers 200 when there is an app and 404 when nothing is built or published yet. On a 404, or on no answer within a few seconds, the person stays on Home and the row says why. Pressing the row still goes there.
 
 :::tip[Bookmarked URLs]
 

@@ -1,18 +1,19 @@
 /**
  * The Home screen's decisions, asserted where a `v-if` chain could not be.
  *
- * Five of these decide something a person experiences and would not obviously notice going wrong:
+ * Some of these decide something a person experiences and would not obviously notice going wrong:
  *
- *  - **Which modal a row opens.** The invite flavor names a sender; the self flavor warns that
- *    nobody should be here unless they started it. Showing the wrong one to the wrong person is a
- *    real failure, not a cosmetic one.
+ *  - **What a row offers.** An invitation names a sender, and a signup warns that nobody should be here
+ *    unless they started it. Showing the wrong one to the wrong person is a real failure, not a
+ *    cosmetic one.
  *  - **Whether a row is clickable at all.** Two rows have no surface, and `undefined` is the answer
  *    rather than a gap to fill.
  *  - **Whether Home is skipped entirely.** Fast-forwarding past an unaccepted membership would carry
  *    someone through consent into a session that immediately refuses them.
- *  - **Whether Accept can fire.** The checkbox is what makes the modal a decision.
+ *  - **Whether Accept can fire.** The checkbox is what makes the card a decision.
  *  - **Whether a row needs a fresh login.** Opening a row this browser holds no cookie for only
  *    answers 401 on its host, so Home marks it rather than sending the person there blind.
+ *  - **What an app's answer does.** Only a yes takes a person to a page they did not press.
  *
  * Every surface is a scope's own host, so `surfaceFor` and `fastForwardTarget` name the scope and
  * the page spells it. Retired with the path-scoped cookies it worked around: the hand-off hint (`authHintFor`), which told Studio
@@ -20,42 +21,58 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  modalFlavorFor, canAccept, surfaceFor, rendersExpanded, fastForwardTarget, pendingFor, homeFastForward,
-  needsFreshLogin, setupAppFor, offersAccountActions, offersAppDelete, RENDER_ALL_THRESHOLD, PLATFORM_SCOPE, type ScopeNode, type ScopeSummary, type HomeSummary,
+  rowAction, canAccept, surfaceFor, rendersExpanded, fastForwardTarget, homeFastForward,
+  needsFreshLogin, setupAppFor, offersAccountActions, offersAppDelete, mayBeEmpty, appsToAsk, sendsUnpressed, rowNote,
+  RENDER_ALL_THRESHOLD, PLATFORM_SCOPE, type ScopeNode, type ScopeSummary, type HomeSummary,
 } from '../../../nebula-studio-ui/src/auth/home-logic';
 
 const node = (over: Partial<ScopeNode> & { scope: string; tier: ScopeNode['tier'] }): ScopeNode => over;
 
-describe('which consent modal a row needs', () => {
-  it('an unaccepted INVITED membership gets the invite flavor', () => {
-    expect(modalFlavorFor(node({
-      scope: 'acme.crm', tier: 'galaxy', accepted: false, invited: true, invitedByName: 'Dana',
-    }))).toBe('invite');
-  });
+describe('what a row offers', () => {
+  const ROBIN = 'robin@example.com';
+  /** What the row of Robin's membership at `scope` offers a browser holding these sessions of theirs. */
+  const offers = (row: Omit<ScopeNode, 'tier'>, sessions: { pending?: string[]; held?: string[] } = {}) => rowAction(
+    { tier: 'galaxy', ...row }, ROBIN, {
+      pending: (sessions.pending ?? []).map((scope) => ({ scope, email: ROBIN })),
+      held: (sessions.held ?? []).map((scope) => ({ scope, email: ROBIN, scopeAdmin: false })),
+    });
+  const waiting = { pending: ['acme.crm'] };
 
-  it('an unaccepted invitation with NO name and NO profileId is still an invitation', () => {
+  it('an unaccepted INVITED membership is an invitation, with or without a name on it', () => {
+    expect(offers({ scope: 'acme.crm', accepted: false, invited: true, invitedByName: 'Dana' }, waiting)).toBe('invitation');
     // ⚠️ The case that broke it. Both attribution fields are optional, so an inviter who supplied no
     // display name on a token carrying no `profileId` yields a stamped row with every stamp null —
     // and `JSON.stringify` drops undefined keys, so the wire shape equalled a self-claim. Keying on
     // `invited` is what fixes it; this reds against going back to the attribution fields.
-    expect(modalFlavorFor(node({
-      scope: 'acme.crm', tier: 'galaxy', accepted: false, invited: true,
-    }))).toBe('invite');
+    expect(offers({ scope: 'acme.crm', accepted: false, invited: true }, waiting)).toBe('invitation');
   });
 
-  it('an unaccepted SELF-CREATED membership gets the self flavor', () => {
-    expect(modalFlavorFor(node({ scope: 'acme', tier: 'universe', accepted: false }))).toBe('self');
+  it("an unaccepted membership of the person's own making is one to confirm", () => {
+    expect(offers({ scope: 'acme.crm', accepted: false }, waiting)).toBe('confirm');
   });
 
-  it('an ACCEPTED membership needs no modal', () => {
-    expect(modalFlavorFor(node({ scope: 'acme', tier: 'universe', accepted: true }))).toBeUndefined();
+  it('one whose session this browser does not hold is accepted after a sign-in', () => {
+    // Its own session alone will do: another app's cannot accept it, and neither can the same app's
+    // for another email of the person's.
+    const row = { scope: 'acme.crm', accepted: false, invited: true };
+    expect(offers(row)).toBe('sign-in-to-accept');
+    expect(offers(row, { pending: ['acme.web'], held: ['acme'] })).toBe('sign-in-to-accept');
+    expect(rowAction({ tier: 'galaxy', ...row }, ROBIN, { held: [], pending: [{ scope: 'acme.crm', email: 'robin@work.example' }] })).toBe('sign-in-to-accept');
   });
 
-  it('a DESCENDANT is never consented to individually', () => {
+  it('an ACCEPTED membership, or a DESCENDANT of one, opens, after a sign-in where the browser holds nothing for it', () => {
     // Descendants arrive with no `accepted` field at all — they are reached through a membership,
-    // not held. Reds against a truthiness test, which would read `undefined` as unaccepted and open
-    // a modal for every node in the tree.
-    expect(modalFlavorFor(node({ scope: 'acme.crm.acct', tier: 'star' }))).toBeUndefined();
+    // not held. Reds against a truthiness test, which would read `undefined` as unaccepted and ask
+    // consent for every node in the tree.
+    for (const accepted of [true, undefined]) {
+      expect(offers({ scope: 'acme.crm', accepted }, { held: ['acme.crm'] })).toBe('open');
+      expect(offers({ scope: 'acme.crm', accepted }, { held: ['acme.web'] })).toBe('sign-in-again');
+    }
+  });
+
+  it('the platform row has nothing to press once accepted, and its consent before', () => {
+    expect(offers({ scope: PLATFORM_SCOPE, accepted: true }, { held: [PLATFORM_SCOPE] })).toBeUndefined();
+    expect(offers({ scope: PLATFORM_SCOPE, accepted: false }, { pending: [PLATFORM_SCOPE] })).toBe('confirm');
   });
 });
 
@@ -71,12 +88,12 @@ describe('Accept is gated on the checkbox', () => {
 
 describe('where a row goes', () => {
   it('a Star goes to its app and a Galaxy to its Studio, each on its own host', () => {
-    expect(surfaceFor(node({ scope: 'acme.crm.acct', tier: 'star' }))).toBe('acme.crm.acct');
-    expect(surfaceFor(node({ scope: 'acme.crm', tier: 'galaxy' }))).toBe('acme.crm');
+    expect(surfaceFor('acme.crm.acct')).toBe('acme.crm.acct');
+    expect(surfaceFor('acme.crm')).toBe('acme.crm');
   });
 
   it('a Universe goes to its own page', () => {
-    expect(surfaceFor(node({ scope: 'acme', tier: 'universe' }))).toBe('acme');
+    expect(surfaceFor('acme')).toBe('acme');
   });
 
   it('the platform root has NO surface — the one universe that is surfaceless', () => {
@@ -84,7 +101,7 @@ describe('where a row goes', () => {
     // Reds against removing the `scope === PLATFORM_SCOPE` line: without it the platform root becomes
     // clickable into a host no scope spells. The input is reachable — the server always delivers
     // `_platform` as a one-segment universe — so this test can fail.
-    expect(surfaceFor(node({ scope: PLATFORM_SCOPE, tier: 'universe' }))).toBeUndefined();
+    expect(surfaceFor(PLATFORM_SCOPE)).toBeUndefined();
   });
 });
 
@@ -108,7 +125,7 @@ describe('the fast-forward past Home', () => {
   });
 
   it('one UNACCEPTED Star does NOT skip Home', () => {
-    // ⚠️ The important one. Fast-forwarding here would carry the person past their consent modal
+    // ⚠️ The important one. Fast-forwarding here would carry the person past their consent
     // into a surface whose session is inert — they would arrive somewhere that refuses them, with no
     // way to accept. Reds against dropping the `accepted` conjunct.
     expect(fastForwardTarget(summary([
@@ -195,6 +212,42 @@ describe("Home's fast-forward across the browser's profiles", () => {
   });
 });
 
+describe('which apps Home asks, and what a row says of the answer', () => {
+  const summary = (memberships: ScopeNode[], more: ScopeNode[] = []): Pick<HomeSummary, 'groups'> => ({
+    groups: [{ profileId: 'p0', summary: { emails: [{ email: 'a@example.com', memberships }, { email: 'b@example.com', memberships: more }] } }],
+  });
+
+  it('a workspace and a tenant may be empty, and a Studio, an account and the platform never are', () => {
+    expect(['acme.crm.dev', 'acme.crm.acct', 'acme.crm', 'acme', PLATFORM_SCOPE].map(mayBeEmpty)).toEqual([true, true, false, false, false]);
+  });
+
+  it('every one the person has joined is asked, once, whichever email holds it', () => {
+    const joined = (scope: string) => node({ scope, tier: 'star', accepted: true });
+    expect(appsToAsk(summary([joined('acme.crm.dev'), joined('acme.crm'), joined('acme')], [joined('acme.crm.dev'), joined('acme.crm.acct')])))
+      .toEqual(['acme.crm.dev', 'acme.crm.acct']);
+  });
+
+  it('one that waits to be accepted is not asked, nor one only listed beneath an account', () => {
+    expect(appsToAsk(summary([
+      node({ scope: 'acme.crm.dev', tier: 'star', accepted: false }),
+      node({ scope: 'globex.web', tier: 'galaxy', accepted: true, children: [node({ scope: 'globex.web.dev', tier: 'star' })] }),
+    ]))).toEqual([]);
+  });
+
+  it('only a yes sends someone in who did not press the row', () => {
+    expect((['something', 'nothing', 'unknown'] as const).map(sendsUnpressed)).toEqual([true, false, false]);
+  });
+
+  it('the row says why there is nothing, and promises a way straight in only to someone with one place to go', () => {
+    const straightIn = "You'll go straight in once there is something to see.";
+    expect(rowNote('acme.crm.dev', 'nothing', true)).toBe(`Nothing is built here yet. ${straightIn}`);
+    expect(rowNote('acme.crm.acct', 'nothing', true)).toBe(`This app isn't published yet. ${straightIn}`);
+    expect(rowNote('acme.crm.acct', 'nothing', false)).toBe("This app isn't published yet.");
+    expect(rowNote('acme.crm.dev', 'unknown', true)).toBe("We couldn't check this app just now.");
+    expect([rowNote('acme.crm.dev', 'something', true), rowNote('acme.crm.dev', undefined, true)], 'an app with something to show, and one that has not answered yet').toEqual([undefined, undefined]);
+  });
+});
+
 describe('which rows need a fresh login', () => {
   // A row's host mints from that membership's own cookie, or from an admin cookie at or above it —
   // the refresh's own pick. `held` is what Home's summary read: the scope and admin bit of every
@@ -268,20 +321,5 @@ describe("which app rows link to the app's Studio for its delete", () => {
     expect(offersAppDelete(node({ scope: 'acme.crm', tier: 'galaxy' }),
       node({ scope: 'acme', tier: 'universe', scopeAdmin: false, accepted: true }))).toBe(false);
     expect(offersAppDelete(node({ scope: 'acme.crm.t1', tier: 'star' }), account)).toBe(false);
-  });
-});
-
-describe('which pending membership a login page offers instead of the form', () => {
-  // A person who signed in without accepting an invite, then visited its host, arrives at the
-  // login with `return_to` naming that host. Offering the login would bring them back to the same
-  // 401; `invites-land-on-their-host` drives it live.
-  const [here, elsewhere] = ['acme.crm', 'other.web'].map((scope) => ({ scope, email: 'robin@example.com' }));
-  it('the pending membership at the return host is offered', () => {
-    expect(pendingFor([elsewhere, here], 'acme.crm')).toBe('acme.crm');
-  });
-
-  it('a pending membership elsewhere, or no return host at all, offers nothing', () => {
-    expect(pendingFor([elsewhere], 'acme.crm')).toBeUndefined();
-    expect(pendingFor([here], undefined)).toBeUndefined();
   });
 });
