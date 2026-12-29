@@ -74,6 +74,7 @@ import * as appAgentSeesAndInvites from './scenarios/app-agent-sees-and-invites'
 import * as appAgentRemembers from './scenarios/app-agent-remembers';
 import * as appAgentSuggests from './scenarios/app-agent-suggests';
 import * as appAgentInCompany from './scenarios/app-agent-in-company';
+import * as studioInCompany from './scenarios/studio-in-company';
 import * as appAgentTakesNoEarlyYes from './scenarios/app-agent-takes-no-early-yes';
 import * as appChatPage from './scenarios/app-chat-page';
 import * as appChatsOpen from './scenarios/app-chats-open';
@@ -267,6 +268,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'app-chats-open': appChatsOpen,  // a chat is an orgTree node that grants the people in it, opened from a page, and everything about it is refused to anyone else (Docker: one build)
   'app-agent-answers': appAgentAnswers,  // the app's own agent does what a post in a chat asks, under the claims of the person who posted it, with the real model (Docker: one build)
   'app-agent-in-company': appAgentInCompany,  // in a chat two people share, the agent answers what is meant for it, and asks the person who can say yes (Docker: one build)
+  'studio-in-company': studioInCompany,  // in Studio's chat with two people, the agent answers what is meant for it, and a post for the other person leaves nothing on either page (no Docker, ~2 min)
   'app-agent-takes-no-early-yes': appAgentTakesNoEarlyYes,  // people write "sure" about something else just before the agent asks to share their list, and it shares none (Docker: one build)
   'app-agent-remembers': appAgentRemembers,  // what a person tells an app's agent in one chat, it knows in another, and forgets when asked (Docker: one build)
   'app-agent-suggests': appAgentSuggests,  // an app's agent makes the suggestions its app asks for, and where it asks for them (Docker: one build)

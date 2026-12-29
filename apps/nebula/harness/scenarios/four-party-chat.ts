@@ -134,14 +134,15 @@ export async function run(stack: DevStack): Promise<void> {
     using austenSub = austen.client.resources.subscribeCurrent(chatQuery); await austenSub.ready;
 
     // ── The messages: owner, coach, then AUSTEN — SEQUENTIAL, awaiting each reply.
+    // Each tags the agent, since four parties share the chat (`studio-in-company` has what it leaves alone).
     // A post sent while a turn runs joins it, so this scenario waits out each turn and every
     // reply is to the post just sent (`studio-takes-in-new-posts` drives posts that overlap).
-    const ownerMsg = await owner.client.postUserMessage('Welcome to the build thread. Do not change any code yet.');
+    const ownerMsg = await owner.client.postUserMessage('@agent Welcome to the build thread. Do not change any code yet.');
     await waitForReply(owner, ownerSub, ownerMsg, REPLY_TIMEOUT_MS);
-    const coachMsg = await coach.client.postUserMessage('Coach here — looks good so far. No code changes needed.');
+    const coachMsg = await coach.client.postUserMessage('@agent Coach here — looks good so far. No code changes needed.');
     await waitForReply(coach, coachSub, coachMsg, REPLY_TIMEOUT_MS);
     const austenMsg = await austen.client.postUserMessage(
-      'What does this app do so far? Answer briefly - do not change any code.',
+      '@agent What does this app do so far? Answer briefly - do not change any code.',
     );
 
     // The agent replies — triggered by the NON-ADMIN collaborator's write-granted commit — and
@@ -164,7 +165,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // The agent knows people by the names they chose. Nothing but her Profile says "Austen" to it.
     const whoMsg = await owner.client.postUserMessage(
-      'Who asked what this app does so far? Answer with their name and nothing else, and change no code.');
+      '@agent Who asked what this app does so far? Answer with their name and nothing else, and change no code.');
     const who = await waitForReply(owner, ownerSub, whoMsg, REPLY_TIMEOUT_MS);
     const named = (who.value as { content: string }).content;
     assert.match(named, /\bAusten\b/, 'the agent names whoever asked');

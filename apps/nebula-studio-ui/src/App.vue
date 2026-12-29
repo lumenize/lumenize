@@ -36,11 +36,11 @@ import { needsFreshLogin } from "./auth/home-logic";
 import { ABOUT_ID, ABOUT_NODE_ID, displayNameOf, drawSmallerPicture, type _File } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
 import { hasDominionOver, parseId } from "@lumenize/mesh/client";
-import { MESSAGES_NODE_ID, SERVED_BUILDS, TURN_SUMMARIES, toolCallMarks, roundsOf, thoughtProcess, postAnswered, messageByline, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
+import { MESSAGES_NODE_ID, SERVED_BUILDS, TURN_SUMMARIES, toolCallMarks, roundsOf, thoughtProcess, postAnswered, messageByline, peopleInStudio, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
 import type { ToolCallMark, TurnSummary, StudioClient } from "@lumenize/nebula/client";
-import { byMoment, deriveParticipants, postsOf, writtenByAgent, type ParticipantRef, type QueryDescriptor } from "@lumenize/resources/client";
+import { byMoment, deriveParticipants, postsOf, writtenByAgent, type OrgNodeValue, type ParticipantRef, type QueryDescriptor } from "@lumenize/resources/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
-import { startTurn, signalTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, readTurnStream, formatElapsed, streamedText, watchTurn, type TurnLiveness, type WatchedTurn } from "@lumenize/resources/turn-liveness";
+import { startTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, readTurnStream, formatElapsed, streamedText, watchTurn, type TurnLiveness, type WatchedTurn } from "@lumenize/resources/turn-liveness";
 import type { PreviewFrameState, PreviewFrameEvent, PreviewFrameAction, CastEntry, TabMessage } from "@lumenize/nebula/client";
 // Type-only (erased at build — does NOT pull cloudflare:workers into the browser bundle).
 
@@ -142,10 +142,20 @@ const transcriptText = computed(() => {
   if (named !== undefined && streamTranscript.value?.post === named) return streamTranscript.value.text;
   return atWork.value?.post === named ? "" : undefined;
 });
-/** The id of MY last posted message — "thinking" until an agent reply links back to it. */
+/** The id of my last post that the agent is sure to answer — "thinking" until a reply of its links back
+ *  to it. In a chat that people share, it may leave a post alone, and then only its stream says it is at work. */
 const lastPostedId = ref<string | null>(null);
-/** Liveness of MY in-flight turn (`@lumenize/resources/turn-liveness`): chunks are a hint, the durable
- *  reply is truth, `failed` means re-send by hand — nothing retries automatically. */
+/** Whether the agent answers every post here, as it does while one person is in the chat. False until
+ *  this page holds the posts and the orgTree that say so. */
+const answersEveryPost = computed(() => {
+  const nodes = held<OrgNodeValue>("_OrgNode");
+  if (!chatThread.value?.ids || !nodes?.[MESSAGES_NODE_ID]?.value) return false;
+  const claims = messageIds.value.flatMap((id) => posts.value?.[id]?.meta?.recordedClaims ?? []);
+  return peopleInStudio((id) => nodes[id]?.value, claims).length <= 1;
+});
+/** Liveness of the turn this page waits for (`@lumenize/resources/turn-liveness`), my own or another's:
+ *  chunks are a hint, the durable reply is truth, `failed` means re-send by hand — nothing retries
+ *  automatically. */
 const turn = ref<TurnLiveness | null>(null);
 
 // ── The build `.dev` serves ───────────────────────────────────────────────────────────────────
@@ -265,22 +275,21 @@ const thread = computed<ThreadMsg[]>(() => {
 
 // A stored post of the agent's that answers my last one — TRUTH (the transient stream is
 // only a hint). It answers mine when it names mine in `answers`, so one can answer several
-// people (`postAnswered`). Settles the liveness reducer,
-// clearing any spurious `failed`, however late it lands (reconciliation).
+// people (`postAnswered`).
 const isAnswered = (post: string): boolean => postAnswered(post, messageIds.value, (id) => posts.value?.[id]);
-const replyLanded = computed(() => !!lastPostedId.value && isAnswered(lastPostedId.value));
-watch(replyLanded, (landed) => {
-  if (landed && turn.value) turn.value = settleTurn(turn.value);
+// A reply is awaited: by my post, or by the turn this page hears at work, whoever wrote its post (the
+// template shows the failed banner instead once the idle window lapses).
+const awaitingReply = computed(() => (!!lastPostedId.value && !isAnswered(lastPostedId.value)) || !!atWork.value);
+// The reply settles the liveness reducer, clearing any spurious `failed`, however late it lands (reconciliation).
+watch(awaitingReply, (awaited) => {
+  if (!awaited && turn.value) turn.value = settleTurn(turn.value);
 });
-// Thinking: my message posted, no agent reply linking back to it yet (the template
-// shows the failed banner instead once the idle window lapses).
-const thinking = computed(() => !!lastPostedId.value && !replyLanded.value);
 // WHICH status bubble shows — derived, never template-order (see deriveTurnDisplay's
 // JSDoc: a `failed` turn must outrank a frozen partial stream, which nothing clears).
 const turnDisplay = computed(() => deriveTurnDisplay({
   streaming: streamed.value !== "",
   phase: turn.value?.phase,
-  awaitingReply: thinking.value,
+  awaitingReply: awaitingReply.value,
 }));
 // The idle ticker: a coarse sweep is all the reducer needs (the window is 90s), and
 // a spurious `failed` self-heals on the durable reply.
@@ -731,13 +740,14 @@ async function connect(n: FactoryResult<StudioClient>) {
   setOnHostDeleted(() => (activeScope?.includes(".") ? onAppDeleted() : leaveTo(platformUrl("arrival"))));
   await n.ready; // rejects with no session, after the client has sent this page to log in
   // The thread is shared, so every chunk shows, whichever post the turn began with. Each is also a signal
-  // for my own post, which the turn that runs takes in. A chunk with no text says only that the turn is
-  // alive, as it does through a build, so it re-arms the window and paints nothing.
+  // that the turn is alive, for my own post too, which the turn that runs takes in. The first one is sent
+  // once the agent has a post to answer, so a post it leaves alone shows nothing. A chunk with no text says
+  // only that the turn is alive, as it does through a build.
   n.client.onStreamChunk((stream, text, post) => {
     if (post === undefined) return;
     const now = Date.now();
     heard.value = watchTurn(heard.value, { post, stream, text, now });
-    if (turn.value) turn.value = signalTurn(turn.value, now);
+    if (!isAnswered(post)) turn.value = startTurn(now); // a chunk can come after the reply does
   });
   n.client.setRunInTab(runInTab);
   nebula.value = n;
@@ -784,7 +794,9 @@ async function send({ text, attachments }: { text: string; attachments: _File[] 
     // post; the Galaxy's commit hook starts the turn under MY authority; the reply
     // arrives on the chat's subscription like everyone else's (no echo, no reply
     // channel). The preview reloads when the landing's `ServedBuild` arrives, not here.
-    lastPostedId.value = await nebula.value.client.postUserMessage(text, attachments);
+    const posted = await nebula.value.client.postUserMessage(text, attachments);
+    if (!answersEveryPost.value) return;
+    lastPostedId.value = posted;
     turn.value = startTurn(Date.now());
     turnStartedAt.value = Date.now();
     nowTick.value = turnStartedAt.value;

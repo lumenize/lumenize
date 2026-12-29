@@ -232,6 +232,118 @@ describe('which posts wait for an answer', () => {
   });
 });
 
+describe('which posts the agent answers where two people are in the chat', { timeout: 60_000 }, () => {
+  /** The cast, with a name on each Profile, and what Clef 2 is asked. */
+  async function inCompany(scope: string) {
+    const c = await cast(scope);
+    await c.j.patchMyProfile({ nickname: 'Jennifer' });
+    await c.a.patchMyProfile({ nickname: 'Austen' });
+    const galaxy = () => c.j.ctn<GalaxyTest>();
+    return {
+      ...c,
+      clef: (...answers: Array<number | { status: number }>) => c.j.lmz.callAsync('GALAXY', scope, galaxy().scriptClefForTest(answers)),
+      clefAsked: () => c.j.lmz.callAsync('GALAXY', scope, galaxy().clefAskedForTest()) as Promise<string[]>,
+    };
+  }
+  const passedOver = (scope: string, id: string) =>
+    vi.waitFor(() => { expect(turnLines(scope, 'post passed over').map((l) => l.post)).toContain(id); }, { timeout: 15_000 });
+
+  // The model is scripted for one turn, so a turn that began for the first post would use it up.
+  // MUTATIONS: hand back every post → the first is answered. Show a page the turn before the choice is
+  // made → a chunk names the first post. Leave out the line on posts for someone else.
+  it('a post for someone else starts nothing a page can see, and the next turn reads it and is told it was not for the agent', async () => {
+    const scope = uniqueScope();
+    const c = await inCompany(scope);
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
+    const heard: Array<string | undefined> = [];
+    c.j.onStreamChunk((_stream, _text, of) => { heard.push(of); });
+    await c.clef(0.29, 0.3);
+    await c.seed([say('The header is green.')]);
+    const [toAusten, toAgent] = [crypto.randomUUID(), crypto.randomUUID()];
+    await post(c.j, toAusten, 'Austen, can you check the wording?');
+    await passedOver(scope, toAusten);
+    expect((await agentMessages(c.j, js.resourceIds!)).size).toBe(0);
+
+    await post(c.a, toAgent, 'make the header green');
+    expect((await replyTo(c.j, toAgent)).value).toEqual({ content: 'The header is green.', answers: [toAgent] });
+    expect(new Set(heard)).toEqual(new Set([toAgent]));
+    // Austen's grant names no Profile here, so nobody knows their name until they post.
+    expect(await c.clefAsked()).toEqual([
+      ['A group chat where people build an app called app together with an AI agent.', 'People in it: "Jennifer", someone who has given no name yet.', 'The agent, which writes the app for them: "Lumenize".', '',
+        '"Jennifer": Austen, can you check the wording?'].join('\n'),
+      expect.stringMatching(/^People in it: "Jennifer", "Austen"\.$[^]*\n"Jennifer": Austen, can you check the wording\?\n"Austen": make the header green$/m),
+    ]);
+    const [sent] = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Array<Array<{ content: string }>>;
+    const read = sent!.map(({ content }) => content).join('\n');
+    expect(read).toContain(`(post ${toAusten}): Austen, can you check the wording?`);
+    expect(read).toContain('Any other post that you have not answered was for someone else in the chat. Do not answer it.');
+    expect(read).toContain(`Answer these posts: ${toAgent}`);
+    c.dispose();
+  });
+
+  // MUTATIONS: say the same words mid-turn as at its start → they cover the post the turn began with; have
+  // a turn answer every post it takes in.
+  it('a post for someone else that comes mid-turn is shown to the model and told apart, and the reply does not answer it', async () => {
+    const scope = uniqueScope();
+    const c = await inCompany(scope);
+    await c.clef(1, 0);
+    await c.seed([{ __delayMs: 1500 }, call('read_file', { path: 'src/App.vue' }), say('The header is green.')]);
+    const [toAgent, toAusten] = [crypto.randomUUID(), crypto.randomUUID()];
+    await post(c.j, toAgent, 'make the header green');
+    await turnUnderWay(scope);
+    await post(c.j, toAusten, 'Austen, can you check the wording?');
+    expect((await replyTo(c.j, toAgent)).value).toEqual({ content: 'The header is green.', answers: [toAgent] });
+    const [first, second] = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Array<Array<{ content: string }>>;
+    expect(JSON.stringify(first)).not.toContain('was for someone else');
+    const came = second!.map(({ content }) => content).filter((content) => content?.startsWith?.('These posts came while you worked'));
+    expect(came).toHaveLength(1);
+    expect(came[0]).toContain(`(post ${toAusten}): Austen, can you check the wording?`);
+    expect(came[0]).toMatch(/\n\nAny other new post was for someone else in the chat\. Do not answer it\.$/);
+    c.dispose();
+  });
+
+  // MUTATION: take a failed call for a no → nobody answers, and nothing says so.
+  it('a post is answered where Clef 2 gives no chance', async () => {
+    const scope = uniqueScope();
+    const c = await inCompany(scope);
+    await c.clef({ status: 500 });
+    await c.seed([say('Here.')]);
+    const j1 = crypto.randomUUID();
+    await post(c.j, j1, 'Austen, can you check the wording?');
+    expect((await replyTo(c.j, j1)).value).toEqual({ content: 'Here.', answers: [j1] });
+    expect(await c.clefAsked()).toHaveLength(1);
+    c.dispose();
+  });
+
+  // Clef 2 would say no to each, so an answer comes from the tag.
+  // MUTATION: leave a tag out of the list → its post is passed over.
+  it.each(['@agent', '@Lumenize', '@luminize', '@NEBULA'])('a post that tags it by %s is answered, with nothing asked', async (tag) => {
+    const scope = uniqueScope();
+    const c = await inCompany(scope);
+    await c.clef(0);
+    await c.seed([say('Here.')]);
+    const j1 = crypto.randomUUID();
+    await post(c.j, j1, `${tag} Austen likes it, do you?`);
+    expect((await replyTo(c.j, j1)).value).toEqual({ content: 'Here.', answers: [j1] });
+    expect(await c.clefAsked()).toEqual([]);
+    c.dispose();
+  });
+
+  // MUTATION: ask Clef 2 about every post with no tag → a person who builds alone is left with no answer.
+  it('every post of someone alone in the chat is answered, with nothing asked', async () => {
+    const scope = uniqueScope();
+    const c = await inCompany(scope);
+    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree().revokePermission(MESSAGES_NODE_ID, c.aSub));
+    await c.clef(0);
+    await c.seed([say('Here.')]);
+    const j1 = crypto.randomUUID();
+    await post(c.j, j1, 'good night');
+    expect((await replyTo(c.j, j1)).value).toEqual({ content: 'Here.', answers: [j1] });
+    expect(await c.clefAsked()).toEqual([]);
+    c.dispose();
+  });
+});
+
 describe('each source commit names whose authority it used', () => {
   // Mutations: leave the claims off a tool call's record → the entry has no `claims`; record the
   // full projection → `access` and `aud` reach every subscriber; commit a turn's write as the

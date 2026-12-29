@@ -985,9 +985,23 @@ export class GalaxyTest extends Galaxy {
   protected override modelLanesFor(): ModelLanes {
     return {
       ...super.modelLanesFor(), lane: 'binding',
-      ai: { run: (_model, body) => this.#scripted(body as ScriptedRequest) },
+      ai: { run: (model, body) => (model.endsWith('/clef-2') ? this.#clef((body as { state: string }).state) : this.#scripted(body as ScriptedRequest)) },
       restFetch: () => Promise.resolve(new Response('no model is called here', { status: 400 })),
     };
+  }
+  /** What Clef 2 does with each of its next questions: the chance it answers, or a failure. With none left, a post is the agent's. */
+  @mesh(requireDominionHere)
+  scriptClefForTest(answers: Array<number | { status: number }>): void { this.ctx.storage.kv.put(KV_CLEF_SCRIPT, answers); }
+  /** The chat each question was about, as Clef 2 was sent it, oldest first. */
+  @mesh(requireDominionHere)
+  clefAskedForTest(): string[] { return this.ctx.storage.kv.get<string[]>(KV_CLEF_ASKED) ?? []; }
+  async #clef(state: string): Promise<Response> {
+    const { kv } = this.ctx.storage;
+    const [step = 1, ...left] = kv.get<Array<number | { status: number }>>(KV_CLEF_SCRIPT) ?? [];
+    kv.put(KV_CLEF_SCRIPT, left);
+    kv.put(KV_CLEF_ASKED, [...this.clefAskedForTest(), state]);
+    if (typeof step === 'object') return new Response('refused by the script', { status: step.status });
+    return Response.json({ model: 'clef-2', answers: { whom: { type: 'choice', probabilities: { assistant: step, people: 1 - step } } } });
   }
   async #scripted(body: ScriptedRequest): Promise<Response> {
     const kv = this.ctx.storage.kv;

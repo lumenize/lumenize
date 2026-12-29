@@ -58,6 +58,25 @@ Each person chooses the name that Clef 2 reads, and a name can hold a whole sent
 
 The bare names answered one more post than in the table above, "which one did your sister recommend again?". Nothing here says why.
 
+## On chats like Studio's (2026-12-29)
+
+Studio's chat is about building the app, so it needed a question of its own. `studio-cases.mjs` holds 101 chats like Studio's, of which 95 are scored: 62 posts for the agent and 33 between people. The other 6 could be meant for either. `studio.mjs` asked four wordings about each, over the Workers AI REST API:
+
+| Wording | Missed, of the posts for the agent | Answered, of the posts between people |
+|---|---|---|
+| The app's own, unchanged | 8 of 62 | 0 of 33 |
+| Studio's, as shipped | 4 of 62 | 4 of 33 |
+| Studio's, with the names of the app's types | 2 of 62 | 4 of 33 |
+| Studio's, saying outright that a post which asks or answers a person is theirs | 2 of 62 | 4 of 33 |
+
+The agent answers at 0.3 here too. The shipped wording says that people build the app together with an agent, and that a post is the agent's when it "says what the app should do or look like, reports a problem with it, asks about it, or answers" the agent. Larry chose it on 2026-12-29. The other two of Studio's got two more posts right, which is too few to tell apart from chance.
+
+- **What it misses:** "does it need passwords at all?" scored 0.24, and "it let me swap with myself" 0.29. An instruction after talk with a person is missed here too: "@rosa I can do that bit. show a photo beside each plot" scored 0.02.
+- **What it answered wrongly:** "I am off to bed, carry on without me" scored 0.61, "no idea, you are better at names" 0.46, "yes let us" 0.32 and "the first one, it is calmer" 0.31.
+- **A tag for someone else is a strong sign, and not a rule.** The 7 posts between people that tag a person scored 0.03 or less. Of the 7 for the agent that tag a person, it answered 5. So a tag for someone else settles nothing in Studio, and Clef 2 is asked.
+
+This ran once, on chats and labels by one writer. `studio-results.json` holds the answers.
+
 ## What it shows
 
 - **The wording matters more than the threshold.** RM6's draft, written for another vendor's model, asks whether the newest message is addressed to another person. On the harder set it scored a post for the agent above one between people 8 times in 10, where the best wording did so 94 times in 100. A plain "should Basil answer?" had the agent answer 7 of the first 30 posts between people at 0.5.

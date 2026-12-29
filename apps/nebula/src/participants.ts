@@ -20,11 +20,31 @@
  * needs no data rewrite.
  */
 
-import { NEBULA_SUB } from '@lumenize/mesh/client';
+import { isPersonSub, NEBULA_SUB } from '@lumenize/mesh/client';
 import type { RecordedClaims } from '@lumenize/mesh/client';
-import { deriveParticipants, waitingPosts } from '@lumenize/resources/client';
-import type { ParticipantRef, QueryDescriptor, ThreadMessage } from '@lumenize/resources/client';
-import { MESSAGES_NODE_ID, ROUNDS_NODE_ID, type MessageSnapshot } from './chat-constants';
+import { deriveParticipants, peopleOf, ROOT_NODE_ID, waitingPosts } from '@lumenize/resources/client';
+import type { GrantedPerson, OrgNodeValue, ParticipantRef, QueryDescriptor, ThreadMessage } from '@lumenize/resources/client';
+import { CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, type MessageSnapshot } from './chat-constants';
+
+/**
+ * The people in Studio's chat, once each: whoever an orgTree node grants the chat to, and whoever has
+ * posted in it. An admin of the app may hold no grant, and no mesh node keeps a list of them, so one is
+ * in the chat from their first post on. `nodeOf` answers an orgTree node's value, and `posts` is the claims
+ * on each post. Someone with two memberships is one person, by their `profileId`.
+ *
+ * The Galaxy asks it whether to answer every post, and Studio's page whether to expect an answer.
+ */
+export function peopleInStudio(nodeOf: (nodeId: string) => OrgNodeValue | undefined, posts: Iterable<RecordedClaims>): GrantedPerson[] {
+  // A grant above `messages` covers the chat too.
+  const granted = [MESSAGES_NODE_ID, CHAT_NODE_ID, ROOT_NODE_ID].flatMap((nodeId) => { const node = nodeOf(nodeId); return node ? peopleOf(node) : []; });
+  const posted = [...posts].filter(({ sub }) => isPersonSub(sub)).map(({ sub, profileId }) => ({ sub, profileId }));
+  const people: GrantedPerson[] = [];
+  // The posts first, since each names its writer's Profile, and a grant may not.
+  for (const person of [...posted, ...granted]) {
+    if (!people.some(({ sub, profileId }) => sub === person.sub || (profileId !== undefined && profileId === person.profileId))) people.push(person);
+  }
+  return people;
+}
 
 /** What Studio marks one tool call with: the id of the person's post it acted for, and whose
  *  claims it ran under, in byline order, the agent first and the person it acted for last. */

@@ -817,7 +817,7 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
   - **One way:** `ClientGateway` already gives a page 5 seconds to reconnect. As that ends, it would call a hook of its host's, which removes the page's rows. Removing them as the connection closes would take a person off and put them back at each reload.
   - **What to measure, deployed:** how soon Cloudflare reports a page that vanished without closing its connection, such as a phone that lost its signal.
   - **What it leaves:** a subscription the page holds at another mesh node stays there until a send fails.
-  - **Trigger:** an app shows who is here, or RM6 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) is built to count who is online. It may count who has access to the chat instead.
+  - **Trigger:** an app shows who is here. Studio's agent does not need it: it counts whoever the chat is granted to and whoever has posted there (RM6, 2026-12-29).
 - [ ] **RM430. A post that says "stop" ends a model call that is already running (from RM6, 2026-12-28).** Today a running turn reads a new post before its next call, so "stop" waits for the call under way. Rounds averaged under 9 seconds in that day's runs of `first-app-built`, so stopping sooner would save little.
   - **What it takes:** act on the reply while it streams. A build under way must end in the container's own order: let the exec's sync finish, call `destroy()`, and tolerate the 1006.
   - **Trigger:** someone waits on a turn they have told to stop.

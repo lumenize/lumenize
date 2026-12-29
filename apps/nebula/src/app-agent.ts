@@ -19,7 +19,7 @@ import { FirstCalls } from './first-calls';
 import type { ModelCaller } from './model-call';
 import type { ChatMessage, StoredImagePart } from './model-reply';
 import { APP_AGENT_MD } from './platform-embed';
-import { CLEF_POSTS, isForAgent, tagsAgent, tagsOf } from './post-for-agent';
+import { CLEF_POSTS, inAnApp, isForAgent, tagsAgent, tagsOf } from './post-for-agent';
 import { labelsOf, NAMELESS, ProfileNames, type ProfileNamesResults } from './profile-names';
 import { asJson, fenced } from './prompt-text';
 import { queryResources, readResource, resourceToolDefinitions, writeResources } from './resource-tools';
@@ -436,7 +436,7 @@ export async function postsForAgent({ plane, sources, agent, chat, posts }: AppT
     const { id, value: { content } } = thread[at]!;
     if (tagsAgent(content, sources.settings().tags)) return true;
     return isForAgent({ ...caller, about: { ...caller.about, post: id } }, {
-      app: sources.app.split('.')[1]!, types, agentName: asJson(own), people: people.map(({ sub }) => labelOf(sub)),
+      wording: inAnApp({ app: sources.app.split('.')[1]!, types, agent: asJson(own) }), agent: asJson(own), people: people.map(({ sub }) => labelOf(sub)),
       posts: thread.slice(0, at + 1).slice(-CLEF_POSTS)
         .map(({ meta, value }) => ({ from: writtenByAgent(meta) ? asJson(own) : labelOf(meta.recordedClaims.sub), text: withFileNames(value) })),
     });

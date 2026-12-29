@@ -36,7 +36,7 @@ export { thoughtProcess } from './thought-process';
 // (author from `sub`, kind from whether that subject is the agent). Pure.
 export { deriveKind, deriveParticipants, waitingPosts } from '@lumenize/resources/client';
 export type { ParticipantKind, ParticipantRef, ThreadMessage } from '@lumenize/resources/client';
-export { toolCallMarks, roundsOf, TURN_SUMMARIES, SERVED_BUILDS, turnCalls, postAnswered, messageByline } from './participants';
+export { toolCallMarks, roundsOf, TURN_SUMMARIES, SERVED_BUILDS, turnCalls, postAnswered, messageByline, peopleInStudio } from './participants';
 export type { ToolCallMark, TurnCall } from './participants';
 export {
   decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS,

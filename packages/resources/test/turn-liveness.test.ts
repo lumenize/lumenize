@@ -12,7 +12,7 @@
  * already-shown `failed` (reconciliation), with recovery otherwise manual-only.
  */
 import { describe, it, expect } from 'vitest';
-import { startTurn, signalTurn, settleTurn, evaluateTurn, deriveTurnDisplay, readTurnStream, stepLine, streamedText, watchTurn, TURN_IDLE_MS, type WatchedTurn } from '@lumenize/resources/turn-liveness';
+import { startTurn, settleTurn, evaluateTurn, deriveTurnDisplay, readTurnStream, stepLine, streamedText, watchTurn, TURN_IDLE_MS, type WatchedTurn } from '@lumenize/resources/turn-liveness';
 
 describe('turn liveness', () => {
   it('a genuinely silent turn fails within one idle window — not a hang', () => {
@@ -32,7 +32,7 @@ describe('turn liveness', () => {
     const gap = TURN_IDLE_MS / 2;
     for (let now = gap; now <= TURN_IDLE_MS * 10; now += gap) {
       t = evaluateTurn(t, now);
-      t = signalTurn(t, now);
+      t = startTurn(now);
     }
     expect(t.phase).toBe('awaiting');
   });
@@ -45,8 +45,7 @@ describe('turn liveness', () => {
     expect(t.phase).toBe('failed');
     t = settleTurn(t);
     expect(t.phase).toBe('settled');
-    // Settled is terminal: a straggler chunk or another sweep cannot resurrect it.
-    expect(signalTurn(t, TURN_IDLE_MS * 3).phase).toBe('settled');
+    // Another sweep cannot resurrect a settled turn.
     expect(evaluateTurn(t, TURN_IDLE_MS * 9).phase).toBe('settled');
   });
 
@@ -54,7 +53,7 @@ describe('turn liveness', () => {
     let t = startTurn(0);
     t = evaluateTurn(t, TURN_IDLE_MS * 2);
     expect(t.phase).toBe('failed');
-    t = signalTurn(t, TURN_IDLE_MS * 2 + 1);
+    t = startTurn(TURN_IDLE_MS * 2 + 1);
     expect(t.phase).toBe('awaiting');
     // And the window restarts from that signal, not from the post.
     expect(evaluateTurn(t, TURN_IDLE_MS * 2 + 10).phase).toBe('awaiting');

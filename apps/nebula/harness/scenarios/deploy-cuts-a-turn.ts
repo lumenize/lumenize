@@ -57,11 +57,11 @@ export const skip = 'run it directly, deployed, with HARNESS_REDEPLOY=1: it rede
 const MESSAGE_BOUND_MS = 10 * 60_000;
 /** Long enough for a real turn to store its first round. */
 const FIRST_ROUND_MS = 4 * 60_000;
-const REQUEST = 'Make these changes one at a time, and build after each one: add a heading that says "Deals", '
+const REQUEST = '@agent Make these changes one at a time, and build after each one: add a heading that says "Deals", '
   + 'then a short paragraph under it saying what the app is for, then a footer with the year. Report when done.';
 
 /** What Austen asks for as the deploy goes out. */
-const LATE_REQUEST = 'Please put my name, Austen, in the footer too.';
+const LATE_REQUEST = '@agent Please put my name, Austen, in the footer too.';
 
 /** Poll `check` until it holds or `ms` passes; answers whether it held. */
 async function eventually(check: () => boolean, ms: number): Promise<boolean> {
@@ -140,7 +140,7 @@ export async function run(stack: DevStack): Promise<void> {
     let continuedByUs = false;
     if (!await eventually(() => replyIds().length > 0, MESSAGE_BOUND_MS)) {
       console.log('  · no reply within the bound; posting once, to see whether a call continues the turn');
-      posts.add(await studio.postUserMessage('Are you still working on that?'));
+      posts.add(await studio.postUserMessage('@agent Are you still working on that?'));
       continuedByUs = await eventually(() => replyIds().length > 0, MESSAGE_BOUND_MS);
     }
     console.log(`  · the Studios' sockets went ${JSON.stringify(states)}`);

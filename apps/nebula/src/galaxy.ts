@@ -90,7 +90,7 @@ import type { Snapshot } from '@lumenize/resources/client';
 import { TOOL_ARGS_BUNDLE_ID } from './tool-args-constants';
 import { TOOL_ARGS_VALIDATOR_MODULE } from './validator-seeds';
 import {
-  HELD_FOR_FINDINGS, NOT_JSON_ADVICE, STUDIO_TOOLS, studioLaterMessages, studioMessages, studioReply,
+  HELD_FOR_FINDINGS, NOT_JSON_ADVICE, STUDIO_TOOLS, studioLaterMessages, studioMessages, studioPostsForAgent, studioReply,
   type AgentProfileChange, type AppSource, type InstallOutcome, type StudioHost,
 } from './studio-agent';
 import { STEP_PARAMS, type ModelParams } from './model-reply';
@@ -1991,8 +1991,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost, ProfileNamesN
       ctx: this.ctx, lmz: () => this.lmz, plane, log: 'nebula.Galaxy', agent: () => NEBULA_SUB,
       roundsOn: ROUNDS_NODE_ID,
       tools: STUDIO_TOOLS, host: this.#studioHost(), toolArgs: () => this.#ensureToolArgsFacet(),
-      // Every post in this chat is for the agent.
-      postsForAgent: async ({ posts }) => posts,
+      postsForAgent: (asked) => studioPostsForAgent({ ...asked, plane, names, app: this.lmz.instanceName!.split('.')[1]! }, {
+        env: this.env, lanes: this.modelLanesFor(), log: 'nebula.Galaxy', about: { instanceName: this.lmz.instanceName, chat: asked.chat },
+      }),
       firstMessages: async (turn) => studioMessages({ ...turn, plane, readFile, names }, await this.#appSource()),
       laterMessages: (turn) => studioLaterMessages({ ...turn, plane, readFile, names }),
       pictureBytes: (picture) => ('oid' in picture ? this.#blobBytes(picture.oid) : this.#readFile(picture.fileId)),

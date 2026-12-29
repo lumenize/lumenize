@@ -156,7 +156,7 @@ export async function run(stack: DevStack): Promise<void> {
       await waitForReply(ownerDriver, thread, found.id, REPLY_TIMEOUT_MS);
       return found;
     };
-    const ask = (tag: string) => `${tag} ${crypto.randomUUID().slice(0, 8)} — reply with the single word OK and change nothing.`;
+    const ask = (tag: string) => `${tag} ${crypto.randomUUID().slice(0, 8)} — @agent reply with the single word OK and change nothing.`;
     const pngs = await drawPngs(p, 2, 48, 32);
     const picked: FileSpec = { name: 'sunset.png', mimeType: 'image/png', buffer: Buffer.from(pngs[0]!, 'base64') };
     const notes: FileSpec = { name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('# Notes\n\nThe app keeps a journal.\n') };

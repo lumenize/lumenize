@@ -41,14 +41,14 @@ export const TURN_IDLE_MS = 90_000;
  */
 export const TURN_HEARTBEAT_MS = TURN_IDLE_MS / 4;
 
+/**
+ * A turn is awaited from now: a post was sent that the agent is sure to answer, or a transient chunk of
+ * a turn arrived, so generation is alive. A chunk re-arms a `failed` turn too, since one that comes after
+ * a spurious failure means the turn is still running. A page calls it for no chunk that comes after the
+ * reply, which would unsettle the turn.
+ */
 export function startTurn(now: number): TurnLiveness {
   return { phase: 'awaiting', lastSignalAt: now };
-}
-
-/** A transient chunk arrived — generation is alive. Re-arms a `failed` turn too (a late
- *  chunk after a spurious failure means the turn is still running); never unsettles. */
-export function signalTurn(t: TurnLiveness, now: number): TurnLiveness {
-  return t.phase === 'settled' ? t : { phase: 'awaiting', lastSignalAt: now };
 }
 
 /** The durable reply landed on the subscription — truth. Clears `failed` (reconciliation). */
@@ -73,15 +73,15 @@ export type TurnDisplay = 'streaming' | 'failed' | 'thinking' | 'none';
  * chunks and then dies uncommitted leaves a frozen partial reply with nothing to clear
  * it — and if that outranked `failed`, it would hide the banner forever. That is the
  * "thinking… forever" hang this module exists to kill, wearing a half-written answer
- * instead of a spinner. A late chunk re-arms the turn to `awaiting` ({@link signalTurn}),
+ * instead of a spinner. A late chunk re-arms the turn to `awaiting` ({@link startTurn}),
  * so a turn that is merely slow goes back to showing its stream.
  */
 export function deriveTurnDisplay(o: {
   /** A turn has streamed something, and no reply answers the post its stream names. */
   streaming: boolean;
-  /** The liveness phase of my in-flight turn, if I have one. */
+  /** The liveness phase of the turn the page waits for, if it waits for one. */
   phase?: TurnPhase;
-  /** My message is posted and no durable reply links back to it yet. */
+  /** No durable reply has come yet for my post, or for the turn the page hears at work. */
   awaitingReply: boolean;
 }): TurnDisplay {
   if (o.phase === 'failed') return 'failed';

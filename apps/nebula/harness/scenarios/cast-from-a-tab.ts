@@ -251,8 +251,9 @@ export async function run(stack: DevStack): Promise<void> {
     await thread.ready;
     /** What the asker's page showed of the last turn asked for, while it ran. */
     let looks: TurnLineLook[] = [];
-    /** O, or `as`, posts `text` from Studio's composer, and the agent's reply comes back. */
-    const ask = async (text: string, as: { page: Page; sub: string } = { page: o.page, sub: oToken.sub }): Promise<Value> => {
+    /** O, or `as`, posts `words` from Studio's composer, with a tag for the agent, and its reply comes back. */
+    const ask = async (words: string, as: { page: Page; sub: string } = { page: o.page, sub: oToken.sub }): Promise<Value> => {
+      const text = `@agent ${words}`;
       const composer = as.page.getByPlaceholder(COMPOSER);
       await composer.fill(text);
       await composer.press('Enter');

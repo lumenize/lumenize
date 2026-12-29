@@ -10,9 +10,10 @@
  * may begin a turn calls {@link AgentTurns.start}, which reads the record and writes the new turn
  * into it in one synchronous step, so whatever comes second finds the turn there.
  *
- * **A turn answers every post that waits for the agent, whoever wrote it.** It starts with those there
- * are, and its model is shown each new one before its next call. Each call of a tool names the post it is for, and
- * runs under the claims on that one.
+ * **A turn answers every post that waits for the agent, whoever wrote it.** Its host says which posts
+ * are for it ({@link TurnParts.postsForAgent}). It starts with those there are, and its model is shown
+ * each new one before its next call. Each call of a tool names the post it is for, and runs under the
+ * claims on that one.
  *
  * **A turn may answer no post,** where the agent speaks first. It has nobody's claims, so it has only
  * the tools that need none, and it gives way to the next post.

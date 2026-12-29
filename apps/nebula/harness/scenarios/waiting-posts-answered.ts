@@ -85,9 +85,9 @@ export async function run(stack: DevStack): Promise<void> {
     using thread = jennifer.client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID)); await thread.ready;
 
     // ── The two posts, one after the other ──
-    const j1 = await jennifer.client.postUserMessage('Read AGENTS.md with read_file, then reply with the one word READY and nothing else. Do not change any code.');
+    const j1 = await jennifer.client.postUserMessage('@agent Read AGENTS.md with read_file, then reply with the one word READY and nothing else. Do not change any code.');
     // Austen posts from her Studio's composer, as a person does.
-    const austenText = 'When you get to me, reply with the one word SET and nothing else. Do not change any code.';
+    const austenText = '@agent When you get to me, reply with the one word SET and nothing else. Do not change any code.';
     await composer.fill(austenText);
     await composer.press('Enter');
     const a1 = await waitForPost(jennifer, thread, cast.austenSub, austenText);

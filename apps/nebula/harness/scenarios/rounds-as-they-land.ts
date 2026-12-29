@@ -63,7 +63,7 @@ export async function run(stack: DevStack): Promise<void> {
     thread.onChange(stamp);
     stamp();
     const posted = await jennifer.client.postUserMessage(
-      'In ONE reply, call read_file on AGENTS.md and read_file on src/App.vue together. Then reply with the one word READ and nothing else. Do not change any code.');
+      '@agent In ONE reply, call read_file on AGENTS.md and read_file on src/App.vue together. Then reply with the one word READ and nothing else. Do not change any code.');
     const message = await waitForReply(austen, thread, posted, TURN_TIMEOUT_MS);
     const heldAtMessage = heldAt.get(message.id);
     assert.ok(heldAtMessage, `the message ${message.id} never showed in the tab's own thread`);

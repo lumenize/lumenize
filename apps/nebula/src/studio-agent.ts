@@ -5,25 +5,27 @@
  */
 import { debug } from '@lumenize/debug';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
-import { writtenByAgent, type InstallOntologyVersionAnswer, type Resources, type WireOperationDescriptor } from '@lumenize/resources';
+import { waitingPosts, writtenByAgent, type InstallOntologyVersionAnswer, type OrgNodeValue, type Resources, type WireOperationDescriptor } from '@lumenize/resources';
 import { isOntologyHookError } from '@lumenize/resources/errors';
-import { actForPost, asRan, everyPage, MODEL_CALL_FAILED, postsIn, type AgentTool, type CallAt, type EndedTurn, type Later, type Post, type RanCall, type StopReason, type TurnAt } from './agent-turn';
+import { actForPost, asMessages, asRan, everyPage, MODEL_CALL_FAILED, postsIn, type AgentTool, type CallAt, type EndedTurn, type Later, type Post, type RanCall, type StopReason, type TurnAt } from './agent-turn';
 import { attachmentLabel, promptAttachments, withPictures, type AttachmentRead, type NamedFile, type ReadFile } from './attachments';
-import { labelsOf, type ProfileNames } from './profile-names';
-import { fenced, oneLine, setIn } from './prompt-text';
+import { labelsOf, NAMELESS, type ProfileNames } from './profile-names';
+import { asJson, fenced, oneLine, setIn } from './prompt-text';
 import { buildIsClean, buildNeverRan, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed, stepOk, type BuildReport } from './build-report';
-import { MESSAGES_NODE_ID, type TurnSummary } from './chat-constants';
+import { MESSAGES_NODE_ID, type MessageSnapshot, type TurnSummary } from './chat-constants';
 import { CODEGEN_TOOLS, HISTORY_HEADER, TOOL_CONTRACT } from './codegen-loop';
 import type { FileListing, GrepAnswer, GrepOptions, PictureRead } from './file-tools';
 import { gitSubcommand, gitWroteWorkspace, type GitResult } from './git-tool';
+import type { ModelCaller } from './model-call';
 import { assertModelPath, isMissing, resolveModelPath } from './model-paths';
 import { ran, type ChatMessage, type StoredImagePart, type StoredRound } from './model-reply';
-import { TURN_SUMMARIES } from './participants';
+import { peopleInStudio, TURN_SUMMARIES } from './participants';
 import { PLATFORM_AGENTS_MD } from './platform-embed';
 import { inPlatform, readPlatformFile } from './platform-files';
+import { CLEF_POSTS, inStudio, isForAgent, tagsAgent } from './post-for-agent';
 import type { QueryResourcesArgs, WriteAnswer } from './resource-tools';
 import { modelText, readLines } from './tool-output';
-import { writtenSince } from './written-since';
+import { withFileNames, writtenSince } from './written-since';
 import { formatProblems } from './thought-process';
 
 /**
@@ -392,6 +394,35 @@ function speakers(posters: Map<string, string>, names: ProfileNames): (sub: stri
   return (sub) => labels.get(sub)!;
 }
 
+/** What tags Studio's agent beside `@agent`: its name, a common misspelling, and its old name. */
+const STUDIO_TAGS = ['lumenize', 'luminize', 'nebula'];
+const STUDIO_AGENT_NAME = 'Lumenize';
+
+/**
+ * The ones of these posts that Studio's agent should answer: every one while one person is in the chat
+ * ({@link peopleInStudio}), and otherwise one that tags the agent, and one that Clef 2 takes to be for it.
+ * It is `postsForAgent` in `app-agent.ts`, for a chat whose people are found another way.
+ */
+export async function studioPostsForAgent({ plane, names, app, chat, posts }: { plane: Resources; names: ProfileNames; app: string; chat: string; posts: MessageSnapshot[] }, caller: ModelCaller): Promise<MessageSnapshot[]> {
+  const thread = postsIn(plane, chat);
+  const people = peopleInStudio((nodeId) => plane.doRead(nodeId)?.value as OrgNodeValue | undefined, thread.map(({ meta }) => meta.recordedClaims));
+  if (people.length <= 1) return posts;
+  const asked = posts.map(({ id }) => thread.findIndex((post) => post.id === id));
+  const tagged = (at: number): boolean => tagsAgent(thread[at]!.value.content, STUDIO_TAGS);
+  if (asked.every(tagged)) return posts;
+  await actForPost(plane, NEBULA_SUB, posts[0], () => names.ask(names.old(people.flatMap(({ profileId }) => (profileId ? [profileId] : [])))));
+  const agent = asJson(STUDIO_AGENT_NAME);
+  // By Profile, since someone may have posted under two memberships.
+  const labels = labelsOf(people.map(({ sub, profileId }) => [profileId ?? sub, names.on(profileId)]), STUDIO_AGENT_NAME);
+  const forAgent = await Promise.all(asked.map((at) => tagged(at) || isForAgent({ ...caller, about: { ...caller.about, post: thread[at]!.id } }, {
+    wording: inStudio({ app, agent }), agent, people: [...labels.values()],
+    posts: thread.slice(0, at + 1).slice(-CLEF_POSTS).map(({ meta, value }) => ({
+      from: writtenByAgent(meta) ? agent : labels.get(meta.recordedClaims.profileId) ?? NAMELESS, text: withFileNames(value),
+    })),
+  })));
+  return posts.filter((_, i) => forAgent[i]);
+}
+
 /** What the brackets after a turn's reply say it came to. */
 function cameTo({ stop, rounds, appliedPaths, sourceCommit, build }: TurnSummary): string {
   return ` [${[
@@ -427,14 +458,17 @@ function linesOf({ plane, thread }: StudioTurn, nameOf: (sub: string) => string)
 }
 
 /** What goes after the posts in `thread`: the files of the ones to answer, what has been written since the
- *  agent's own, and last, which of them to answer. A thread may hold none, such as a notice of the agent's. */
-async function whatToAnswer(turn: StudioTurn, { nameOf, lead, shownBytes }: { nameOf: (sub: string) => string; lead: string; shownBytes: number }): Promise<{ parts: string[]; pictures: StoredImagePart[] }> {
+ *  agent's own, and last, which of them to answer. `others` says why the rest are not listed, where one of
+ *  them was for someone else: the model reads what people say to each other, and would answer that too. A
+ *  thread may hold none, such as a notice of the agent's. */
+async function whatToAnswer(turn: StudioTurn, { nameOf, lead, others, shownBytes }: { nameOf: (sub: string) => string; lead: string; others: string; shownBytes: number }): Promise<{ parts: string[]; pictures: StoredImagePart[] }> {
   const { posts, thread, readFile } = turn;
   const asked = thread.filter(({ id }) => posts.some((post) => post.id === id));
   const { text, pictures, lines } = await promptAttachments(asked.flatMap(({ value }) => value.attachments ?? []), readFile, shownBytes);
   if (lines.length > 0) debug('nebula.Galaxy.turn').debug('attachments', { posts: asked.map(({ id }) => id), lines });
+  const passedOver = waitingPosts(asMessages(thread)).some((id) => !posts.some((post) => post.id === id));
   return {
-    parts: [...(text ? [text] : []), ...writtenSince(turn, nameOf), ...(asked.length > 0 ? [`${lead} ${asked.map(({ id }) => id).join(', ')}`] : [])],
+    parts: [...(text ? [text] : []), ...writtenSince(turn, nameOf), ...(passedOver ? [others] : []), ...(asked.length > 0 ? [`${lead} ${asked.map(({ id }) => id).join(', ')}`] : [])],
     pictures,
   };
 }
@@ -455,7 +489,7 @@ export async function studioMessages(turn: StudioTurn, { agentsFile, ontologyTyp
   const leftOut = turn.thread.slice(0, leftOutOf(lines.slice(0, first)));
   // An error, though the turn goes on: only an error-level line becomes a Workers Issue, and someone should see this one.
   if (leftOut.length > 0) debug('nebula.Galaxy.turn').error('the chat is too long to send whole', { leftOut: leftOut.length, posts: turn.thread.length });
-  const { parts, pictures } = await whatToAnswer(turn, { nameOf, lead: 'Answer these posts:', shownBytes: 0 });
+  const { parts, pictures } = await whatToAnswer(turn, { nameOf, lead: 'Answer these posts:', others: 'Any other post that you have not answered was for someone else in the chat. Do not answer it.', shownBytes: 0 });
   return [
     {
       role: 'system',
@@ -482,7 +516,7 @@ export async function studioLaterMessages(turn: StudioTurn & { shownBytes: numbe
   const posters = postersOf(postsIn(turn.plane, turn.chat));
   await actForPost(turn.plane, NEBULA_SUB, turn.posts[0], () => turn.names.ask(turn.names.old([...posters.values()])));
   const nameOf = speakers(posters, turn.names);
-  const { parts, pictures } = await whatToAnswer(turn, { nameOf, lead: 'Answer these posts too:', shownBytes: turn.shownBytes });
+  const { parts, pictures } = await whatToAnswer(turn, { nameOf, lead: 'Answer these posts too:', others: 'Any other new post was for someone else in the chat. Do not answer it.', shownBytes: turn.shownBytes });
   return [{ role: 'user', content: withPictures([`These posts came while you worked, oldest first:\n${linesOf(turn, nameOf).join('\n')}`, ...parts].join('\n\n'), pictures) }];
 }
 

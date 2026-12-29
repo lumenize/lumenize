@@ -49,10 +49,10 @@ export async function run(stack: DevStack): Promise<void> {
   const { limb, finish } = limbs();
   try {
     using thread = austen.client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID)); await thread.ready;
-    const asked = await jennifer.client.postUserMessage('Reply with the one word READY and nothing else. Do not change any code.');
+    const asked = await jennifer.client.postUserMessage('@agent Reply with the one word READY and nothing else. Do not change any code.');
     const reply = await waitForReply(austen, thread, asked, TURN_TIMEOUT_MS);
     assert.ok(reply.summary, 'the agent\'s reply must have come from a turn, with a TurnSummary');
-    const own = await austen.client.postUserMessage('Thanks. Reply with the one word DONE and nothing else. Do not change any code.');
+    const own = await austen.client.postUserMessage('@agent Thanks. Reply with the one word DONE and nothing else. Do not change any code.');
     await waitForReply(austen, thread, own, TURN_TIMEOUT_MS);
 
     const momentOf = async (id: string) => (await austen.client.resources.read('_ChatMessage', id) as Snapshot | null)?.meta.validFrom;
@@ -123,7 +123,7 @@ export async function run(stack: DevStack): Promise<void> {
       const back = await until(node, (now) => !!now?.meta && now.meta.validFrom > before, 'the messages orgTree node to come back', 20_000);
       assert.equal(back!.meta!.recordedClaims.sub, `system:${app.galaxy}`, 'the Galaxy itself must have brought the node back');
       for (const { what, id, validFrom } of posts) assert.equal(await momentOf(id), validFrom, `${what} must have the validFrom it had`);
-      const next = await jennifer.client.postUserMessage('Still here? Reply with the one word YES and nothing else. Do not change any code.');
+      const next = await jennifer.client.postUserMessage('@agent Still here? Reply with the one word YES and nothing else. Do not change any code.');
       assert.equal((await jennifer.client.resources.read('_ChatMessage', next))?.meta.nodeId, MESSAGES_NODE_ID, 'Jennifer\'s next post must commit on messages');
       assert.ok((await node())?.value.grants[austenSub], 'Austen\'s grant must come back with the node');
     });
