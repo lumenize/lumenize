@@ -8,7 +8,7 @@ paths:
 # Documentation Rules
 
 ## Philosophy
-Documentation quality is ensured by custom Docusaurus tooling that guarantees all code examples are tested and working. The website at https://lumenize.com is the single source of truth for user-facing docs.
+Documentation quality is ensured by custom Docusaurus tooling that guarantees all code examples are tested and working. The docs site at https://legacy.lumenize.com is the single source of truth for user-facing docs.
 
 ## Where documentation lives
 - **Website docs**: `/website/docs/[package-name]/*.md` — all user-facing documentation. New files MUST be added to `website/sidebars.ts` (the sidebar is not auto-populated). Frontmatter `title`/`description` MUST be set; link between pages with inline relative links. (`.md` vs `.mdx`: see § *Writing Docs*.)

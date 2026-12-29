@@ -41,7 +41,7 @@
 
 **Wanted within about a week, and never a gate** (Larry, 2026-12-28):
 
-- **RM429. lumenize.com presents Lumenize, and the Mesh docs move to `legacy.lumenize.com`.** The site is for pre-alpha and alpha users first, and gives investors something to read: [rm429-lumenize-com-presents-the-product.md](rm429-lumenize-com-presents-the-product.md).
+- **RM429. lumenize.com presents Lumenize, and the Mesh docs move to `legacy.lumenize.com`.** The site is for pre-alpha and alpha users first, and gives investors something to read: [rm429-lumenize-com-presents-the-product.md](rm429-lumenize-com-presents-the-product.md). It has been live since 2026-12-28, and [roadmap-lumenize-website.md](roadmap-lumenize-website.md) has what is left.
 
 **Close-out, after pre-alpha ships.**
 

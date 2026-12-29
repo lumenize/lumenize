@@ -85,4 +85,5 @@ Everything else in those files is prose: rationale, evidence, the failure that m
 - `tasks/README.md` — task templates and conventions
 - `docs/adr/` — architecture decision records (repo-shaping commitments; one-liner index in the `workflow.md` rule, full files read during `/review-task`)
 - Cloudflare MCP — direct access to CF APIs and documentation search
-- https://lumenize.com — published docs (single source of truth for user-facing content)
+- https://lumenize.com — the site that presents Lumenize, in `lumenize-com/`
+- https://legacy.lumenize.com — the published Mesh docs and blog

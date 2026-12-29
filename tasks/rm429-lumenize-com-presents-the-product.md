@@ -1,6 +1,6 @@
 # lumenize.com presents Lumenize, and the Mesh docs move to legacy.lumenize.com
 
-**Status:** Live at `lumenize.com` since 2026-12-28, with the old site at `legacy.lumenize.com`. It has the home page, a privacy notice, the invitation form and the redirects for old links. The site is in [`lumenize-com/`](../lumenize-com/). § *Launch* has the order of what is left. This is row RM429 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It gates nothing there.
+**Status:** Live at `lumenize.com` since 2026-12-28, with the old site at `legacy.lumenize.com`. It has the home page, a privacy notice, the invitation form and the redirects for old links. The site is in [`lumenize-com/`](../lumenize-com/). [roadmap-lumenize-website.md](roadmap-lumenize-website.md) has what is left. This is row RM429 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It gates nothing there.
 
 ## Conventions
 
@@ -81,7 +81,7 @@ A pre-alpha user will test every claim within a day, and an investor will ask ab
 
 This block sits beside the invitation, so nobody asks for one under a wrong idea (D3):
 
-> **Lumenize is in pre-alpha, and we invite a few builders at a time.**
+> **Sign up for the alpha. We invite a few builders at a time.**
 >
 > **Today:** Describe your app and watch it get built. Bring in people to build it with you. Try it as each person who will use it.
 >
@@ -106,14 +106,15 @@ The page also has a section of its own on selling an app, with a "Soon" tag abov
 
 ## The pages
 
-These are the pages (D4). Home and the privacy notice launch first. The other two follow, and nothing links to them until they exist:
+These are the pages (D4, D9). Home and the privacy notice launched first, and About came next. The other two follow, and nothing links to them until they exist:
 
-- **Home, for the builder.** The tagline comes first, then an app being built. After that come selling it, why everything starts private, who is behind it, and the pre-alpha block beside the invitation.
+- **Home, for the builder.** The tagline comes first, then an app being built. After that come other people's fields, selling it, why everything starts private, and the block beside the invitation that says what works today and what comes soon. One line under why everything starts private says who is behind it, and links to About.
+- **About, for anyone who asks who "us" is.** It says why we are building Lumenize, then who we are. Larry is the first person on it, and Jennifer joins later.
 - **How it stays private.** It makes the tagline's promise exact, in plain words. It says how an app starts closed, how sharing works and what the agent may see. It also says what an admin can open, which the home page leaves out. It is the page to link to from a security talk.
 - **The bigger picture, for an investor.** It covers why now, what protects the business and Larry's history. It ends with a way to write to him.
 - **A short privacy notice.** The invitation form collects an email address and a sentence.
 
-The [Manifesto for AI Agency](../docs/vision/manifesto.md) and a blog wait. Larry sends the investor's link himself, so that page can come last.
+The [Manifesto for AI Agency](../docs/vision/manifesto.md), a blog and an FAQ wait (D11). Larry sends the investor's link himself, so that page can come last.
 
 ## The look
 
@@ -156,4 +157,8 @@ Larry set this order (2026-12-28):
 | D5 | The look is Poster. Illustrations stand in for captures of the product until Studio and the apps it builds look good enough to show. (Larry, 2026-12-28; was Q5) | **Workshop**, light and quiet like Studio: it was the least memorable. **Demonstration**, sky blue with orange: its sharing demo moved into Poster. **Captures from test runs:** neither Studio nor the apps look good enough yet, and they showed test names and a localhost address. |
 | D6 | The site advertises "get paid" now, before it is built. The pre-alpha block has only *Today* and *Soon*, and *Soon* joins what D3 split into *Next* and *Later*. (Larry, 2026-12-28) | **Leave "get paid" out until it works, as D3 did:** alpha users would not see where this is going, and the site would lose its strongest hook. The risk D3 named is that a builder finds out late. The "Soon" tag answers it, and no traffic is sent to the site until the work catches up. |
 | D7 | The illustration shows Dana selling her app. Betty Bookkeeper and Charlie Client are its personas. (Larry, 2026-12-28) | **Dana and one of her own clients, Rosa:** it showed a tool for Dana's own practice and never anyone buying it. **Gigi Kaizen:** it is Jennifer's real app, so the page would show her idea before she chooses to. |
+| D9 | Larry's photo and bio are on an About page, and the home page keeps one line about him. (Larry, 2026-12-29) | **The bio on the home page, as it launched:** it came between the builder and the invitation, and left no place for Jennifer. **No line at home:** "Leave the security to us" would never say who "us" is. |
+| D10 | The line under the tagline says "get paid" with no "Soon". (Larry, 2026-12-29) | **"Soon" beside it, as Jennifer's review asked:** getting paid will work before a stranger is invited, and Larry explains it to each pre-alpha tester himself. |
+| D11 | There is no FAQ and no blog yet. (Larry, 2026-12-29) | **An FAQ now, from the questions in Jennifer's review:** some of its answers wait on decisions about ownership and price. **A blog post that answers them:** most are FAQ material. |
+| D12 | The site says "alpha" and never "pre-alpha". (Larry, 2026-12-29) | **"Lumenize is in pre-alpha", as it launched:** most readers would not know the word. |
 | D8 | The old Worker keeps its files and takes the address `legacy.lumenize.com`. (2026-12-28; was Q6) | **Publish a copy of the old site from a new Worker:** it adds a second copy to keep and gains nothing until the banner is wanted. **Rebuild the old site from source:** § *Current state* says why that is unreliable. |
