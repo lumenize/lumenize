@@ -100,11 +100,12 @@ reading_mode: register
   - **What it is not:** a billing limit. The refusals cleared with no change to the account, and a spent allowance has its own wording.
 
 - **W13. How many model calls a minute the account makes, against its limit** (2026-12-28).
-  - **Why:** the limit is for the whole account, so production, the test target and local runs share it. Cloudflare counts DeepSeek V4.1 Flash 1214 among its "paid models", and [publishes](https://developers.cloudflare.com/workers-ai/platform/limits/) 20 calls a minute for one. With prepaid AI Gateway credits it is 50. Two people building at once could pass 20.
+  - **Why:** the limit is for the whole account. Production has an account of its own from the wipe on, and the test target and local runs share today's. Cloudflare counts DeepSeek V4.1 Flash 1214 among its "paid models", and [publishes](https://developers.cloudflare.com/workers-ai/platform/limits/) 20 calls a minute for one. With prepaid AI Gateway credits it is 50. Two people building at once could pass 20.
   - **How to read it:** the account's Workers AI usage, by minute. Nothing reads it on a schedule.
   - **What has been seen:** Cloudflare has let us go well past the published number. The most answered in one minute was 150, on 2026-12-26. About 4,500 calls were refused that day, when large test batches ran.
-  - **The line:** a person's turn refused for a rate, and not for capacity, which is W9.
-  - **What we do:** ask for a higher limit through Cloudflare's [custom requirements form](https://forms.gle/axnnpGDb6xrmR31T6). The number to ask for is 300 a minute, its limit for ordinary text models.
+  - **What we log:** a call still refused after its last try logs `model call refused` with the service's own words, and the turn it ends raises a Workers Issue. A call that is refused and then answered on a later try logs nothing, so the first sign is a turn that failed.
+  - **The line:** a person's turn refused for a rate, and not for capacity, which is W9. Larry chose to wait for this rather than ask ahead (2026-12-29).
+  - **What we do:** from production's account, ask for a higher limit through Cloudflare's [custom requirements form](https://forms.gle/axnnpGDb6xrmR31T6). The number to ask for is 300 a minute, its limit for ordinary text models.
   - **What the calls cost:** about $175 at list price for 1 to 28 December, for testing alone. $34 of it was 2026-12-26.
 
 ## After a deploy

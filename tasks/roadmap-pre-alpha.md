@@ -39,8 +39,6 @@
 - Typed errors from the scope and admin gates, so "it's broken" can be told from "you were refused": [roadmap-backlog.md](roadmap-backlog.md) § *Nebula*, the bare-`Error` row.
 - `@lumenize/structured-clone`'s error rehydration and its published doc caveat: [roadmap-backlog.md](roadmap-backlog.md) § *Lumenize Mesh*, the `globalThis` row.
 
-**Ask Cloudflare for more model calls a minute before the first invite, and never a gate** (proposed, Claude, 2026-12-28). It is sent from production's new account, at the wipe (§ *RM50: The wipe*). Two people building at once could pass the published limit: W13 in [conditions-to-watch.md](conditions-to-watch.md).
-
 **Wanted within about a week, and never a gate** (Larry, 2026-12-28):
 
 - **RM429. lumenize.com presents Lumenize, and the Mesh docs move to `legacy.lumenize.com`.** The site is for pre-alpha and alpha users first, and gives investors something to read: [rm429-lumenize-com-presents-the-product.md](rm429-lumenize-com-presents-the-product.md).
@@ -154,11 +152,9 @@ The pages were static, and the request held real data. The daisyUI ones were als
 
 Larry's steps, before the redeploy:
 
-1. Put the new account on the Workers Paid plan.
-2. Turn on Advanced Certificate Manager for `lumenize.dev` there.
-3. Done 2026-12-29: the account, the zone, and [the registration's move](https://developers.cloudflare.com/registrar/account-options/inter-account-transfer/). The domain is locked to the new account for 30 days.
-4. Create the new account's tokens: one for certificates, scoped to the new zone, and one that reads its logs and Issues.
-5. Send the form that asks for more model calls a minute, from the new account (W13 in [conditions-to-watch.md](conditions-to-watch.md)). It starts at the published 20.
+1. Done 2026-12-29: the account is on the Workers Paid plan, with Advanced Certificate Manager on for `lumenize.dev`. The zone is on the Pro plan, for its extra protection and support.
+2. Done 2026-12-29: [the registration's move](https://developers.cloudflare.com/registrar/account-options/inter-account-transfer/). The domain is locked to the new account for 30 days.
+3. Widen two tokens that `.dev.vars` holds already, so no new value is made. `PROD_CERTIFICATE_API_TOKEN` takes the new account's `lumenize.dev` zone in place of the old one. `CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN` adds the new account. They stay two tokens, since the first is a secret of the production Worker, which has no use for the logs.
 
 Claude's steps:
 
