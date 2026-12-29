@@ -154,7 +154,7 @@ Larry's steps, before the redeploy:
 
 1. Done 2026-12-29: the account is on the Workers Paid plan, with Advanced Certificate Manager on for `lumenize.dev`. The zone is on the Pro plan, for its extra protection and support.
 2. Done 2026-12-29: [the registration's move](https://developers.cloudflare.com/registrar/account-options/inter-account-transfer/). The domain is locked to the new account for 30 days.
-3. Two tokens for the new account, in `.dev.vars` beside its ids, each named with the prefix `CLOUDFLARE_LUMENIZE_`. `…CERTIFICATE_API_TOKEN` is the old production certificate token, renamed, and its zone changes to the new account's `lumenize.dev`. `…NOTIFICATIONS_AND_OBSERVABILITY_TOKEN` is new, and reads that account's logs and Issues. They stay two tokens, since the first is a secret of the production Worker, which has no use for the logs.
+3. Done 2026-12-29: two new tokens for the account, in `.dev.vars` beside its ids, each named with the prefix `CLOUDFLARE_LUMENIZE_`. `…CERTIFICATE_API_TOKEN` is for `lumenize.dev`'s certificates, and `…NOTIFICATIONS_AND_OBSERVABILITY_TOKEN` reads the account's logs and Issues. Each was checked to read the new account and be refused on the old one. They are two tokens, since the first is a secret of the production Worker, which has no use for the logs.
 
 Claude's steps:
 
