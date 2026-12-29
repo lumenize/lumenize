@@ -115,9 +115,9 @@ export async function run(stack: DevStack): Promise<void> {
         { namespace: 'nebula-auth.Registry.identity.minted', message: 'Membership minted', times: 1 },
         { namespace: 'nebula-auth.Registry.foundAccount', message: 'Account founded', times: 1 },
       ];
-      /** Each line of `kind` about this person, once each by when it was logged: a deployed capture can hold one twice. */
-      const said = (all: DebugLine[], { namespace, message }: typeof TICKET) => [...new Map(
-        all.filter((l) => l.namespace === namespace && l.message === message && l.data.email === person).map((l) => [l.at, l])).values()];
+      /** Each line of `kind` about this person. */
+      const said = (all: DebugLine[], { namespace, message }: typeof TICKET) =>
+        all.filter((l) => l.namespace === namespace && l.message === message && l.data.email === person);
       await waitForDebugLines(stack, (all) => [TICKET, ...WRITES].every((k) => said(all, k).length >= k.times), 'each opening giving a ticket, and the account being founded');
       await settleForAbsence(); // for a line more than there should be
       const lines = debugLines(stack.logs());

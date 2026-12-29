@@ -113,8 +113,7 @@ export async function run(stack: DevStack): Promise<void> {
     await waitForDebugLines(stack, (all) => reports(all).length > 0
       && all.some((l) => l.namespace === 'nebula-auth.Registry.signup.ticketIssued' && l.data.email === email), "the report being logged, and then the next form's ticket");
     await settleForAbsence();
-    // Counted by when each was logged: a deployed capture can hold one line twice.
-    const said = [...new Map(reports(debugLines(stack.logs())).map((l) => [l.at, l])).values()];
+    const said = reports(debugLines(stack.logs()));
     assert.equal(said.length, 1, `two presses must be logged once: ${JSON.stringify(said)}`);
     const [{ level, data }] = said;
     assert.equal(level, 'error', 'a report must be logged at error level, which is what shows in Workers Issues');

@@ -102,9 +102,12 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 3: the logout records whose sessions ended ────────────────────────────────────────
     {
+      // Taken by E's own sub, since the logs of a deployed target carry other people's logouts too.
       const isDone = (x: DebugLine) => x.namespace === 'nebula-auth.worker.logout' && x.message === 'logged out';
-      const all = await waitForDebugLines(stack, (lines) => lines.some(isDone), "E's logout completion line");
-      const done = all.find(isDone)!;
+      const ofE = (lines: DebugLine[]) => lines.find((x) => isDone(x) && lines.some((r) =>
+        r.namespace === 'nebula-auth.Registry.token.revoked' && r.data.subjectSub === eSub && r.data.operationId === x.data.operationId));
+      const all = await waitForDebugLines(stack, (lines) => !!ofE(lines), "the end of the logout that revoked E's sessions");
+      const done = ofE(all)!;
       assert.equal(done.data.everywhere, true, 'the logout must have ended every device');
       const named = all.filter((x) => x.namespace === 'nebula-auth.Registry.token.revoked' && x.data.operationId === done.data.operationId)
         .map((x) => `${x.data.subjectSub}:${x.data.reason}`);

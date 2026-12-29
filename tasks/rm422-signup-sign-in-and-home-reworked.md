@@ -1,6 +1,6 @@
 # Signing up, signing in and Home are reworked, for a first app and the ones after it
 
-**Status:** The design, the phases and both review stages are done (2026-12-28), and it is ready to build. No question is open. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages.
+**Status:** Built on 2026-12-28. § *Build notes* has what each phase found, and § *Phase Retro* what the build taught. Larry's walk through it on `lumenize-test.dev` is what is left, and the file is archived after that. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages.
 
 ## Conventions
 
@@ -845,7 +845,7 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 
 **Retro notes**
 
-- **The first count of the log lines was wrong.** The harness reads the Worker's output from more than one place, so one line can be seen twice. The scenario now counts distinct times.
+- **The first count of the log lines guarded against a line held twice,** which a deployed capture could do. Phase 8 fixed the capture, and the scenario counts the lines as they are.
 - **A lane test repeated a limb of the scenario** and was deleted.
 
 **Close-out notes**
@@ -992,7 +992,7 @@ One new reader read the commit that holds the fixes above, and looked for where 
 
 - **Some timing checks could fail by a millisecond.** They share `assertStalled` now, which allows a few.
 - **`galaxy-cap` read the Worker's lines before all of them had arrived.** It waits for each. `scope-teardown` took one by its place in the capture, and now sorts by when each was logged.
-- **The capture could hold one line twice on a deployed target** (`tasks/roadmap-backlog.md`, row RM111). The two channels differ in whether they keep a `null` field, and the merge now leaves those out of the comparison.
+- **The capture could hold one line twice on a deployed target.** The two channels differ in whether they keep a `null` field, and the merge now leaves those out of the comparison. Phase 8 found the rest of this.
 - **Limbs 3 and 10 of `resubscribe-when-lost` never checked how long their tab was away.** Each does now.
 
 **What it leaves**
@@ -1008,3 +1008,77 @@ One new reader read the commit that holds the fixes above, and looked for where 
 | Which link was used | `l_spend` · `l_hash` · `l_cancel` · `l_all` |
 | Home | `f_email` · `c_last` · `c_busy` · `c_fail` |
 | The scenarios' limbs | `q_three` · `q_ten` · `g_wake` · `g_home` · `b_stall` |
+
+### Phase 8: it works deployed
+
+**What was run differently from the phase's words**
+
+- **The deployed run was a chosen part of what phases 1 to 7 touched.** Each new app there orders a certificate, and Let's Encrypt allows 50 a week for the test domain. The listing showed 59 in the week before, so an estimated 25 were left. The run took the scenarios that prove something only a deploy can, and those that order nothing. It ordered 22.
+- **Left out for their orders:** `home-lists-every-profile`, `links-sign-in-once`, `galaxy-cap`, `scope-teardown` and the other scenarios that found several accounts each. Each passed locally.
+- **The local sweep was split.** The scenarios that need no Docker ran in several copies of the tree at once, in fifteen minutes. The Docker ones then ran one at a time.
+
+**What the deployed run found**
+
+- **`logout-everywhere` failed, and the fault was the scenario's.** It read the first logout in the log as its own, and that one belonged to `logout-ends-every-host`, which ran beside it. It now looks for the logout that ended its own person's sessions, and passes there. `live-scenarios.md` had this rule for a Client's lines alone, and now has it for any line.
+- **The log capture still held some lines twice.** What § *What the last reader found* says of `null` was half of it. Cloudflare's stored copy of a line leaves out an empty list and an empty object too. In a capture of 14,580 lines, 285 were held twice that way. The merge now leaves those out as well, and a later run of 3,162 lines held none twice. `signup-one-email` and `someone-else-asked-for-it` therefore count lines as they are, and the rule that said otherwise is gone.
+- **`signup-to-first-app` did not print how long its wait was,** which this phase asks for. It does now.
+
+**What it measured**
+
+- The wait for a new app was 136 seconds in `signup-to-first-app` and 134 in `waiting-page`. Nearly all of it was the certificate.
+- No page that a scenario captured logged a refusal by its content policy. The new `HEAD` fails with a TLS error until the certificate is served, and never by policy.
+- No request was failed by a scenario there, and each limb that makes its own wait printed that it was skipped.
+- Workers Issues showed one new kind, `link reported`, with four entries. `someone-else-asked-for-it` makes those on purpose. The others are the standing ones that `scripts/issues.mjs` lists, or come from the hook that `dev-star-follows-the-build` makes throw.
+
+**For the human**
+
+- **`AddressFields.vue` is still waiting for a yes to delete it.** Nothing uses it since phase 4.
+- **The Docker images that local runs left behind** wait for a yes as well. The command is in `/build-task`, step 5.
+
+**Close-out notes**
+
+- Row RM111 keeps only the older scenarios that still guard against a line held twice.
+- Row RM439 is new. Local stacks that start together can pick one port.
+
+**Runs**
+
+- `npm test` at the root, split over copies of the tree. All of `apps/nebula` passed (2153), and the `chromium` and `ui-smoke` projects (176). `packages/mesh` failed one test of 1237 while three suites ran beside it: `security/index.test.ts` went past its two seconds. That is a flake. It passed alone, and the whole package then passed (1233). Every other package passed, and so did `npm run test:doc`.
+- `npm run type-check` at the root, and the audits.
+- Every scenario passed locally on `24ad8ee`, 128 of them. `galaxy-builds-its-tree` and `whose-account-it-will-be` first failed to start, since another stack had taken their port, and passed after. The scenarios this phase then changed ran again and passed. `deploy-cuts-a-turn` and `redeploy-strands-no-client` are parked, since each redeploys the test site.
+- `deploy-test.sh` ended with `Test worker live and matches HEAD`, on `24ad8ee`. Nothing deployed has changed since, only scenarios and harness code.
+- Deployed, two at a time in forty minutes, these passed: `signup-to-first-app` · `waiting-page` · `whose-account-it-will-be` · `signup-one-email` · `someone-else-asked-for-it` · `logout-ends-every-host` · `claim-lifecycle` · `invite-consent` · `pages-ask-for-names` · `studio-app-settings` · `delete-from-its-own-page` · `home-asks-the-app` · `auth-pages-render` · `invite-roundtrip` · `invites-land-on-their-host` · `studio-signed-out-landing` · `superuser-front-door` · `unwritten-profile-heals` · `upward-invite-refused` · `impersonation-expiry` · `impersonation-lifecycle` · `client-routes` · `app-creates-its-nodes` · `build-box` · `build-reaches-every-studio` · `dev-star-follows-the-build` · `star-serves-current-ontology` · `studio-asks-for-decisions` · `studio-codegen-rest`. `logout-everywhere` passed once fixed.
+
+**Mutations, all caught:** `o_reason` · `o_flag` · `o_first`, on `logout-everywhere`. The last puts another person's logout ahead of the scenario's own, and the old way of picking the line fails on it.
+
+## Phase Retro
+
+Written at the close-out on 2026-12-28. Larry has not read it yet, and this file is archived once he has.
+
+**1. What did we learn?**
+
+- **A fix written fast needs a reader of its own.** The panel read seven phases and found no blocker. The one reader of the commit that fixed the panel's findings then found more, and some were in those fixes. The worst was older than the build: someone who signed in while their account was being deleted kept a session.
+- **An order of steps is a weak guard, and a link between rows is a strong one.** Where "Log out everywhere" ended the signup tickets was moved twice, and each place left a gap. Naming in the ticket's row the session it was bought with closed the gap, whatever finishes first.
+- **What a person meets first showed only in a scenario.** The first version of "Sign in to accept" passed its page tests, and its letter led to an empty page.
+- **Cloudflare's stored copy of a log line leaves out empty fields,** which are `null`, `[]` and `{}`.
+
+**2. What did we struggle with?**
+
+- **Several local stacks started together can pick one port.** It cost a rerun many times over. RM439 has it.
+- **Two sessions shared this checkout,** so work was done in copies of the tree and copied back.
+
+**3. Did any tests fail unexpectedly?**
+
+- **`security/index.test.ts` is a flake under load.** It went past its two seconds while three suites ran beside it.
+- **`waiting-posts.test.ts` failed once under load,** and it now waits for the list it reads.
+- **`logout-everywhere` failed on the test site** when another scenario logged out beside it. Nothing local could show that, since a local run has its log to itself.
+
+**4. Impact on follow-on work?**
+
+- RM434 reworks Studio's look, and its sign-up and Home pages are now the ones built here.
+- RM435 to RM439 are new. RM419 is smaller by two dialogs.
+- RM269, RM270 and RM277 are done. RM111 and RM123 are smaller.
+
+**5. Process changes?**
+
+- **`live-scenarios.md` now says that a limb finds its own line in the log by an id that only it holds.** The rule covered a Client's lines alone. Applied.
+- **`/build-task` could say that a full local sweep may be split over copies of the tree.** Four copies ran the scenarios that need no Docker in fifteen minutes. It is proposed, and waits for Larry.

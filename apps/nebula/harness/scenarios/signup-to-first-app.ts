@@ -214,7 +214,9 @@ export async function run(stack: DevStack): Promise<void> {
     await assertFieldsStayInCard(page);
     await captureArtifacts(inst, 'signup-form');
     await submitSignupForm(page, { universe, email: person });
+    const waitBegan = Date.now();
     await page.waitForURL((u) => u.host === studioHost, { timeout: NEW_HOST_TIMEOUT_MS });
+    console.log(`    the wait was ${Math.round((Date.now() - waitBegan) / 1000)} s`);
     assert.deepEqual(places(urls), [
       `${platformHost}/auth/login`, `${platformHost}/auth/magic-link`, `${platformHost}/auth/signup`, `${accountHost}/setup/${appSlug}`, `${studioHost}/`,
     ], 'the founder must go from the form to the waiting page to Studio, and nowhere else');
