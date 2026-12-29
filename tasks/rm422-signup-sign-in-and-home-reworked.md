@@ -720,7 +720,7 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 
 **For the human**
 
-- `AddressFields.vue` is no longer used by anything, and it is still in the tree. The command that would delete it needs your OK.
+- `AddressFields.vue` was no longer used by anything, and stayed in the tree until Larry said to delete it at the close-out.
 - `docs/vision/auth.md` says which credential the two new trades take. It no longer says that a signup holds no membership, since someone can now found a second account. `security.md` names the second route that mails a link.
 
 **Retro notes**
@@ -908,7 +908,7 @@ The scenario has one too: with `/home` out of the list, `every-page-has-a-way-ou
 - **What `/simplify` proposed and this phase left alone,** each a candidate row:
   - One server read behind both routes that answer a consent card, `POST /auth/magic-link/lookup` and `POST /auth/pending-membership`.
   - Home's error card replaces the whole page, so one row that could not be opened hides the others until a reload.
-- `apps/nebula-studio-ui/src/auth/AddressFields.vue` has been unused since phase 4. It waits for a yes to delete it.
+- `AddressFields.vue` was still in the tree here, unused since phase 4.
 
 **Runs**
 
@@ -1032,8 +1032,7 @@ One new reader read the commit that holds the fixes above, and looked for where 
 
 **For the human**
 
-- **`AddressFields.vue` is still waiting for a yes to delete it.** Nothing uses it since phase 4.
-- **The Docker images that local runs left behind** wait for a yes as well. The command is in `/build-task`, step 5.
+- **Larry said yes on 2026-12-28 to deleting what the build left:** `AddressFields.vue`, the Docker images of its local runs, and the copies of the tree they ran in.
 
 **Close-out notes**
 
@@ -1052,7 +1051,7 @@ One new reader read the commit that holds the fixes above, and looked for where 
 
 ## Phase Retro
 
-Written at the close-out on 2026-12-28. Larry has not read it yet, and this file is archived once he has.
+Written at the close-out on 2026-12-28, and Larry read it that day.
 
 **1. What did we learn?**
 
@@ -1081,4 +1080,4 @@ Written at the close-out on 2026-12-28. Larry has not read it yet, and this file
 **5. Process changes?**
 
 - **`live-scenarios.md` now says that a limb finds its own line in the log by an id that only it holds.** The rule covered a Client's lines alone. Applied.
-- **`/build-task` could say that a full local sweep may be split over copies of the tree.** Four copies ran the scenarios that need no Docker in fifteen minutes. It is proposed, and waits for Larry.
+- **`/build-task` now says that a full local sweep may be split over copies of the tree,** and how. Four copies ran the scenarios that need no Docker in fifteen minutes. Larry approved it.

@@ -89,6 +89,12 @@ The narrow runs above are for iterating. Bit 2026-11-14: a phase was committed w
 - **Run the full registry, `drive.ts all` without `--fast`, at these phase ends only:** a phase that changes the build box, its image or Studio's source, since the container scenarios are where those show; a phase the task file names for one; and the last phase. The closing sweep in step 4 can serve as the last one. Name in the build notes which run each phase chose and why.
 - **Check first for a stack someone is driving by hand** (`pgrep -fl 'wrangler dev'`). A run kills this checkout's workerd, so ask before taking a hand-driven stack down.
 - **Run it in the background, and edit no source until it ends.** An edit under it taints every scenario after, and the run then exits non-zero. The two steps after this one touch no source, so do them while it runs.
+- **A full local sweep MAY be split over copies of the tree** (Larry, 2026-12-28). Four copies ran the scenarios that need no Docker in fifteen minutes.
+  - **Each copy holds the commit being swept, and a `node_modules` that is copied and not linked.** A sweep kills every workerd whose path is in its own checkout, so copies that share one `node_modules` kill each other's. `cp -cR` makes a copy that takes no disk until something writes to it. Never run `npm install` in one.
+  - **Each run sets `WRANGLER_REGISTRY_PATH` and `MINIFLARE_REGISTRY_PATH` to a folder of its own.**
+  - **The Docker scenarios run in one copy, after every other part has ended.** Any sweep stops every `workerd-nebula-…` container on the machine.
+  - **Name the scenarios of each part, and check the passes against `drive.ts --list`.** No single run prints the total, so a scenario left out of every part shows nowhere.
+  - **A scenario that could not start because its port was taken runs again by name,** and is reported as a flake (`tasks/roadmap-backlog.md`, row RM439).
 - **After a failure and its fix, run `drive.ts all --rerun`** (with `--fast` if the failed run had it), which counts as the run it resumes. The fix is an edit like any other: mutation-check what it added and run its package's suite first. A scenario that fails and then passes with nothing changed is a flake: name it as one in the build notes and in the closing report, and never let the rerun stand as a pass that cancels it.
 
 #### 2e. Write the phase's build notes
@@ -187,6 +193,7 @@ From the close-out notes, then by checking:
   ```sh
   docker images -q --filter reference='cloudflare-dev/galaxy-build-box-*' | sort -u | xargs docker rmi -f
   ```
+- **Delete the copies of the tree that the build made,** for a split sweep or for mutations.
 - **Answer § *Phase Retro*, then walk Larry through it, before the archive move.** Fold in what the hand-off and the close-out found, since the move freezes the file. (2026-10-07: a retro written during the last phase missed the close-out's most user-facing finding, and the file was archived before anyone read it.)
 - **Archive the task file** per `tasks/README.md` § *Archive is frozen*: the move, its own relative links, a dated block for anything now known false, and the inbound references.
 - **Commit by explicit path.**
