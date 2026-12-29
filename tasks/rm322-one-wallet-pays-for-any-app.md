@@ -1,6 +1,6 @@
 # One wallet pays for what a person uses in any app
 
-**Status:** goals only, written 2026-12-28 for Larry to edit. There is no design here yet, and none should be added until § *Before the design* is settled. This is row RM322 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). It follows RM5, since only a published app has anyone to charge.
+**Status:** goals only, written 2026-12-28 for Larry to edit. There is no design here yet, and none should be added until § *Before the design* is settled. This is row RM322 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). It follows RM5, since Betty can only spend in a published app.
 
 ## Conventions
 
@@ -33,6 +33,11 @@ Dana keeps books, and she sells an app that other bookkeepers use to close each 
 - **G10. A wrong charge can be found and put right.** Betty says she never asked for a report. The charge names the action, who did it and when, and her $0.40 can go back.
 
 G1, G3, G4, G5 and G9 come from [strategy.md](../docs/vision/strategy.md) § *How the money moves*. G8 comes from there and from Gigi Kaizen. G11 comes from D1 and D2. G2, G6, G7 and G10 are Claude's proposals.
+
+**The goals ship in two stages** (D3):
+
+1. **Lumenize sells its own usage.** People add money, and spend it on building in Studio and on chat with an app's agent. This stage delivers G4 to G11, for those two uses only. Nobody is paid yet, so Jennifer refills her wallet herself.
+2. **User-developers set prices and are paid.** This adds G1, G2 and G3, and extends the other goals to the prices an app sets. What Dana's app earned can now pay for her building.
 
 ## Context
 
@@ -76,14 +81,15 @@ These take weeks and need no code, so they can start while RM5 is built:
 - **Settle which legal entity sells the usage packs.** It signs with the payment processor, owes the sales tax, and pays the user-developers.
 - **Ask a lawyer what the wallet is.** The question is whether holding Betty's $50, and later paying part of it to Dana, makes Lumenize a money transmitter.
   - **The federal rule may leave room.** It excludes a prepaid balance of up to $2,000 that can be spent only with a defined group of merchants. [FinCEN's FAQ](https://www.fincen.gov/resources/statutes-regulations/guidance/frequently-asked-questions-regarding-prepaid-access) says those merchants may be unaffiliated. Whether a group that anyone can join by building an app still counts is the question to ask.
+  - **Does the first stage avoid the question?** In it Lumenize sells only its own usage and pays nobody (D3). Ask the lawyer to confirm it.
   - **D1 adds a question.** The same balance can hold money Betty or Dana put in and money Dana earned. We owe her the second kind. Ask whether the two must be kept apart, and whether either may expire.
   - **Each state has its own rules,** and an exemption from the federal one does not settle them.
   - **A processor may carry this for us,** by holding the money and making the payouts under its own licenses.
-- **Choose the payment processor.** Stripe Connect is the starting point. Larry remembered it, and Claude recommended it on 2026-11-24, before the wallet was proposed.
+- **Choose the payment processor, with payouts in mind.** One that cannot make them would have to be replaced for the second stage. Stripe Connect is the starting point. Larry remembered it, and Claude recommended it on 2026-11-24, before the wallet was proposed.
   - **What we looked at then was a payment per app.** Each user-developer has an account under ours, and their tenants are that account's customers. Each payment carries our cut as a fee. What we bill the user-developer is separate from what their tenants pay them.
   - **Connect also allows the wallet's arrangement.** Lumenize can be the [merchant of record](https://docs.stripe.com/connect/merchant-of-record), take Betty's $50, and [transfer](https://docs.stripe.com/connect/separate-charges-and-transfers) Dana's share later. Stripe's own example is a rideshare app that takes the fare and pays the driver. The refunds and disputes are then ours.
   - **Stripe's prepaid credit cannot be the wallet.** Its [billing credits](https://docs.stripe.com/billing/subscriptions/usage-based/billing-credits) may not be used for payments to third parties, and Dana is one. So we keep the balance ourselves, or in another product.
-  - **Stripe's own merchant of record service does not work with Connect.** [Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility) also requires that the product is not sold through a platform or marketplace. With Connect, the sales tax is therefore ours to handle. The service might still fit Lumenize selling only its own usage, which Q3 proposes to ship first.
+  - **Stripe's own merchant of record service does not work with Connect.** [Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility) also requires that the product is not sold through a platform or marketplace. With Connect, the sales tax is therefore ours to handle. The service might still fit Lumenize selling only its own usage, which is the first stage (D3).
   - **Questions for Stripe.** Can we hold Betty's unspent money for months before transferring any of it? Can what Dana's app earned pay for her building, as D1 asks, before it is paid out?
   - **Compare it with processors that are the merchant of record,** such as Paddle. The question for each is whether it can pay many user-developers.
   - **Compare the billing layers for prepaid credit** that sit on top of a processor. Orb, Metronome and Lago are examples.
@@ -95,15 +101,7 @@ These take weeks and need no code, so they can start while RM5 is built:
 |---|---|---|
 | D1 (was Q1) | **A user-developer's building in Studio comes out of their own wallet, the same one they spend from in apps** (Larry, 2026-12-28). One person has one balance, and what their app earns can pay for more building. Studio then needs a price, which pre-alpha users have never seen. | Later, as its own item: it is the same wallet and the same metering, and we would go on carrying what Studio costs. |
 | D2 (was Q2) | **What an app gives away comes out of the user-developer's wallet, and Lumenize puts a starting amount in it** (Larry, 2026-12-28). This covers G8's free chat and the turns an agent starts by itself (B4). Whoever sets the free amount pays for it, and what the app earns refills it. Our cost stops at the starting amount. | Lumenize pays: it leaves us a bill with no limit, which G9 is meant to end. |
-
-## Open questions
-
-Each of these changes the goals. Design questions wait.
-
-- **Q3. What ships first?** The legal and processor work falls mostly on paying other people.
-  - **Lumenize sells only its own usage first.** People add money and spend it on chat with an app's agent and on building (D1). No user-developer is paid yet, so there are no payouts. It gives Gigi Kaizen what it is waiting for. The lawyer should confirm that it also avoids the question above.
-  - **Everything at once.** "Get paid" is what sets us apart, and the first choice does not deliver it.
-  - **Recommendation: Lumenize's own usage first, then prices and payouts, both in this task.** Traffic to lumenize.com waits for the second. The first proves the wallet with real money while the lawyer and the processor are settled.
+| D3 (was Q3) | **Lumenize sells its own usage first, then come prices and payouts, both in this task** (Larry, 2026-12-29). The first stage gives Gigi Kaizen the paid chat it is waiting for. It also tries the wallet with real money while the lawyer and the processor are settled. Traffic to lumenize.com waits for the second stage, which is the one the site advertises. | Everything at once: nothing would ship until the legal and payout work is done, including the chat that Gigi Kaizen needs. |
 
 ## Not in this task
 
