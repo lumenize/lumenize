@@ -17,7 +17,7 @@ Dana keeps books, and she sells an app that other bookkeepers use to close each 
 - **G1. Dana sets a price by saying it in the chat.** She types "charge $20 a month, and $0.40 for each report." She opens no account with a payment company, and her app has no payment page to build or keep safe.
 - **G2. Dana tries paying before anyone pays.** She opens her app as Betty, buys a report with test money, and sees what Betty would see. No real money moves.
 - **G3. Dana is paid.** She can see what her app earned and from what. The money reaches her bank, less Lumenize's cut. Lumenize handles the card, the sales tax, the refunds and the chargebacks.
-- **G11. Dana builds from the same wallet** (D1). She adds money once, and it pays for what Studio's agent does for her. What her app earned last month can pay for this month's building.
+- **G11. Dana builds from the same wallet** (D1). She adds money once, and it pays for what Studio's agent does for her. What her app earned last month can pay for this month's building. Lumenize puts a starting amount in her wallet, so beginning costs her nothing (D2).
 
 *In an app, for the person who uses it:*
 
@@ -25,14 +25,14 @@ Dana keeps books, and she sells an app that other bookkeepers use to close each 
 - **G5. Betty knows what a thing costs before she pays for it, and where her money went.** The button says $0.40, in dollars. Her wallet lists each charge with its app, its time and what it was for.
 - **G6. An app never takes more than Betty agreed to.** A bug in Dana's app makes the same report 400 times. Betty does not lose $160, and nobody had to notice first. This is the promise on lumenize.com, "Leave the security to us", applied to money.
 - **G7. Running out of money stops what costs money, and nothing else.** Betty's wallet reaches zero. The app tells her so and offers to add more. She can still open it and read everything she has stored.
-- **G8. An app can give some use away each month.** Gigi Kaizen gives each person a few dollars of chat a month, in an amount Jennifer sets. They add money to keep going. Jennifer's own documents already tell Studio's agent to expect this.
+- **G8. An app can give some use away each month.** Gigi Kaizen gives each person a few dollars of chat a month, in an amount Jennifer sets. It comes out of her wallet (D2). They add money to keep going. Jennifer's own documents already tell Studio's agent to expect this.
 
 *Behind the apps:*
 
 - **G9. Each model call is paid for as it happens.** Someone who chats with Gigi all day costs Jennifer nothing beyond what she chose to give away, and leaves no bill with Lumenize.
 - **G10. A wrong charge can be found and put right.** Betty says she never asked for a report. The charge names the action, who did it and when, and her $0.40 can go back.
 
-G1, G3, G4, G5 and G9 come from [strategy.md](../docs/vision/strategy.md) § *How the money moves*. G8 comes from there and from Gigi Kaizen. G11 is Larry's answer to Q1. G2, G6, G7 and G10 are Claude's proposals.
+G1, G3, G4, G5 and G9 come from [strategy.md](../docs/vision/strategy.md) § *How the money moves*. G8 comes from there and from Gigi Kaizen. G11 comes from D1 and D2. G2, G6, G7 and G10 are Claude's proposals.
 
 ## Context
 
@@ -66,7 +66,7 @@ I saw only search summaries for the two we go up against. [Bubble](https://manua
 - **B1. Nothing records what an action cost.** Each model call logs its token counts and who it was for, and nothing stores them. AI Gateway's own cost figure is an estimate.
 - **B2. An app has no way to state a price.** Nothing in its source says `$0.40 per report`, and nothing would read it.
 - **B3. The balance has no home.** Any Star a person uses can spend from their wallet, so it cannot live in one Star. A singleton cannot hold it either ([ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md)). One Durable Object per person adds a hop to each charge. A Star that settles its charges in batches avoids the hop, and lets a person overspend a little, which G7 would have to allow for.
-- **B4. Some of the agent's turns have nobody to charge.** When an app's agent speaks first, the turn runs as the Star's own system principal, because no person asked for it.
+- **B4. Some of the agent's turns do not name who pays.** When an app's agent speaks first, the turn runs as the Star's own system principal, because no person asked for it. D2 says the user-developer pays, and nothing in the call names them.
 
 ## Before the design
 
@@ -94,15 +94,12 @@ These take weeks and need no code, so they can start while RM5 is built:
 | # | Decision | Rejected alternative — why |
 |---|---|---|
 | D1 (was Q1) | **A user-developer's building in Studio comes out of their own wallet, the same one they spend from in apps** (Larry, 2026-12-28). One person has one balance, and what their app earns can pay for more building. Studio then needs a price, which pre-alpha users have never seen. | Later, as its own item: it is the same wallet and the same metering, and we would go on carrying what Studio costs. |
+| D2 (was Q2) | **What an app gives away comes out of the user-developer's wallet, and Lumenize puts a starting amount in it** (Larry, 2026-12-28). This covers G8's free chat and the turns an agent starts by itself (B4). Whoever sets the free amount pays for it, and what the app earns refills it. Our cost stops at the starting amount. | Lumenize pays: it leaves us a bill with no limit, which G9 is meant to end. |
 
 ## Open questions
 
 Each of these changes the goals. Design questions wait.
 
-- **Q2. Who pays for what an app gives away?** That is G8's free chat, and the turns an agent starts by itself (B4). Gigi Kaizen charges nothing else, so Jennifer has no income from it to cover them.
-  - **The user-developer's wallet.** Whoever sets the amount pays for it, and what the app earns refills it. Jennifer then needs money in a wallet before anyone can chat for free.
-  - **Lumenize.** It costs Jennifer nothing to begin, and leaves us an open-ended bill that G9 is meant to end.
-  - **Recommendation: the user-developer's wallet.** Lumenize can put a starting amount in it, which keeps the beginning free and the bill bounded. D1 makes this possible, since every user-developer now has a wallet.
 - **Q3. What ships first?** The legal and processor work falls mostly on paying other people.
   - **Lumenize sells only its own usage first.** People add money and spend it on chat with an app's agent and on building (D1). No user-developer is paid yet, so there are no payouts. It gives Gigi Kaizen what it is waiting for. The lawyer should confirm that it also avoids the question above.
   - **Everything at once.** "Get paid" is what sets us apart, and the first choice does not deliver it.
