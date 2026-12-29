@@ -289,7 +289,7 @@ export async function run(stack: DevStack): Promise<void> {
     const liveWatch = (async () => {
       const deadline = Date.now() + TURN_TIMEOUT_MS;
       while (Date.now() < deadline) {
-        if (await page.getByText('💭 thought process').count() > 0) return;
+        if (await page.getByTestId('thought-process').count() > 0) return;
         const line = await turnLineNow(page);
         const tail = line.latest;
         if (tail) {
@@ -380,7 +380,7 @@ export async function run(stack: DevStack): Promise<void> {
       // banner already up (2026-10-07, a deployed Galaxy reset mid-turn: 1064 s). The deadline stays
       // for a turn that keeps beating and never answers, since a live turn may run 14 minutes.
       await Promise.race([
-        page.getByText('💭 thought process').first().waitFor({ state: 'visible', timeout: TURN_TIMEOUT_MS }),
+        page.getByTestId('thought-process').first().waitFor({ state: 'visible', timeout: TURN_TIMEOUT_MS }),
         liveWatch,
       ]);
       await liveWatch;
@@ -576,7 +576,7 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByText(question).first().waitFor({ state: 'visible', timeout: 60_000 });
     // A second durable reply — the disclosure count goes to 2 — inside a cold-turn budget.
     await page.waitForFunction(
-      () => document.body.innerText.split('💭 thought process').length - 1 >= 2,
+      () => document.querySelectorAll('[data-testid="thought-process"]').length >= 2,
       undefined, { timeout: TURN_TIMEOUT_MS, polling: 500 },
     );
     // This Galaxy's markers only, on the stamp every marker carries (`testing.md`).

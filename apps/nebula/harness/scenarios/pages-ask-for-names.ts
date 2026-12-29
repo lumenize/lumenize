@@ -227,7 +227,7 @@ export async function run(stack: DevStack): Promise<void> {
       await o.page.goto(accountUrl, { waitUntil: 'domcontentloaded' });
       await o.page.getByTestId('about-name').waitFor({ state: 'visible', timeout: 30_000 });
       assert.ok(new URL(o.page.url()).searchParams.has('about'), `the owner's account page must be at ?about, is ${o.page.url()}`);
-      assert.equal(await o.page.getByRole('heading', { name: 'About this account' }).count(), 1, 'the form must be the account\'s');
+      assert.equal(await o.page.getByRole('dialog').getByRole('heading', { name: 'About this account' }).count(), 1, 'the form must be the account\'s');
 
       await c.page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 60_000 });
       await until('the collaborator\'s upper left', 'notes', () => textOf(c.page, 'studio-app-name'));

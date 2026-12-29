@@ -266,6 +266,7 @@ export async function run(stack: DevStack): Promise<void> {
       await updateAbout(accountPage, 'universe', { picture: `//${SHORT_OFFSITE}/${crypto.randomUUID()}.png` });
       await ownerOnTracker.client.patchMyProfile({ picture: `https://${OFFSITE}/olive.png` });
       await until('the collaborator\'s app picture after the off-site write', 0, () => c.page.getByTestId('studio-app-picture').count());
+      await until('the first letter of the app\'s name in its place', 'D', () => c.page.getByTestId('scope-initial').textContent());
       await o.page.reload({ waitUntil: 'domcontentloaded' });
       await until('the owner\'s account header', 'Acme', () => textOf(o.page, 'universe-name'));
       await new Promise((r) => setTimeout(r, 3_000));

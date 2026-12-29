@@ -197,7 +197,7 @@ export const NO_APP_STYLE_HASH = "'sha256-khJfO8EQOCGANmtkxmLaSQHy8kYAJogCsvmPXb
 const accountMenu = (platformOrigin: string) => `<details data-testid="account-menu">
 <summary title="Menu" aria-label="Menu"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></summary>
 <nav>
-<a href="${platformPageUrl(platformOrigin, 'home')}" data-testid="menu-home">Home</a>
+<a href="${platformPageUrl(platformOrigin, 'home')}" data-testid="menu-home">Lumenize home</a>
 <a href="${platformPageUrl(platformOrigin, 'emails')}" data-testid="menu-emails">Email addresses</a>
 <a href="${platformPageUrl(platformOrigin, 'logout')}" data-testid="menu-logout">Log out</a>
 </nav>

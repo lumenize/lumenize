@@ -13,7 +13,7 @@ defineEmits<{ open: [] }>();
 <template>
   <component
     :is="opens ? 'button' : 'div'" :type="opens ? 'button' : undefined" :title="opens"
-    :class="['flex items-center gap-2 pl-12 text-sm opacity-70', opens ? 'w-full min-w-0 cursor-pointer text-left hover:opacity-100' : '']"
+    :class="['flex min-w-0 items-center gap-2 text-sm opacity-70', opens ? 'w-full cursor-pointer text-left hover:opacity-100' : '']"
     @click="opens && $emit('open')"
   >
     <span v-if="clock" :class="['size-2 shrink-0 rounded-full bg-primary', pulsing ? 'animate-pulse' : 'opacity-30']" aria-hidden="true" data-testid="turn-pulse"></span>

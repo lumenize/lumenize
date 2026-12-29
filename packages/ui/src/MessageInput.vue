@@ -131,13 +131,14 @@ async function send(): Promise<void> {
         <button type="button" class="btn btn-ghost btn-xs" :aria-label="`Remove ${chip.name}`" :disabled="locked" @click="remove(chip)">×</button>
       </li>
     </ul>
-    <div class="flex gap-2 items-end">
-      <button type="button" class="btn btn-ghost" aria-label="Add files" data-testid="attach-button" :disabled="locked" @click="picker?.click()">+</button>
+    <!-- One box around the buttons and the text, so it reads as a single control. -->
+    <div class="flex items-end gap-1 rounded-box border border-base-300 bg-base-100 p-1.5 focus-within:outline-2 focus-within:outline-primary">
+      <button type="button" class="btn btn-ghost btn-square text-lg" aria-label="Add files" data-testid="attach-button" :disabled="locked" @click="picker?.click()">+</button>
       <input ref="picker" type="file" multiple class="hidden" data-testid="attach-input" @change="onPick" />
       <textarea
         ref="box"
         v-model="draft"
-        class="textarea flex-1 resize-none max-h-40 field-sizing-content"
+        class="max-h-40 min-w-0 flex-1 resize-none self-center bg-transparent px-1 py-1.5 outline-none field-sizing-content"
         rows="1"
         aria-label="Message"
         :placeholder="placeholder"

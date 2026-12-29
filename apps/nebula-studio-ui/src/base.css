@@ -1,0 +1,20 @@
+/* What both of our surfaces share: Tailwind, daisyUI, and one repair to daisyUI. Neither look is set
+ * here. Studio's theme is in `style.css`, and the platform host's pages have theirs in
+ * `auth/style.css`. */
+@import "tailwindcss";
+/* No stock theme: daisyUI's own `dark` would replace ours on a computer set to dark mode. */
+@plugin "daisyui" {
+  themes: false;
+}
+/* Tailwind scans only its Vite root, so the shared components' source is named here. */
+@source "../../../packages/ui/src";
+
+/* daisyUI keeps a `label` on one line, so a hint longer than its field widens the field's grid and
+ * carries the input out of the card. Ours wrap, and a long address breaks where it must. A label
+ * inside an input or a select keeps its one line. */
+@layer utilities {
+  .label:where(:not(.input > *, .select > *)) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

@@ -8,20 +8,21 @@ paths:
 
 # UI Theming — the look goes through the theme, on every surface
 
-⚠️ **This rule is MECHANISM only, and the design work is still deferred.** Nebula wears one theme block
-(`nebula` in `apps/nebula-studio-ui/src/style.css`): a warm light base, decided 2026-09-03. Everything
-past that base — accent identity, type scale, spacing rhythm, density, motion — is held until the design
-work lands, and the stock daisyUI values the block inherits for those are a **placeholder, not a brand
-decision**. This file MUST NOT be read as permission to grow that block into a design system: it says
-*how* the look is wired, never *what* it should look like beyond the base.
+**We have two looks of our own** (Larry, 2026-12-28), each one theme block:
+
+- **Studio**, in `apps/nebula-studio-ui/src/style.css`, is practical and quiet. The app being built sits on
+  white, and everything around it on a warm off-white. Thin lines part the regions. Orange marks what is
+  active and the main button. It MUST NOT take drop shadows, heavy frames or large headings.
+- **The platform host's pages**, such as login and Home, have theirs in `src/auth/style.css`. A finished
+  app's own users meet them beside a look its user-developer chose, so they MUST stay plain.
 
 The commitment and its argument are [ADR-020](../../docs/adr/020-one-theme-per-surface.md); this file is
 the MUSTs that load while you edit.
 
 ## The rule
 
-**Color MUST come from the daisyUI theme — on both surfaces:** Nebula's own UI (`apps/nebula-studio-ui`)
-and the apps Studio generates for user-developers. Semantic classes (`bg-primary`, `text-base-content`,
+**Color MUST come from the daisyUI theme — on every surface:** our own two (`apps/nebula-studio-ui`) and
+the apps Studio generates for user-developers. Semantic classes (`bg-primary`, `text-base-content`,
 `bg-base-200`, `border-base-300`) MUST be used, and raw Tailwind palette utilities (`bg-blue-500`,
 `text-slate-700`) MUST NOT be hard-coded.
 
@@ -34,10 +35,9 @@ applied everywhere at once. ⚠️ The switch is one choice for the whole surfac
 
 ## Where the look is declared
 
-One theme block per surface, and Nebula's own UI is ONE surface, every screen of it — sign-in, the Universe
-page, Studio:
-`data-theme` on an element inside the surface MUST NOT re-select a theme, and markup MUST NOT carry an inline
-style or a value off the spacing scale. Component classes MUST be the ones the daisyUI in use actually
+One theme block per surface, worn by every screen of it. What our two share, such as loading daisyUI, is in
+`src/base.css`, which MUST NOT set a color. `data-theme` on an element inside the surface MUST NOT
+re-select a theme, and markup MUST NOT carry an inline style or a value off the spacing scale. Component classes MUST be the ones the daisyUI in use actually
 defines — a class it dropped emits nothing and fails no tier (the ADR's § *Evidence* carries the day
 it bit). `npm run audit:classes` (in `apps/nebula-studio-ui`) is the check; it MUST run after touching
 markup and after any daisyUI or Tailwind version change.

@@ -46,7 +46,7 @@
  *     the composer's Enter handler stops preventing the key's own newline, or fires on Shift+Enter.*
  *     While the turn runs, the turn line's dot carries `animate-pulse`. *Reds if the line is not drawn
  *     for a turn at work, or its dot loses the class.*
- * 16. **The avatar menu's Home icon is an `<svg>` holding Lucide's paths, carrying `size-4`, and
+ * 16. **The avatar menu's Email addresses icon is an `<svg>` holding Lucide's paths, carrying `size-4`, and
  *     drawn 16 by 16 CSS pixels.** *Reds if the icon draws nothing where it stands, as a
  *     `lucide-vue-next` icon does in a pure Vapor app, or if it stops taking its tag's class.*
  *  8. **The profile editor, reached from the avatar menu, renames an existing byline LIVE — and a
@@ -290,7 +290,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(await composer.inputValue(), '', 'Enter must post the message and empty the composer');
     const myChat = page.getByTestId('chat-post').filter({ hasText: marker }).first();
     await myChat.waitFor({ state: 'visible', timeout: 30_000 });
-    await myChat.locator('.chat-header').getByText(NICKNAME).first()
+    await myChat.getByTestId('chat-byline').getByText(NICKNAME).first()
       .waitFor({ state: 'visible', timeout: 20_000 });
     console.error('  ✓ limb 7 — the composer posts on Enter alone, the dot of the line for a turn at work pulses, and the nickname from the form is the byline');
     const created = await captureArtifacts(inst, 'signup-to-first-app-studio');
@@ -303,16 +303,19 @@ export async function run(stack: DevStack): Promise<void> {
     const RENAMED = 'Robin Renamed';
     await page.locator('button[title="Menu"]').click();
 
-    // ── LIMB 16: the menu's Home icon draws, at its class's size ────────────────────────────────
-    const homeIcon = page.getByTestId('menu-home').locator('svg');
-    await homeIcon.waitFor({ state: 'visible', timeout: 10_000 });
-    const homeClass = (await homeIcon.getAttribute('class')) ?? '';
-    assert.ok(homeClass.split(/\s+/).includes('size-4'), `the Home icon must carry size-4, got class="${homeClass}"`);
-    const homeBox = await homeIcon.boundingBox();
-    assert.deepEqual(homeBox && { width: homeBox.width, height: homeBox.height }, { width: 16, height: 16 },
-      'the Home icon must be drawn 16 by 16 CSS pixels, the size size-4 gives it');
-    assert.ok(await homeIcon.locator('path').count() > 0, "the Home icon's <svg> must hold Lucide's paths");
-    console.error('  ✓ limb 16 — the avatar menu\'s Home icon is an <svg> with paths, carrying size-4, drawn 16×16');
+    // ── LIMB 16: the menu's icons draw: the mark on Lumenize home, and an icon at its class's size ────────────────────────────────
+    const mark = page.getByTestId('menu-home').locator('img');
+    await mark.waitFor({ state: 'visible', timeout: 10_000 });
+    assert.ok(await mark.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth > 0, () => false)), "Lumenize's mark must load");
+    const emailsIcon = page.getByTestId('menu-emails').locator('svg');
+    await emailsIcon.waitFor({ state: 'visible', timeout: 10_000 });
+    const iconClass = (await emailsIcon.getAttribute('class')) ?? '';
+    assert.ok(iconClass.split(/\s+/).includes('size-4'), `the Email addresses icon must carry size-4, got class="${iconClass}"`);
+    const iconBox = await emailsIcon.boundingBox();
+    assert.deepEqual(iconBox && { width: iconBox.width, height: iconBox.height }, { width: 16, height: 16 },
+      'the Email addresses icon must be drawn 16 by 16 CSS pixels, the size size-4 gives it');
+    assert.ok(await emailsIcon.locator('path').count() > 0, "the Email addresses icon's <svg> must hold Lucide's paths");
+    console.error('  ✓ limb 16 — the avatar menu\'s mark loads, and its Email addresses icon is an <svg> with paths, carrying size-4, drawn 16×16');
 
     await page.getByTestId('menu-profile').click();
     const nicknameField = page.getByTestId('profile-nickname');
@@ -341,7 +344,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(served.headers()['content-type'], 'image/png', 'served with the SNIFFED type, not a guess');
     assert.ok((served.headers()['cache-control'] ?? '').includes('immutable'), 'a picture URL is immutable — a change is a new key');
     await page.getByTestId('profile-save').click();
-    await myChat.locator('.chat-header').getByText(RENAMED).first()
+    await myChat.getByTestId('chat-byline').getByText(RENAMED).first()
       .waitFor({ state: 'visible', timeout: 20_000 });
     // …and after Save the avatar button wears it — the Profile write fanned the picture out.
     await page.getByTestId('account-picture').waitFor({ state: 'visible', timeout: 20_000 });

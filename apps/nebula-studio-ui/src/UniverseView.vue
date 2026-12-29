@@ -13,10 +13,10 @@
  * confirmation that is component state and never the URL, since a confirmation is something a person
  * is doing rather than looking at.
  *
- * The header shows the account's name, picture and description, and each app's row shows its own,
- * each read from its `_About` through the store: the account's at this page's own mesh node, and an
- * app's at its Galaxy, only for a viewer who holds dominion over the account. A scope with no name
- * shows its slug.
+ * The bar above this page shows the account's name and picture, and this page its description. Each
+ * app's row shows its own. All are read from an `_About` through the store: the account's at this
+ * page's own mesh node, and an app's at its Galaxy, only for a viewer who holds dominion over the
+ * account. A scope with no name shows its slug.
  *
  * The create form asks for the app's name and its address (`NameAndAddress`). The address is the slug
  * `createGalaxy(universe, slug)` takes; one the server rejects comes back as `error` for the person
@@ -25,7 +25,7 @@
 import { ref, computed, watch } from 'vue';
 import Plus from '~icons/lucide/plus';
 import Loader2 from '~icons/lucide/loader-2';
-import Rocket from '~icons/lucide/rocket';
+import ChevronRight from '~icons/lucide/chevron-right';
 import Trash2 from '~icons/lucide/trash-2';
 import { ABOUT_ID } from '@lumenize/resources/frontend';
 import type { NebulaStore } from '@lumenize/resources/frontend';
@@ -33,6 +33,7 @@ import { aboutDisplay } from '@lumenize/nebula/client';
 import { appNode } from './about-form';
 import DataUseNotice from './DataUseNotice.vue';
 import NameAndAddress from './NameAndAddress.vue';
+import ScopePicture from './ScopePicture.vue';
 import { Modal } from '@lumenize/ui';
 
 const props = defineProps<{
@@ -73,7 +74,7 @@ function slugOf(scope: string): string {
   return scope.startsWith(`${props.universe}.`) ? scope.slice(props.universe.length + 1) : scope;
 }
 
-/** The account's name, picture and description, read at this page's own mesh node, the Universe. */
+/** The account's description, read at this page's own mesh node, the Universe. */
 const account = computed(() => aboutDisplay(props.store?.resources._About?.[ABOUT_ID], props.universe));
 
 /**
@@ -119,56 +120,50 @@ watch(
 </script>
 
 <template>
-  <div class="w-full h-full overflow-y-auto">
-    <div class="max-w-2xl mx-auto p-8 flex flex-col gap-6">
-      <header class="flex items-center justify-between gap-4">
-        <div class="flex items-center gap-3 min-w-0">
-          <img v-if="account.picture" :src="account.picture" alt="" class="size-12 shrink-0 rounded-box object-cover" data-testid="universe-picture" />
-          <div class="min-w-0">
-            <h1 class="text-xl font-bold truncate" data-testid="universe-name">{{ account.name }}</h1>
-            <p class="text-sm opacity-70" data-testid="universe-description">{{ account.description ?? 'Your account. Everything you build lives here.' }}</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <button class="btn btn-ghost btn-sm gap-2" :disabled="busy" data-testid="universe-delete" @click="emit('delete-account')">
-            <Trash2 class="size-4" /> Delete this account
-          </button>
+  <div class="h-full w-full overflow-y-auto">
+    <div class="mx-auto flex max-w-5xl flex-wrap items-start gap-x-10 gap-y-8 p-8">
+      <!-- The account's apps, each opening its Studio. -->
+      <section class="flex min-w-80 flex-3 flex-col gap-3">
+        <div class="flex items-center justify-between gap-4">
+          <h2 class="text-lg font-semibold">Apps</h2>
           <button class="btn btn-primary btn-sm gap-2" :disabled="busy" @click="openCreate()">
             <Plus class="size-4" /> Create app
           </button>
         </div>
-      </header>
-
-      <!-- The account's apps, each opening its Studio. -->
-      <div class="card bg-base-200">
-        <div class="card-body">
-          <div v-if="apps === undefined" class="space-y-2" data-testid="universe-apps-loading" aria-busy="true">
-            <div class="skeleton h-12 w-full"></div>
-            <div class="skeleton h-12 w-full"></div>
-          </div>
-          <p v-else-if="apps.length === 0" class="text-base-content/70">
-            No apps yet. Create your first one to start building.
-          </p>
-          <ul v-else class="space-y-1">
-            <li v-for="a in apps" :key="a.scope">
-              <button
-                class="btn btn-ghost btn-block h-auto min-h-12 justify-start gap-3 py-2 text-left"
-                :disabled="busy"
-                :data-scope="a.scope"
-                data-testid="universe-app"
-                @click="emit('open', a.scope)"
-              >
-                <img v-if="appAbout(a.scope).picture" :src="appAbout(a.scope).picture" alt="" class="size-8 shrink-0 rounded-box object-cover" data-testid="universe-app-picture" />
-                <Rocket v-else class="size-4 shrink-0 opacity-70" />
-                <span class="min-w-0 flex flex-col">
-                  <span class="font-semibold truncate" data-testid="universe-app-name">{{ appAbout(a.scope).name }}</span>
-                  <span v-if="appAbout(a.scope).description" class="text-xs font-normal opacity-70 truncate" data-testid="universe-app-description">{{ appAbout(a.scope).description }}</span>
-                </span>
-              </button>
-            </li>
-          </ul>
+        <div v-if="apps === undefined" class="flex flex-col gap-2" data-testid="universe-apps-loading" aria-busy="true">
+          <div class="skeleton h-16 w-full"></div>
+          <div class="skeleton h-16 w-full"></div>
         </div>
-      </div>
+        <p v-else-if="apps.length === 0" class="text-base-content/70">
+          No apps yet. Create your first one to start building.
+        </p>
+        <ul v-else class="flex flex-col gap-2">
+          <li v-for="a in apps" :key="a.scope">
+            <button
+              class="flex w-full cursor-pointer items-center gap-3.5 rounded-box border border-base-300 bg-base-100 px-4 py-3 text-left hover:border-primary disabled:cursor-default disabled:opacity-60"
+              :disabled="busy"
+              :data-scope="a.scope"
+              data-testid="universe-app"
+              @click="emit('open', a.scope)"
+            >
+              <ScopePicture :name="appAbout(a.scope).name" :picture="appAbout(a.scope).picture" test-id="universe-app-picture" large />
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate font-semibold" data-testid="universe-app-name">{{ appAbout(a.scope).name }}</span>
+                <span v-if="appAbout(a.scope).description" class="truncate text-sm text-base-content/70" data-testid="universe-app-description">{{ appAbout(a.scope).description }}</span>
+              </span>
+              <ChevronRight class="size-4 shrink-0 text-base-content/70" />
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      <aside class="flex min-w-60 flex-1 flex-col items-start gap-2">
+        <h2 class="text-lg font-semibold">About this account</h2>
+        <p class="text-base-content/70" data-testid="universe-description">{{ account.description ?? 'Your account. Everything you build lives here.' }}</p>
+        <button class="btn btn-ghost btn-sm -ml-3 gap-2 font-normal text-base-content/70" :disabled="busy" data-testid="universe-delete" @click="emit('delete-account')">
+          <Trash2 class="size-4" /> Delete this account
+        </button>
+      </aside>
     </div>
 
     <!-- Create an app. -->

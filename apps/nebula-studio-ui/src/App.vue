@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { viewState, navigate, leaveTo, pageScope, scopeUrl, setupApp, personaUrl, platformUrl, type PreviewSize } from "./view-state";
 import { ref, shallowRef, shallowReactive, computed, watch, watchEffect, onMounted, onUnmounted, nextTick } from "vue";
-import Send from "~icons/lucide/send";
+import ArrowUp from "~icons/lucide/arrow-up";
+import ChevronRight from "~icons/lucide/chevron-right";
 import RotateCw from "~icons/lucide/rotate-cw";
 import Loader2 from "~icons/lucide/loader-2";
 import UserRound from "~icons/lucide/user-round";
 import Settings from "~icons/lucide/settings";
 import Info from "~icons/lucide/info";
-import X from "~icons/lucide/x";
 import Plus from "~icons/lucide/plus";
 import ExternalLink from "~icons/lucide/external-link";
 import Copy from "~icons/lucide/copy";
@@ -21,6 +21,9 @@ import AppSettings from "./AppSettings.vue";
 import ConfirmDelete from "./ConfirmDelete.vue";
 import HostWait from "./HostWait.vue";
 import AccountMenu from "./AccountMenu.vue";
+import PreviewTab from "./PreviewTab.vue";
+import ScopePicture from "./ScopePicture.vue";
+import lumenizeMark from "./lumenize-mark.svg";
 import AboutForm from "./AboutForm.vue";
 import ProfileForm from "./ProfileForm.vue";
 import type { ProfilePatch } from "./ProfileForm.vue";
@@ -28,7 +31,7 @@ import type { PartValues } from "./setup-part";
 import { aboutFormOpens, appNode, askForNameWhenMissing, mayWriteAbout, versionOf, withParts } from "./about-form";
 import { heldName } from "./held-name";
 import { stageModeOf } from "./setup-page";
-import { ChatPost, MessageInput, Modal, TurnLine, type Shown } from "@lumenize/ui";
+import { ChatPost, MessageInput, Modal, ProfilePicture, TurnLine, type Shown } from "@lumenize/ui";
 import { needsFreshLogin } from "./auth/home-logic";
 import { ABOUT_ID, ABOUT_NODE_ID, displayNameOf, drawSmallerPicture, type _File } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
@@ -208,8 +211,11 @@ function participantName(p: { kind: "agent" | "human"; profileId?: string }): st
   return (store && displayNameOf(store, p.profileId)) ?? (p.kind === "agent" ? "Lumenize" : "Someone");
 }
 function shownOf(p: ParticipantRef): Shown {
-  return { name: participantName(p), fullName: participantFullName(p), picture: participantPicture(p), agent: p.kind === "agent" };
+  const agent = p.kind === "agent";
+  return { name: participantName(p), fullName: participantFullName(p), picture: participantPicture(p) ?? (agent ? lumenizeMark : undefined), agent };
 }
+/** Lumenize, where no post of its own is there to show it. */
+const lumenize: Shown = { name: "Lumenize", picture: lumenizeMark, agent: true };
 const thread = computed<ThreadMsg[]>(() => {
   const store = nebula.value?.store;
   if (!store) return [];
@@ -890,7 +896,7 @@ const confirmingAccount = ref(false);
 </script>
 
 <template>
-  <div class="h-screen flex">
+  <div class="flex h-screen flex-col bg-base-200">
     <!-- My profile — reached from the avatar menu, and the ONLY place these change after the
          consent screen collected them. Mounted once the profile has arrived, so it copies its
          fields from the profile itself. -->
@@ -915,198 +921,196 @@ const confirmingAccount = ref(false);
       </div>
     </Modal>
 
-    <!-- Chat rail -->
-    <!-- The chat rail exists only inside a workspace on a live session. A Universe has no chat — it
-         renders UniverseView full-width in the stage — so it renders the stage alone. -->
-    <section v-if="connected && isWorkspace(activeScope)" class="w-112 shrink-0 flex flex-col border-r border-base-300 bg-base-200">
-      <!-- Which app this is: its picture and name, then the account it belongs to, linked to the
-           account's page. -->
-      <header class="p-4 border-b border-base-300 flex items-center gap-3">
-        <img v-if="appAbout.app.picture" :src="appAbout.app.picture" alt="" class="size-10 shrink-0 rounded-box object-cover" data-testid="studio-app-picture" />
-        <div class="min-w-0 flex flex-col">
-          <h1 class="text-lg font-bold truncate" data-testid="studio-app-name" :title="appAbout.app.name">{{ appAbout.app.name }}</h1>
-          <a class="link link-hover text-sm opacity-70 truncate" :href="appAbout.accountUrl" data-testid="studio-account-name"
+    <!-- The one bar across the top: whose page this is, the preview's tabs, and the account menu. Each
+         part draws its own piece of the line beneath the bar, so the tab in view can leave its piece
+         out and join the address row under it. -->
+    <header v-if="connected" class="flex h-13 shrink-0" data-testid="account-bar">
+      <div v-if="isWorkspace(activeScope)" class="flex w-96 shrink-0 items-center gap-2.5 border-b border-base-300 px-4">
+        <ScopePicture :name="appAbout.app.name" :picture="appAbout.app.picture" test-id="studio-app-picture" />
+        <div class="flex min-w-0 flex-col leading-tight">
+          <h1 class="truncate font-bold" data-testid="studio-app-name" :title="appAbout.app.name">{{ appAbout.app.name }}</h1>
+          <a class="link link-hover truncate text-sm text-base-content/70" :href="appAbout.accountUrl" data-testid="studio-account-name"
             :title="appAbout.account.name">{{ appAbout.account.name }}</a>
         </div>
-      </header>
-
-      <div class="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
-        <!-- The DURABLE thread (the chat's subscription) — every participant, live,
-             attributed by the whole-chain byline resolved through each party's Profile. -->
-        <template v-for="m in thread" :key="m.id">
-          <ChatPost
-            :face="m.face" :behind="m.behind" :byline="m.byline" :full-names="m.fullNames" :mine="m.mine" :content="m.content"
-            :version="{ id: m.id, validFrom: m.validFrom }" :attachments="m.attachments" data-testid="chat-post" :data-post="m.id"
-            @file-error="(e) => log('error', `download failed: ${e.message}`)"
-          />
-          <details v-if="m.summary" class="text-xs opacity-70 -mt-1" data-testid="thought-process" :data-message="m.id"
-            @toggle="($event.target as HTMLDetailsElement).open && openThought(m.id, m.summary)">
-            <summary class="cursor-pointer select-none">💭 thought process</summary>
-            <p v-if="!m.thought" class="mt-2 skeleton h-8 w-full" data-testid="thought-loading"></p>
-            <p v-else-if="'error' in m.thought" class="mt-2">{{ m.thought.error }}</p>
-            <template v-else>
-              <!-- Whose authority each tool call used, from the record the Galaxy wrote as it ran. -->
-              <ul v-if="m.thought.marks.length" class="mt-2 flex flex-col gap-1" data-testid="tool-call-marks">
-                <li v-for="mark in m.thought.marks" :key="mark.index" data-testid="tool-call-mark" :data-message="mark.message" :data-sub="markedFor(mark).sub">
-                  <span class="badge badge-ghost badge-sm">{{ mark.name }}</span> under {{ participantName(markedFor(mark)) }}'s authority
-                </li>
-              </ul>
-              <pre class="mt-2 whitespace-pre-wrap break-words bg-base-300 rounded p-2 max-h-80 overflow-auto" data-testid="thought-text">{{ m.thought.text }}</pre>
-            </template>
-          </details>
-        </template>
-        <!-- In place of messages, chosen by `threadPlaceholder`: a skeleton while the thread loads,
-             the refusal, or the empty-thread hint. The hint is not a logged message, so the first
-             turn that lands clears it for good (no stale bubble). -->
-        <div v-if="threadPlaceholder === 'loading'" class="chat chat-start" data-testid="thread-loading" aria-busy="true">
-          <div class="skeleton h-10 w-64"></div>
-        </div>
-        <div v-else-if="threadPlaceholder === 'refused'" role="alert" class="alert alert-warning text-sm" data-testid="thread-refused">
-          You cannot read this chat: {{ chatThread?.readError?.message }}
-        </div>
-        <div v-else-if="threadPlaceholder === 'empty'" class="chat chat-start" data-testid="thread-empty">
-          <div class="chat-bubble">Connected. Describe the app you want to build.</div>
-        </div>
-        <!-- ONE status, chosen by `turnDisplay` — the branches are keyed on the
-             derived value, so precedence is the reducer's and not this list's order. -->
-        <TurnLine v-if="turnLine" v-bind="turnLine" pulsing @open="openStreamModal" />
-        <div v-else-if="turnDisplay === 'failed'" class="chat chat-start">
-          <div class="chat-bubble chat-bubble-error text-sm">
-            No reply arrived — this turn may have been lost. Re-send your message to try again.
-          </div>
-        </div>
-        <!-- Local notices (login guidance, nudges, errors) — never the conversation. -->
-        <template v-for="(m, i) in messages" :key="'n' + i">
-          <div :class="['chat', 'chat-start']">
-            <div :class="['chat-bubble', m.role === 'error' ? 'chat-bubble-error' : '']">{{ m.text }}</div>
-          </div>
-        </template>
       </div>
-
-      <footer class="p-4 border-t border-base-300">
-        <!-- The composer: Enter sends and Shift+Enter adds a line; `+`, a drop or a paste adds a file. -->
-        <MessageInput :node-id="MESSAGES_NODE_ID" placeholder="Describe a change…" :disabled="busy" @send="send">
-          <Loader2 v-if="busy" class="size-4 animate-spin" /><Send v-else class="size-4" />
-        </MessageInput>
-      </footer>
-    </section>
-
-    <!-- Stage: account bar + the Universe page / preview -->
-    <section class="relative flex-1 bg-base-100 flex flex-col min-w-0">
-      <!-- The account control. Beside a preview it sits at the right end of the window's tab row,
-           which leaves room for it, so the stage spends no row of its own on one button. -->
-      <div v-if="connected" data-testid="account-bar"
-        :class="stageMode === 'preview'
-          ? 'absolute right-5 top-4 z-20 flex items-center'
-          : 'relative flex items-center justify-end gap-2 px-3 py-2 border-b border-base-300'">
-        <span v-if="busy && stageMode !== 'preview'" class="mr-auto flex items-center gap-1.5 text-xs opacity-70">
+      <div v-else class="flex min-w-0 flex-1 items-center gap-2.5 border-b border-base-300 px-4">
+        <ScopePicture :name="accountAbout.name" :picture="accountAbout.picture" test-id="universe-picture" />
+        <h1 class="truncate font-bold" :data-testid="stageMode === 'universe' ? 'universe-name' : 'bar-account-name'" :title="accountAbout.name">{{ accountAbout.name }}</h1>
+        <span v-if="busy" class="ml-auto flex items-center gap-1.5 text-sm text-base-content/70">
           <Loader2 class="size-3.5 animate-spin" /> Working…
         </span>
-        <AccountMenu :picture="myPicture" :name="myProfile?.name" @logout="logout()">
-          <button class="btn btn-sm btn-ghost justify-start" data-testid="menu-profile" @click="openProfile"><UserRound class="size-4" /> Profile</button>
-          <button v-if="canWriteAbout" class="btn btn-sm btn-ghost justify-start" data-testid="menu-about"
-            @click="navigate({ about: true })"><Info class="size-4" /> {{ isWorkspace(activeScope) ? "About this app" : "About this account" }}</button>
-          <div v-else-if="aboutPermission === undefined" class="skeleton h-8 w-full" data-testid="menu-about-loading"></div>
-          <button v-if="isWorkspace(activeScope)" class="btn btn-sm btn-ghost justify-start" data-testid="menu-app"
-            @click="navigate({ app: true })"><Settings class="size-4" /> App settings</button>
-        </AccountMenu>
       </div>
 
-      <div class="flex-1 min-h-0 overflow-auto">
-        <!-- Deleting, behind confirmations that never ride the URL. Outside the chain below, whose
-             v-else belongs to the universe page's v-else-if. -->
-        <ConfirmDelete
-          v-if="confirmingAccount && stageMode === 'universe' && activeScope && nebula"
-          :target="activeScope"
-          what="this account"
-          :scopes="nebula.client.scopes"
-          @deleted="leaveTo(platformUrl('arrival'))"
-          @cancel="confirmingAccount = false"
-        />
-        <HostWait v-if="waitingFor && activeScope" :key="waitingFor" :url="scopeUrl(waitingFor)"
-          :setup-url="accountDominion ? scopeUrl(activeScope, { page: 'setup', app: parseId(waitingFor).galaxy! }) : undefined" />
-        <AppSettings
-          v-if="appSettingsOpen && activeScope && nebula"
-          :galaxy="activeScope"
-          :dominion="appDominion"
-          :scopes="nebula.client.scopes"
-          @close="navigate({ app: false })"
-          @app-deleted="onAppDeleted"
-        />
+      <!-- A tab for Me, on the dev Star's own host, and one for each persona of the cast, on its own.
+           More tabs than fit scroll sideways. -->
+      <div v-if="stageMode === 'preview'" role="tablist" class="flex min-w-0 flex-1 items-end overflow-x-auto [scrollbar-width:none]" data-testid="preview-tabs">
+        <span class="w-2 shrink-0 self-stretch border-b border-base-300"></span>
+        <PreviewTab :slug="ME" label="Me" :shown="{ name: myProfile?.nickname ?? myProfile?.name ?? 'Me', picture: myPicture, agent: false }" :active="inView === ME" :running="!!runningIn[ME]" @select="selectTab(ME)" />
+        <PreviewTab v-for="c in openPersonas" :key="c.slug" :slug="c.slug" :label="c.slug" :title="c.name || c.slug" :active="inView === c.slug"
+          :running="!!runningIn[c.slug]" closable @select="selectTab(c.slug)" @close="closeTab(c.slug)" />
+        <div class="flex flex-1 items-center gap-1 self-stretch border-b border-base-300 pl-1 pt-2">
+          <button v-for="c in closedPersonas" :key="c.slug" class="btn btn-ghost btn-sm shrink-0 gap-1 font-normal text-base-content/70" :data-testid="`open-${c.slug}`"
+            :title="`Open ${c.slug}'s tab`" @click="reopenTab(c.slug)"><Plus class="size-3.5" />{{ c.slug }}</button>
+        </div>
+      </div>
 
-        <!-- Until the client connects. With no session it has already sent this page to log in. -->
-        <div v-if="stageMode === 'connecting'" class="p-8 flex items-center gap-2 text-sm opacity-80" data-testid="connecting">
-          <Loader2 class="size-4 animate-spin" /> Signing you in…
+      <div class="flex items-center border-b border-base-300 px-3">
+        <AccountMenu :picture="myPicture" :name="myProfile?.name" @logout="logout()">
+          <button v-if="canWriteAbout" class="btn btn-ghost btn-sm justify-start text-sm font-normal" data-testid="menu-about"
+            @click="navigate({ about: true })"><Info class="size-4" /> {{ isWorkspace(activeScope) ? "About this app" : "About this account" }}</button>
+          <div v-else-if="aboutPermission === undefined" class="skeleton h-8 w-full" data-testid="menu-about-loading"></div>
+          <button v-if="isWorkspace(activeScope)" class="btn btn-ghost btn-sm justify-start text-sm font-normal" data-testid="menu-app"
+            @click="navigate({ app: true })"><Settings class="size-4" /> App settings</button>
+          <hr class="my-1 border-base-300" />
+          <button class="btn btn-ghost btn-sm justify-start text-sm font-normal" data-testid="menu-profile" @click="openProfile"><UserRound class="size-4" /> Profile</button>
+        </AccountMenu>
+      </div>
+    </header>
+
+    <div class="flex min-h-0 flex-1">
+      <!-- The chat rail exists only inside a workspace on a live session. A Universe has no chat, so its
+           page is the stage alone. -->
+      <section v-if="connected && isWorkspace(activeScope)" class="flex w-96 shrink-0 flex-col border-r border-base-300">
+        <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+          <!-- The DURABLE thread (the chat's subscription) — every participant, live,
+               attributed by the whole-chain byline resolved through each party's Profile. -->
+          <template v-for="m in thread" :key="m.id">
+            <ChatPost
+              flat :face="m.face" :behind="m.behind" :byline="m.byline" :full-names="m.fullNames" :mine="m.mine" :content="m.content"
+              :version="{ id: m.id, validFrom: m.validFrom }" :attachments="m.attachments" data-testid="chat-post" :data-post="m.id"
+              @file-error="(e) => log('error', `download failed: ${e.message}`)"
+            />
+            <!-- `pl-13.5` sets it under the reply's text, past the pictures. -->
+            <details v-if="m.summary" class="group -mt-3 pl-13.5 text-sm text-base-content/70" data-testid="thought-process" :data-message="m.id"
+              @toggle="($event.target as HTMLDetailsElement).open && openThought(m.id, m.summary)">
+              <summary class="flex w-fit cursor-pointer list-none items-center gap-1 select-none hover:text-base-content"><ChevronRight class="size-4 transition-transform group-open:rotate-90" />Thought process</summary>
+              <p v-if="!m.thought" class="mt-2 skeleton h-8 w-full" data-testid="thought-loading"></p>
+              <p v-else-if="'error' in m.thought" class="mt-2">{{ m.thought.error }}</p>
+              <template v-else>
+                <!-- Whose authority each tool call used, from the record the Galaxy wrote as it ran. -->
+                <ul v-if="m.thought.marks.length" class="mt-2 flex flex-col gap-1" data-testid="tool-call-marks">
+                  <li v-for="mark in m.thought.marks" :key="mark.index" data-testid="tool-call-mark" :data-message="mark.message" :data-sub="markedFor(mark).sub">
+                    <span class="badge badge-ghost badge-sm">{{ mark.name }}</span> under {{ participantName(markedFor(mark)) }}'s authority
+                  </li>
+                </ul>
+                <pre class="mt-2 whitespace-pre-wrap break-words bg-base-100 border border-base-300 rounded-field p-2 text-xs max-h-80 overflow-auto" data-testid="thought-text">{{ m.thought.text }}</pre>
+              </template>
+            </details>
+          </template>
+          <!-- In place of messages, chosen by `threadPlaceholder`: a skeleton while the thread loads,
+               the refusal, or the empty-thread hint. The hint is not a logged message, so the first
+               turn that lands clears it for good (no stale bubble). -->
+          <div v-if="threadPlaceholder === 'loading'" data-testid="thread-loading" aria-busy="true">
+            <div class="skeleton h-10 w-64"></div>
+          </div>
+          <div v-else-if="threadPlaceholder === 'refused'" role="alert" class="alert alert-warning text-sm" data-testid="thread-refused">
+            You cannot read this chat: {{ chatThread?.readError?.message }}
+          </div>
+          <ChatPost v-else-if="threadPlaceholder === 'empty'" flat :face="lumenize" byline="Lumenize" content="Connected. Describe the app you want to build." data-testid="thread-empty" />
+          <!-- ONE status, chosen by `turnDisplay` — the branches are keyed on the
+               derived value, so precedence is the reducer's and not this list's order. -->
+          <div v-if="turnLine" class="flex items-center gap-2.5">
+            <div class="w-11 shrink-0"><ProfilePicture :shown="lumenize" /></div>
+            <TurnLine v-bind="turnLine" pulsing @open="openStreamModal" />
+          </div>
+          <div v-else-if="turnDisplay === 'failed'" class="chat chat-start">
+            <div class="chat-bubble chat-bubble-error text-sm">
+              No reply arrived — this turn may have been lost. Re-send your message to try again.
+            </div>
+          </div>
+          <!-- Local notices (login guidance, nudges, errors) — never the conversation. -->
+          <template v-for="(m, i) in messages" :key="'n' + i">
+            <div :class="['chat', 'chat-start']">
+              <div :class="['chat-bubble', m.role === 'error' ? 'chat-bubble-error' : '']">{{ m.text }}</div>
+            </div>
+          </template>
         </div>
 
-        <!-- A new app's setup page, at `/setup/crm` on its account's host. -->
-        <SetupPage
-          v-else-if="stageMode === 'setup' && activeScope"
-          :account="activeScope"
-          :app="settingUp ?? null"
-          :apps="universeApps"
-          :store="nebula?.store"
-          :dominion="accountDominion"
-          :profile="myProfile"
-          :form-open="aboutOpen || profileOpen"
-          :upload="uploadPicture"
-          :held-name="heldNameAt"
-          :change-about="changeAbout"
-          :save-about="saveAbout"
-          :save-profile="saveProfile"
-        />
+        <footer class="px-4 pb-4">
+          <!-- The composer: Enter sends and Shift+Enter adds a line; `+`, a drop or a paste adds a file. -->
+          <MessageInput :node-id="MESSAGES_NODE_ID" placeholder="Describe a change…" :disabled="busy" @send="send">
+            <Loader2 v-if="busy" class="size-4 animate-spin" /><ArrowUp v-else class="size-5" />
+          </MessageInput>
+        </footer>
+      </section>
 
-        <!-- The Universe page: create an app, or open an existing one. -->
-        <UniverseView
-          v-else-if="stageMode === 'universe' && activeScope"
-          :universe="activeScope"
-          :store="nebula?.store"
-          :dominion="accountDominion"
-          :apps="universeApps"
-          :create="overlay.create"
-          :busy="busy"
-          :error="createError"
-          @create="onCreateApp"
-          @create-open="(auto) => navigate({ create: true }, { replace: auto })"
-          @create-close="navigate({ create: false })"
-          @open="enterApp"
-          @delete-account="confirmingAccount = true"
-        />
+      <!-- Stage: the Universe page, the setup page or the preview. -->
+      <section class="flex min-w-0 flex-1 flex-col" :class="{ 'bg-base-100': stageMode !== 'universe' }">
+        <div class="flex-1 min-h-0 overflow-auto">
+          <!-- Deleting, behind confirmations that never ride the URL. Outside the chain below, whose
+               v-else belongs to the universe page's v-else-if. -->
+          <ConfirmDelete
+            v-if="confirmingAccount && stageMode === 'universe' && activeScope && nebula"
+            :target="activeScope"
+            what="this account"
+            :scopes="nebula.client.scopes"
+            @deleted="leaveTo(platformUrl('arrival'))"
+            @cancel="confirmingAccount = false"
+          />
+          <HostWait v-if="waitingFor && activeScope" :key="waitingFor" :url="scopeUrl(waitingFor)"
+            :setup-url="accountDominion ? scopeUrl(activeScope, { page: 'setup', app: parseId(waitingFor).galaxy! }) : undefined" />
+          <AppSettings
+            v-if="appSettingsOpen && activeScope && nebula"
+            :galaxy="activeScope"
+            :dominion="appDominion"
+            :scopes="nebula.client.scopes"
+            @close="navigate({ app: false })"
+            @app-deleted="onAppDeleted"
+          />
 
-        <!-- Live preview: a tab for Me, on the dev Star's own host, and one for each persona of the
-             cast, on its own host. A tab's frame loads when the tab first comes into view. -->
-        <!-- Drawn as a browser window, so everything inside it reads as the app and everything
-             outside it as Studio: tabs, then a bar with Reload and the address of the tab in view. -->
-        <div v-else class="w-full h-full p-3 bg-base-200">
-          <div class="w-full h-full flex flex-col overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-md" data-testid="preview-window">
-            <div class="flex items-end gap-1 pl-2 pr-14 pt-2 bg-base-300" data-testid="preview-tabs">
-              <div role="tablist" class="tabs tabs-lift tabs-sm">
-                <button role="tab" class="tab gap-1" :class="{ 'tab-active': inView === ME }" data-testid="tab-me" @click="selectTab(ME)">
-                  <span v-if="runningIn[ME]" class="inline-block size-2 animate-pulse rounded-full bg-primary" data-testid="tab-running" aria-label="Lumenize is running code here"></span>Me
-                </button>
-                <!-- A persona's tab holds its own close control, as a browser's does. -->
-                <div v-for="c in openPersonas" :key="c.slug" role="tab" class="tab gap-1" :class="{ 'tab-active': inView === c.slug }"
-                  :title="c.name || c.slug" @click="selectTab(c.slug)">
-                  <span v-if="runningIn[c.slug]" class="inline-block size-2 animate-pulse rounded-full bg-primary" data-testid="tab-running" aria-label="Lumenize is running code here"></span>
-                  <button :data-testid="`tab-${c.slug}`" @click.stop="selectTab(c.slug)">{{ c.slug }}</button>
-                  <button class="btn btn-ghost btn-xs btn-circle" :data-testid="`close-${c.slug}`" :title="`Close ${c.slug}'s tab`"
-                    @click.stop="closeTab(c.slug)"><X class="size-3" /></button>
-                </div>
-              </div>
-              <button v-for="c in closedPersonas" :key="c.slug" class="btn btn-ghost btn-xs gap-1 mb-1 opacity-70" :data-testid="`open-${c.slug}`"
-                :title="`Open ${c.slug}'s tab`" @click="reopenTab(c.slug)"><Plus class="size-3" />{{ c.slug }}</button>
-            </div>
-            <div class="flex items-center gap-1 px-2 py-1 border-b border-base-300" data-testid="preview-bar">
+          <!-- Until the client connects. With no session it has already sent this page to log in. -->
+          <div v-if="stageMode === 'connecting'" class="p-8 flex items-center gap-2 text-sm opacity-80" data-testid="connecting">
+            <Loader2 class="size-4 animate-spin" /> Signing you in…
+          </div>
+
+          <!-- A new app's setup page, at `/setup/crm` on its account's host. -->
+          <SetupPage
+            v-else-if="stageMode === 'setup' && activeScope"
+            :account="activeScope"
+            :app="settingUp ?? null"
+            :apps="universeApps"
+            :store="nebula?.store"
+            :dominion="accountDominion"
+            :profile="myProfile"
+            :form-open="aboutOpen || profileOpen"
+            :upload="uploadPicture"
+            :held-name="heldNameAt"
+            :change-about="changeAbout"
+            :save-about="saveAbout"
+            :save-profile="saveProfile"
+          />
+
+          <!-- The Universe page: create an app, or open an existing one. -->
+          <UniverseView
+            v-else-if="stageMode === 'universe' && activeScope"
+            :universe="activeScope"
+            :store="nebula?.store"
+            :dominion="accountDominion"
+            :apps="universeApps"
+            :create="overlay.create"
+            :busy="busy"
+            :error="createError"
+            @create="onCreateApp"
+            @create-open="(auto) => navigate({ create: true }, { replace: auto })"
+            @create-close="navigate({ create: false })"
+            @open="enterApp"
+            @delete-account="confirmingAccount = true"
+          />
+
+          <!-- Live preview, below the tab in view: a row with Reload and the tab's address, then its
+               frame, which loads when the tab first comes into view. -->
+          <div v-else class="flex h-full w-full flex-col" data-testid="preview-window">
+            <div class="flex items-center gap-1 border-b border-base-300 px-2 py-1" data-testid="preview-bar">
               <button class="btn btn-ghost btn-sm btn-square" :disabled="busy" title="Reload preview" @click="onReloadButton">
                 <RotateCw class="size-4" />
               </button>
               <!-- The address the tab was opened at. The page is on another host, so Studio cannot
                    read where a person has since gone inside it. -->
-              <span class="flex-1 min-w-0 truncate rounded-full bg-base-200 px-3 py-1 font-mono text-xs" data-testid="preview-address"
+              <span class="mr-1 min-w-0 flex-1 truncate rounded-field bg-base-200 px-3 py-1.5 text-sm" data-testid="preview-address"
                 :title="tabUrl(inView)">{{ tabAddress }}</span>
-              <div class="join" role="group" aria-label="Preview size" data-testid="preview-sizes">
-                <button v-for="w in PREVIEW_WIDTHS" :key="w.label" class="btn btn-ghost btn-sm btn-square join-item"
-                  :class="{ 'btn-active': w === previewWidth }" :aria-pressed="w === previewWidth"
+              <div class="flex gap-1" role="group" aria-label="Preview size" data-testid="preview-sizes">
+                <button v-for="w in PREVIEW_WIDTHS" :key="w.label" class="btn btn-sm btn-square"
+                  :class="w === previewWidth ? 'btn-secondary' : 'btn-ghost'" :aria-pressed="w === previewWidth"
                   :title="`Preview at ${w.label.toLowerCase()} size`" :data-testid="`size-${w.label.toLowerCase()}`"
                   @click="selectSize(w.size)">
                   <Tablet v-if="w.size === 'tablet'" class="size-4" /><Smartphone v-else-if="w.size === 'phone'" class="size-4" /><Monitor v-else class="size-4" />
@@ -1121,12 +1125,12 @@ const confirmingAccount = ref(false);
                  so the window says so and takes no clicks. The tabs still switch, to watch. -->
             <div v-if="agentWorking" data-testid="preview-working">
               <progress class="progress progress-primary block h-1 w-full rounded-none"></progress>
-              <p class="flex items-center gap-2 px-3 py-1 text-xs bg-base-200 border-b border-base-300">
+              <p class="flex items-center gap-2 border-b border-base-300 bg-secondary/40 px-4 py-2 text-sm">
                 <span class="loading loading-dots loading-xs" aria-hidden="true"></span>
                 Lumenize is still working, so what you see here may change. The preview is locked until it finishes.
               </p>
             </div>
-            <p v-if="frameNotices[inView]" class="alert alert-info text-sm rounded-none" data-testid="preview-notice">{{ frameNotices[inView] }}</p>
+            <p v-if="frameNotices[inView]" class="border-b border-base-300 bg-secondary/40 px-4 py-2 text-sm" data-testid="preview-notice">{{ frameNotices[inView] }}</p>
             <div class="relative flex-1 min-h-0 flex flex-col" :class="{ 'bg-base-200': previewWidth.size }">
               <iframe v-for="(frame, tab) in loadedFrames" v-show="tab === inView" :key="`${tab}:${frame.key}`"
                 :ref="(el) => setFrameEl(String(tab), el)" :src="frame.url" class="flex-1 bg-base-100" :class="previewWidth.frame"
@@ -1135,8 +1139,8 @@ const confirmingAccount = ref(false);
             </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
     <!-- This page's own name, picture and description: the account's on its page, the app's in Studio.
          Mounted only while `aboutFormOpens` says so, so it starts fresh from the entry each time.
          Last in the page, so it stacks above the empty account's create form, which opens beneath it. -->

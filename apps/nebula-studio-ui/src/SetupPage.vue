@@ -154,7 +154,7 @@ async function saveAndOpen() {
       <template v-else>
         <header class="sticky top-0 z-10 bg-base-100 py-2 flex flex-col gap-3">
           <h1 class="text-xl font-bold truncate" data-testid="setup-app-title">{{ aboutDisplay(appAbout, app ?? '').name }}</h1>
-          <div v-if="stage === 'ready'" role="status" class="alert alert-success flex-wrap" data-testid="setup-ready">
+          <div v-if="stage === 'ready'" role="status" class="alert alert-success alert-soft flex-wrap" data-testid="setup-ready">
             <span class="font-semibold">Your app is ready</span>
             <span class="ml-auto flex flex-wrap gap-2">
               <button v-if="unsaved.length" type="button" class="btn btn-primary btn-sm" :disabled="opening" data-testid="setup-save-and-open" @click="saveAndOpen">Save and open Studio</button>

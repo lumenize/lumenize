@@ -9,6 +9,7 @@ import { LUMENIZE_STORE } from './store-key';
 
 export { default as AppChat } from './AppChat.vue';
 export { default as ChatPost } from './ChatPost.vue';
+export { default as ProfilePicture } from './ProfilePicture.vue';
 export { default as TurnLine } from './TurnLine.vue';
 export type { Shown } from './chat-people';
 export { default as Modal } from './Modal.vue';

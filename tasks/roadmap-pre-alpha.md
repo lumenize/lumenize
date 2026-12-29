@@ -24,7 +24,7 @@
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
 | RM6 | **Studio's agent answers only the posts meant for it** — today it answers every post, even one that Jennifer writes to Austen | § *RM6: Studio's agent answers only the posts meant for it* | None: its section is the spec | deploy |
-| RM434 | **Studio and the apps it builds look good** — Studio wears beige and daisyUI's stock indigo, and an app it builds is black text on white. The site shows illustrations because neither was fit to show | § *RM434: Studio and the apps it builds look good* | None yet: Larry picks Studio's look from mock-ups first | deploy |
+| RM434 | **Studio and the apps it builds look good** — Studio wears beige and daisyUI's stock indigo, and an app it builds is black text on white. The site shows illustrations because neither was fit to show | § *RM434: Studio and the apps it builds look good* | None: its section is the spec | deploy |
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
@@ -127,17 +127,16 @@ The pages were static, and the request held real data. The daisyUI ones were als
 
 **What is left for the apps** (proposed, Claude): `AppChat` and the rest of `@lumenize/ui` look finished in any theme, a dark one included, since every app carries them. In that real build the agent's chat sat in a thin strip along the bottom of the page.
 
-**And for Studio** (proposed, Claude): fill in the theme block in `apps/nebula-studio-ui/src/style.css`, then rework the sizes, spacing and chat in its markup. RM422 changed the sign-up and Home pages first.
+**Studio is practical and quiet** (Larry, 2026-12-28). He turned down the first mock-ups, which were as bold as the site. He asked for the orange highlights, with no frames, shadows or huge type, and with subtle lines between regions. From the next round he picked [One bar](https://claude.ai/artifact/VRQNZPo6PSM62rKB7rD5X2#page-chosen). One bar across the top holds the app's own picture and name, real tabs for the preview, and the account menu, where Lumenize is. The address is on a row of its own under the tabs.
 
-**Studio is bold, and what an app's own users see of ours is plain** (Larry, 2026-12-28). Studio is seen only by the people building, so it can be as bold as the site. Login and Profile management also show up in the daily use of a finished app, beside a look its user-developer chose. Those pages stay plain, so they clash with nothing.
+**Studio wears it now** (built 2026-12-28): the colors, the top bar and tabs, the chat, and the account page. What is left is Studio at phone width, and the typeface of the mock-ups, IBM Plex Sans. Studio's policy loads a font from our own host only, so the file has to ship with Studio.
+
+**What an app's own users see of ours is plain** (Larry, 2026-12-28). Login and Profile management also show up in the daily use of a finished app, beside a look its user-developer chose. Those pages stay plain, so they clash with nothing.
 
 **What is open:**
 
-- **Which bold look Studio wears.** Larry picks from mock-ups.
 - **Whether a plain page wears the app's own theme.** It would match the app better, but Larry calls it risky (2026-12-28). A user-developer's CSS would then style the login page, on the host that holds everyone's sessions. Taking only the theme's color values might be safe enough.
 - **Whether the agent sees a picture of its page.** Today it reads a page through code it runs there, so it cannot tell that one looks bare.
-
-**What it changes in our guidance.** `.claude/rules/ui-theming.md` and ADR-020 both say that the design work is deferred. This item ends that. ADR-020 also gives all of our pages one theme, and the decision above needs two.
 
 ## RM50: The wipe
 

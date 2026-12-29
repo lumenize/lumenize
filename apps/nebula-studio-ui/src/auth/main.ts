@@ -1,5 +1,5 @@
 import { createVaporApp } from "vue";
-import "../style.css";
+import "./style.css";
 import AuthApp from "./AuthApp.vue";
 
 // TEMP → target: `createVaporApp(AuthApp)` with no directive. The build compiles `AuthApp.vue` as

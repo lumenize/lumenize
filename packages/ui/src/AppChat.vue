@@ -240,7 +240,7 @@ const opening = computed(() => chat.value?.people.length === 1 && settings.value
               </div>
               <template v-if="turn">
                 <ChatPost v-if="turn.words" :face="agentShown" :byline="agentShown.name" :content="turn.words" streaming data-testid="turn-words" />
-                <TurnLine :says="saysOf(turn)" :pulsing="turn.pulsing" :clock="turn.clock" />
+                <TurnLine class="pl-12" :says="saysOf(turn)" :pulsing="turn.pulsing" :clock="turn.clock" />
               </template>
             </div>
           </div>
