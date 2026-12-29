@@ -24,7 +24,7 @@
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
 | RM6 | **Studio's agent answers only the posts meant for it** — today it answers every post, even one that Jennifer writes to Austen | § *RM6: Studio's agent answers only the posts meant for it* | None: its section is the spec | deploy |
-| RM434 | **Studio and the apps it builds look good** — Studio wears beige and daisyUI's stock indigo, and an app it builds is black text on white. The site shows illustrations because neither was fit to show | § *RM434: Studio and the apps it builds look good* | None: its section is the spec | deploy |
+| RM434 | **Studio and the apps it builds look good** — Studio's own look is built, and a first build now gives an app a look. What is left is the chat that every app carries. The site shows illustrations until both are fit to show | § *RM434: Studio and the apps it builds look good* | None: its section is the spec | deploy |
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
@@ -38,6 +38,8 @@
 
 - Typed errors from the scope and admin gates, so "it's broken" can be told from "you were refused": [roadmap-backlog.md](roadmap-backlog.md) § *Nebula*, the bare-`Error` row.
 - `@lumenize/structured-clone`'s error rehydration and its published doc caveat: [roadmap-backlog.md](roadmap-backlog.md) § *Lumenize Mesh*, the `globalThis` row.
+
+**Ask Cloudflare for more model calls a minute before the first invite, and never a gate** (proposed, Claude, 2026-12-28). Two people building at once could pass the published limit: W13 in [conditions-to-watch.md](conditions-to-watch.md).
 
 **Wanted within about a week, and never a gate** (Larry, 2026-12-28):
 
@@ -104,7 +106,7 @@ Where each thing that waits is tracked:
 
 **Done when** Larry would put captures of both in place of the illustration. [rm429-lumenize-com-presents-the-product.md](rm429-lumenize-com-presents-the-product.md) § *Launch* waits for that before anyone is sent to the site.
 
-**What they look like today.** Studio is beige, with the stock indigo of daisyUI on its buttons and avatars. Of the 100 text sizes its markup and `@lumenize/ui` name, 72 are smaller than body text and 2 are for a large heading. The wishlist that `first-app-built` had Studio build on 2026-12-28 is black text on white, in the system font. The app's chat under it is a grey row and a wide button, flush with the edge of the page. The `style.css` of 13 test builds was still on disk that day. None set a color, and 2 set a typeface.
+**What they looked like before.** Studio was beige, with the stock indigo of daisyUI on its buttons and avatars. The wishlist that `first-app-built` had Studio build on 2026-12-28 was black text on white, in the system font. The `style.css` of 13 test builds was still on disk that day. None set a color, and 2 set a typeface.
 
 **daisyUI is not the cause, so it stays.** On 2026-12-28 DeepSeek V4.1 Flash 1214, at the `low` effort Studio uses, wrote one page of the site's month-end app under different instructions:
 
@@ -125,13 +127,13 @@ The pages were static, and the request held real data. The daisyUI ones were als
 
 **The first build now chooses a look** (built 2026-12-28). `apps/nebula/platform/AGENTS.md` asks for it, with colors from the app's own subject. The build adds the lines that load Tailwind and daisyUI, so no edit to `src/style.css` can remove them. It no longer loads daisyUI's stock dark theme, which replaced an app's own colors on a computer set to dark mode. On the new guidance 12 replayed first builds each had a look, and so did a real one in Studio.
 
-**What is left for the apps** (proposed, Claude): `AppChat` and the rest of `@lumenize/ui` look finished in any theme, a dark one included, since every app carries them. In that real build the agent's chat sat in a thin strip along the bottom of the page.
+**What is left for the apps** (proposed, Claude): `AppChat` and the rest of `@lumenize/ui` look finished in any theme, a dark one included, since every app carries them. In that real build the agent's chat sat in a thin strip along the bottom of the page. RM407 had already landed. It fixed the chat's keyboard focus, names and printing, and not how it looks.
 
 **Studio is practical and quiet** (Larry, 2026-12-28). He turned down the first mock-ups, which were as bold as the site. He asked for the orange highlights, with no frames, shadows or huge type, and with subtle lines between regions. From the next round he picked [One bar](https://claude.ai/artifact/VRQNZPo6PSM62rKB7rD5X2#page-chosen). One bar across the top holds the app's own picture and name, real tabs for the preview, and the account menu, where Lumenize is. The address is on a row of its own under the tabs.
 
-**Studio wears it now** (built 2026-12-28): the colors, the top bar and tabs, the chat, and the account page. What is left is Studio at phone width, and the typeface of the mock-ups, IBM Plex Sans. Studio's policy loads a font from our own host only, so the file has to ship with Studio.
+**Studio wears it now** (built 2026-12-28): the colors, the top bar and tabs, the chat, and the account page. Its typeface is IBM Plex Sans, from Google Fonts, which Studio's policy now allows as an app's does (Larry, 2026-12-29). Studio at phone width is RM440 in [roadmap-backlog.md](roadmap-backlog.md).
 
-**What an app's own users see of ours is plain** (Larry, 2026-12-28). Login and Profile management also show up in the daily use of a finished app, beside a look its user-developer chose. Those pages stay plain, so they clash with nothing.
+**What an app's own users see of ours is plain** (Larry, 2026-12-28). Login and Profile management also show up in the daily use of a finished app, beside a look its user-developer chose. Those pages stay plain, so they clash with nothing. Their buttons are still daisyUI's stock purple, which Larry wants to be a nearly grey orange: T4 in [tweaks-from-driving.md](tweaks-from-driving.md).
 
 **What is open:**
 

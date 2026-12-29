@@ -1133,6 +1133,7 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
   - **A nameless app's About form opens over a dialog that the address had opened,** such as App settings.
   - **The login and signup pages each write out their own "Email me a link" form.**
   - **A tenant whose first letter failed to send is told to try again, and then that the workspace is "already claimed".** The second try does send the letter. The refusal is worded alike for everyone, so that it does not say whose email the claim is waiting for. The page can say "check your email" beside it, to everyone. This is older than RM422.
+- [ ] **RM440. Studio on a phone (left RM434 on 2026-12-29).** Studio's pages have not been laid out for a phone's width. Larry calls it low priority, and is not sure Studio would be usable there at all. The apps that Studio builds are a separate matter: they are laid out for a phone already. **Trigger:** a user-developer who tries to build from a phone.
 
 ## Nebula Auth
 

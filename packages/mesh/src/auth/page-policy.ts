@@ -23,7 +23,7 @@ export type PolicyPage =
   | { kind: 'studio' }
   | { kind: 'app'; framedBy: string; inlineStyleHashes?: readonly string[] };
 
-/** Where an app's page may load a Google Fonts stylesheet from, and the font files it names. */
+/** Where Studio and an app's page may load a Google Fonts stylesheet from, and the font files it names. */
 const GOOGLE_FONTS_STYLES = 'https://fonts.googleapis.com';
 const GOOGLE_FONTS_FILES = 'https://fonts.gstatic.com';
 
@@ -43,7 +43,9 @@ const CLOUDFLARE_ANALYTICS_SCRIPT = 'https://static.cloudflareinsights.com/beaco
  *
  * - **An app's page may build a function from a string** (`'unsafe-eval'`), on every Star. Studio's
  *   agent runs code in a dev Star's page that way, and a tenant Star's page carries the same
- *   policy so an app runs published under what it was tested under. It adds Google Fonts by name.
+ *   policy so an app runs published under what it was tested under.
+ * - **Studio and an app's page may load Google Fonts,** by name. The platform host's pages use the
+ *   system font, so theirs name no outside source of styles.
  * - **Studio frames only hosts beneath its own**, which are its dev Star's and its personas'.
  * - **Our own pages may call any host of the deployment**, since Home and Studio probe an app's
  *   host until its certificate answers, and Home asks an app whether it has something to show.
@@ -58,12 +60,13 @@ export function pageContentSecurityPolicy(page: PolicyPage, pageOrigin: string, 
   const everyHost = `${here.protocol}//*.${new URL(deployment).hostname}${port}`;
   const beneathHere = `${here.protocol}//*.${here.host}`;
   const app = page.kind === 'app';
+  const googleFonts = page.kind !== 'platform';
 
   const directives: [string, string[]][] = [
     ['default-src', ["'self'"]],
     ['script-src', ["'self'", CLOUDFLARE_ANALYTICS_SCRIPT, ...(app ? ["'unsafe-eval'"] : [])]],
-    ['style-src', ["'self'", ...(app ? [GOOGLE_FONTS_STYLES, ...(page.inlineStyleHashes ?? [])] : [])]],
-    ['font-src', ["'self'", ...(app ? [GOOGLE_FONTS_FILES] : [])]],
+    ['style-src', ["'self'", ...(googleFonts ? [GOOGLE_FONTS_STYLES] : []), ...(app ? page.inlineStyleHashes ?? [] : [])]],
+    ['font-src', ["'self'", ...(googleFonts ? [GOOGLE_FONTS_FILES] : [])]],
     ['img-src', ["'self'", 'data:', 'blob:']],
     ['connect-src', ["'self'", platform, socket, ...(app ? [] : [everyHost])]],
     ['frame-src', [page.kind === 'studio' ? beneathHere : app ? "'self'" : "'none'"]],

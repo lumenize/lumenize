@@ -158,7 +158,9 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(policy.get('frame-ancestors'), "'none'", `${url} must be unframeable`);
       assert.equal(policy.get('default-src'), "'self'", `${url} must load only from its own host by default`);
       assert.equal(policy.get('script-src'), "'self' https://static.cloudflareinsights.com/beacon.min.js/", `${url} must run script from its own host and Cloudflare's analytics script alone, and build none from a string`);
-      assert.equal(policy.get('style-src'), "'self'", `${url} must take styles from its own host alone`);
+      const platform = url === `${platformHost}/`;
+      assert.equal(policy.get('style-src'), platform ? "'self'" : "'self' https://fonts.googleapis.com", `${url} must take styles from its own host, and Studio's from Google Fonts too`);
+      assert.equal(policy.get('font-src'), platform ? "'self'" : "'self' https://fonts.gstatic.com", `${url} must take fonts from its own host, and Studio's from Google Fonts too`);
       assert.equal(policy.get('object-src'), "'none'", `${url} must load no plugin`);
       assert.equal(policy.get('connect-src'), `'self' ${platformHost} ${socketOf(new URL(url).origin)} ${everyHost}`,
         `${url} must call its own host, the platform host and this deployment's hosts alone`);
@@ -178,7 +180,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(policy.get('connect-src'), `'self' ${platformHost} ${socketOf(host)}`,
         `${host} must call its own host and the platform host alone`);
     }
-    console.error("  ✓ limb 4 — each page's policy: 'none' framing and no outside source on the platform, universe and Studio pages; the galaxy's Studio, Google Fonts and code from a string on a Star's and a persona's");
+    console.error("  ✓ limb 4 — each page's policy: 'none' framing on the platform, universe and Studio pages, with Google Fonts on the last two; the galaxy's Studio, Google Fonts and code from a string on a Star's and a persona's");
 
     // ── LIMB 5: no scope-host page reads Home's data ───────────────────────────────────────────
     // In the browser, Studio's credentialed read of Home's routes fails outright: the page reads

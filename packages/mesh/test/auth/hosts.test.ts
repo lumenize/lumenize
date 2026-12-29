@@ -186,18 +186,21 @@ describe("a page's Content-Security-Policy names each source for its kind", () =
     });
   });
 
-  it('Studio, on a local stack: every host carries the request\'s port, and it frames only hosts beneath its own', () => {
+  it('Studio, on a local stack: Google Fonts, every host carries the request\'s port, and it frames only hosts beneath its own', () => {
     const policy = directives(pageContentSecurityPolicy({ kind: 'studio' }, 'http://crm.acme.lumenize.localhost:5174', LOCAL));
     expect(policy.get('script-src')).toBe("'self' https://static.cloudflareinsights.com/beacon.min.js/");
-    expect(policy.get('style-src')).toBe("'self'");
+    expect(policy.get('style-src')).toBe("'self' https://fonts.googleapis.com");
+    expect(policy.get('font-src')).toBe("'self' https://fonts.gstatic.com");
     expect(policy.get('connect-src')).toBe(
       "'self' http://platform.lumenize.localhost:5174 ws://crm.acme.lumenize.localhost:5174 http://*.lumenize.localhost:5174");
     expect(policy.get('frame-src')).toBe('http://*.crm.acme.lumenize.localhost:5174');
     expect(policy.get('frame-ancestors')).toBe("'none'");
   });
 
-  it('the platform host frames nothing and is framed by nothing', () => {
+  it('the platform host frames nothing, is framed by nothing, and takes styles and fonts from itself alone', () => {
     const policy = directives(pageContentSecurityPolicy({ kind: 'platform' }, 'https://platform.lumenize.dev', PROD));
+    expect(policy.get('style-src')).toBe("'self'");
+    expect(policy.get('font-src')).toBe("'self'");
     expect(policy.get('frame-src')).toBe("'none'");
     expect(policy.get('frame-ancestors')).toBe("'none'");
     expect(policy.get('connect-src')).toBe("'self' https://platform.lumenize.dev wss://platform.lumenize.dev https://*.lumenize.dev");

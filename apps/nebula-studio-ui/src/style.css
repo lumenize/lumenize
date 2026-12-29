@@ -44,6 +44,11 @@
   --noise: 0;
 }
 
+/* Loaded in `index.html` from Google Fonts. The system font shows until it arrives. */
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
 /* Dense enough for a page of controls, and still easy to read in a long reply. */
 @layer base {
   body {

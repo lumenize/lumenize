@@ -18,7 +18,9 @@
  *     the second page keeps what it had.
  *  3. **The collaborator's Studio shows the app's name large with the account's beneath, and the
  *     tab's title is the app's name.** The account's name is written while the page is open.
- *     Mutation: read the account's name with a one-time `read`, and the write does not show.
+ *     Mutation: read the account's name with a one-time `read`, and the write does not show. The
+ *     page is in Studio's typeface, loaded from Google Fonts. Deployed, that also shows the page's
+ *     policy allows it. Mutation: drop the stylesheet from `index.html`, and no face loads.
  *  4. **An app's admin sees the account's name as text, with a link to the account's page.**
  *     Mutation: link to the app's own host, and the click stays in Studio.
  *  5. **The account's page shows each app's name to the account's admin, and each app's slug to a
@@ -230,6 +232,9 @@ export async function run(stack: DevStack): Promise<void> {
       await until('the account beneath', 'Acme', () => textOf(c.page, 'studio-account-name'));
       await until('the tab title', 'Deal Desk', () => c.page.title());
       assert.equal(await c.page.getByTestId('studio-app-name').evaluate((el) => el.tagName), 'H1', 'the app\'s name must be the heading');
+      const faces = await c.page.evaluate(async () => (await document.fonts.load('600 16px "IBM Plex Sans"', 'Deal Desk')).map((f) => f.status));
+      assert.deepEqual(faces, ['loaded'], 'the typeface must load from Google Fonts');
+      assert.match(await c.page.evaluate(() => getComputedStyle(document.body).fontFamily), /^"?IBM Plex Sans/, 'the page must be set in the typeface');
     });
 
     await limb('limb 4 — an app\'s admin saw the account\'s name as text, and its link left Studio for the account\'s page', async () => {

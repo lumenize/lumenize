@@ -99,6 +99,14 @@ reading_mode: register
   - **What we do:** first lengthen the retry, since the refusals seen cleared within minutes and a turn can wait where a person cannot be asked to. If they persist, weigh the default model again: `STUDIO_ALT_MODEL` is the lane that already runs another one.
   - **What it is not:** a billing limit. The refusals cleared with no change to the account, and a spent allowance has its own wording.
 
+- **W13. How many model calls a minute the account makes, against its limit** (2026-12-28).
+  - **Why:** the limit is for the whole account, so production, the test target and local runs share it. Cloudflare counts DeepSeek V4.1 Flash 1214 among its "paid models", and [publishes](https://developers.cloudflare.com/workers-ai/platform/limits/) 20 calls a minute for one. With prepaid AI Gateway credits it is 50. Two people building at once could pass 20.
+  - **How to read it:** the account's Workers AI usage, by minute. Nothing reads it on a schedule.
+  - **What has been seen:** Cloudflare has let us go well past the published number. The most answered in one minute was 150, on 2026-12-26. About 4,500 calls were refused that day, when large test batches ran.
+  - **The line:** a person's turn refused for a rate, and not for capacity, which is W9.
+  - **What we do:** ask for a higher limit through Cloudflare's [custom requirements form](https://forms.gle/axnnpGDb6xrmR31T6). The number to ask for is 300 a minute, its limit for ordinary text models.
+  - **What the calls cost:** about $175 at list price for 1 to 28 December, for testing alone. $34 of it was 2026-12-26.
+
 ## After a deploy
 
 - **W8. A new Workers Issue on a deployed target.**
