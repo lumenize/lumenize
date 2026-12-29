@@ -150,7 +150,7 @@ The pages were static, and the request held real data. The daisyUI ones were als
 
 **The wipe comes last of the rows in § *What remains* (Larry, 2026-12-19).** The rows left there that are gated `data` come before the wipe, so none forces a second one. Nothing more is pulled in from fast-follow (Larry, 2026-12-26). The plan's old rule of one wipe dates from July, when the aim was to fold the auth foundation's wipe into everyone else's. It was never about users.
 
-**Production moves to a Cloudflare account of its own at the wipe** (Larry, 2026-12-29). `lumenize.dev` moved to a new account, named Lumenize, on 2026-12-29. `lumenize.com` and `lumenize.io` follow it. Today's account keeps `lumenize-test.dev`, local runs and `transformation.dev`, and Larry means to rename it to something like Development. The Worker moves at the wipe, since there is no data to carry. Test runs then stop using up production's model calls, since [that limit](https://developers.cloudflare.com/workers-ai/platform/limits/) is per account. What users cost and what testing costs arrive on separate bills. A token for the test account cannot touch production.
+**Production moves to a Cloudflare account of its own at the wipe** (Larry, 2026-12-29). `lumenize.dev` moved to a new account, named Lumenize, on 2026-12-29. Today's account keeps `lumenize-test.dev`, local runs and `transformation.dev`. It also keeps `lumenize.com` and `lumenize.io` until [roadmap-backlog.md](roadmap-backlog.md), row RM441, since production needs neither in its own account. Larry means to rename today's account to something like Development. The Worker moves at the wipe, since there is no data to carry. Test runs then stop using up production's model calls, since [that limit](https://developers.cloudflare.com/workers-ai/platform/limits/) is per account. What users cost and what testing costs arrive on separate bills. A token for the test account cannot touch production.
 
 Larry's steps, before the redeploy:
 
@@ -165,13 +165,7 @@ Claude's steps:
 1. Name the account in every config. One login then holds two, so wrangler can no longer tell which is meant. `wrangler.jsonc` names production's. `test-deploy-config.mjs` and `local-config.mjs` swap in today's, or a local run's model calls are billed to production.
 2. Create production's `REFRESH_TOKEN_KV` namespace in the new account. `wrangler.jsonc` takes its new id, and the new zone's id as `CERTIFICATE_ZONE_ID`. `deploy.sh` creates the `nebula-blobs` bucket, and turns on Email Routing for the mail sent to personas.
 3. Done 2026-12-29: the new zone's proxied wildcard and its DMARC record.
-4. Move `lumenize.com` and `lumenize.io`, as below.
-5. Let `scripts/issues.mjs`, `scripts/do-queries.mjs` and the turn-record tooling read either account. They read one account's id and token from `.dev.vars` today.
-
-**`lumenize.com` and `lumenize.io` move too, and both are in use** (Larry, 2026-12-29). Each needs its DNS records copied to a zone in the new account before its registration moves, since a move carries none.
-
-- **`lumenize.com`** receives Larry's mail at Google. It also serves the `lumenize-com` and `lumenize-website` Workers, which are deployed to the new account first. It moves after the worker-delete below, since the old production Worker still answers at `nebula.lumenize.com`. Its zone also has an R2 bucket named `logpush` attached, to be checked first.
-- **`lumenize.io`** sends the sign-in mail through Resend and receives `claude@lumenize.io`. The test site's personas receive their mail there as well, through the test Worker. That mail needs another domain on today's account before this one moves (`TEST_PERSONA_MAIL_DOMAIN` in `apps/nebula/scripts/test-deploy-config.mjs`).
+4. Let `scripts/issues.mjs`, `scripts/do-queries.mjs` and the turn-record tooling read either account. They read one account's id and token from `.dev.vars` today.
 
 **At the wipe:**
 
