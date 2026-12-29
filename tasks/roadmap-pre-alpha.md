@@ -154,14 +154,14 @@ Larry's steps, before the redeploy:
 
 1. Done 2026-12-29: the account is on the Workers Paid plan, with Advanced Certificate Manager on for `lumenize.dev`. The zone is on the Pro plan, for its extra protection and support.
 2. Done 2026-12-29: [the registration's move](https://developers.cloudflare.com/registrar/account-options/inter-account-transfer/). The domain is locked to the new account for 30 days.
-3. Widen two tokens that `.dev.vars` holds already, so no new value is made. `PROD_CERTIFICATE_API_TOKEN` takes the new account's `lumenize.dev` zone in place of the old one. `CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN` adds the new account. They stay two tokens, since the first is a secret of the production Worker, which has no use for the logs.
+3. Two tokens for the new account, in `.dev.vars` beside its ids, each named with the prefix `CLOUDFLARE_LUMENIZE_`. `…CERTIFICATE_API_TOKEN` is the old production certificate token, renamed, and its zone changes to the new account's `lumenize.dev`. `…NOTIFICATIONS_AND_OBSERVABILITY_TOKEN` is new, and reads that account's logs and Issues. They stay two tokens, since the first is a secret of the production Worker, which has no use for the logs.
 
 Claude's steps:
 
 1. Name the account in every config. One login then holds two, so wrangler can no longer tell which is meant. `wrangler.jsonc` names production's. `test-deploy-config.mjs` and `local-config.mjs` swap in today's, or a local run's model calls are billed to production.
 2. Create production's `REFRESH_TOKEN_KV` namespace in the new account. `wrangler.jsonc` takes its new id, and the new zone's id as `CERTIFICATE_ZONE_ID`. `deploy.sh` creates the `nebula-blobs` bucket, and turns on Email Routing for the mail sent to personas.
 3. Done 2026-12-29: the new zone's proxied wildcard and its DMARC record.
-4. Let `scripts/issues.mjs`, `scripts/do-queries.mjs` and the turn-record tooling read either account. They read one account's id and token from `.dev.vars` today.
+4. Let `scripts/issues.mjs`, `scripts/do-queries.mjs` and the turn-record tooling read either account. They read the test account's id and token from `.dev.vars` today, and production's are the `CLOUDFLARE_LUMENIZE_` ones. The switch waits for the wipe, since until then the production Worker's logs are in the old account.
 
 **At the wipe:**
 

@@ -34,7 +34,8 @@ CLOUDFLARE_R2_LOGPUSH_URL=https://YOUR-ACCOUNT-ID.r2.cloudflarestorage.com/YOUR-
 # R2 bucket name for Logpush (e.g., cloudflare-managed-03e4752d)
 CLOUDFLARE_R2_BUCKET_NAME=your-bucket-name
 
-# Cloudflare account ID — an identifier, not a secret, and the ONE line that names it. Read by the
+# The test account's ID — an identifier, not a secret, and the ONE line that names it. Every other
+# CLOUDFLARE_ name here belongs to that account too, except the CLOUDFLARE_LUMENIZE_ ones. Read by the
 # R2 scripts (same id as in the R2 URL), the Workers AI REST URL (`apps/nebula/src/model-call.ts`), the
 # harness's deployed `deleted-on-cloudflare` scenario, and the CI lanes.
 CLOUDFLARE_ACCOUNT_ID=your-account-id
@@ -48,9 +49,6 @@ CLOUDFLARE_R2_SECRET_ACCESS_KEY=your-r2-secret-access-key
 # No code reads it. The coding agent uses it only when asked to, for what no scoped token reaches.
 # Find at: Cloudflare Dashboard → My Profile → API Tokens → Global API Key
 CLOUDFLARE_GLOBAL_API_KEY=your-global-api-key-here
-
-# Cloudflare Advanced Certificate Manager
-PROD_CERTIFICATE_API_TOKEN=your-token-here
 
 # Debug logging (see @lumenize/debug for patterns). A namespace enables itself and its children.
 # Examples: nebula, nebula.Galaxy.model, lmz.mesh, *
@@ -136,10 +134,16 @@ JWT_PUBLIC_KEY_GREEN="-----BEGIN PUBLIC KEY-----\nMCow...\n-----END PUBLIC KEY--
 # TEST_CERTIFICATE_ZONE_ID=
 # TEST_CERTIFICATE_API_TOKEN=
 
-# Production's counterpart: a token scoped to `lumenize.dev`'s SSL and Certificates, the one to set as
-# the production Worker's CERTIFICATE_API_TOKEN secret, and what the coding agent reads production's
-# certificate packs with. Production's zone id is CERTIFICATE_ZONE_ID in apps/nebula/wrangler.jsonc.
-# PROD_CERTIFICATE_API_TOKEN=
+# Production's Cloudflare account, named Lumenize. Every name for it starts with CLOUDFLARE_LUMENIZE_.
+# Its account id and `lumenize.dev`'s zone id are identifiers, not secrets.
+# CLOUDFLARE_LUMENIZE_ACCOUNT_ID=
+# CLOUDFLARE_LUMENIZE_ZONE_ID=
+# A token scoped to `lumenize.dev`'s SSL and Certificates (Edit): the one to set as the production
+# Worker's CERTIFICATE_API_TOKEN secret, and what the coding agent reads its certificate packs with.
+# CLOUDFLARE_LUMENIZE_CERTIFICATE_API_TOKEN=
+# A token for that account alone, with the permissions of the test account's
+# CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN above.
+# CLOUDFLARE_LUMENIZE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN=
 
 # A deployed `https` Worker's own certificate token, set as its secret, never here: an `http` local
 # stack orders no certificate, so leave it empty. Named so the generated `Env` types it.
