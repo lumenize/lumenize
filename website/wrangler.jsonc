@@ -1,13 +1,9 @@
 {
   "name": "lumenize-website",
   "compatibility_date": "2026-10-01",
-  // lumenize.com is the `lumenize-com` Worker, in `lumenize-com/`. Naming it here would take it back.
-  "routes": [
-    {
-      "pattern": "legacy.lumenize.com",
-      "custom_domain": true
-    }
-  ],
+  // It has no address of its own. `lumenize-com/legacy/` serves these pages at legacy.lumenize.com,
+  // so naming that address here would take it back.
+  "workers_dev": false,
   "assets": {
     "directory": "./build"
   },

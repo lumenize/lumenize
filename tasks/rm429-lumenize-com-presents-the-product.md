@@ -129,13 +129,12 @@ The look is Poster (D5): full fields of the logo's orange, very large type and t
 
 ## The old pages
 
-The Worker that serves the old site, `lumenize-website`, has the address `legacy.lumenize.com`. Its files were not rebuilt or uploaded again, so every page is as it was. `lumenize.com` is the new Worker, `lumenize-com`.
+The old site is at `legacy.lumenize.com`. Its files are still those of the `lumenize-website` Worker, and were not rebuilt or uploaded again. `lumenize.com` is the new Worker, `lumenize-com`.
 
 - **Old links still work.** The new Worker sends any address it has no page for to the same address on `legacy.lumenize.com`. For example, `lumenize.com/docs/mesh/calls` opens `legacy.lumenize.com/docs/mesh/calls`.
-- **Going back is one step.** Giving `lumenize.com` back to `lumenize-website` restores the old site.
-- **`website/wrangler.jsonc` names only `legacy.lumenize.com`.** So a later `npm run deploy` there cannot take `lumenize.com` back. It would still replace the old pages with a build of today's source.
+- **A Worker in front corrects each old page as it is served** (2026-12-29). Every page named `lumenize.com` as its own address, to search engines and in its scripts. `lumenize-legacy`, in `lumenize-com/legacy/`, changes that to `legacy.lumenize.com`, and adds a banner that links to the new site. The blog's feeds keep the old address, or a reader app would show every post again.
+- **`website/wrangler.jsonc` names no address.** So a later `npm run deploy` there cannot take either one back. It would still replace the old pages with a build of today's source.
 - **Links on npm that were already broken now work.** For example, `lumenize.com/docs/testing` opens the testing package's usage page. The `RENAMED` list in `lumenize-com/src/worker.js` holds them.
-- **A banner comes later.** It would tell a reader of an old page where the new site is. The old pages also name `lumenize.com` as their address for search engines, and that is fixed at the same time.
 
 ## Launch
 

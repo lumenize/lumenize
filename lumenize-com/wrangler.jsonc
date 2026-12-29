@@ -1,5 +1,5 @@
 {
-  // lumenize.com. The older docs and blog are the `lumenize-website` Worker, on legacy.lumenize.com.
+  // lumenize.com. The older docs and blog are on legacy.lumenize.com, from `legacy/`.
   "name": "lumenize-com",
   "main": "src/worker.js",
   "compatibility_date": "2026-10-01",

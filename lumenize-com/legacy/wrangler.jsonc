@@ -1,0 +1,9 @@
+{
+  // legacy.lumenize.com. The pages themselves are the files of the `lumenize-website` Worker.
+  "name": "lumenize-legacy",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "routes": [{ "pattern": "legacy.lumenize.com", "custom_domain": true }],
+  "services": [{ "binding": "OLD_SITE", "service": "lumenize-website" }],
+  "observability": { "enabled": true }
+}

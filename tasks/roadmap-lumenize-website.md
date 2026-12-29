@@ -10,8 +10,6 @@
 
 | | Item | What it waits for |
 |---|---|---|
-| Ready to do | RM442 A shared link shows a picture and a sentence | Nothing |
-| | RM443 Search engines are told the old pages' new address | Nothing |
 | Before anyone is sent to the site | RM444 Real pictures of the product replace the illustration | RM434 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) |
 | | RM445 A page on how an app stays private | Nothing |
 | | RM446 A page of questions and answers | Larry's answers on ownership and price |
@@ -20,17 +18,6 @@
 | | RM449 Posts | A subject that needs one |
 
 **What the product owes the site.** It says "Soon" beside selling an app and connecting to other services. Selling needs RM5 and RM322 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). Connecting needs RM367 of [roadmap-on-demand.md](roadmap-on-demand.md). When one of them works, its "Soon" comes off.
-
-## RM442: A shared link shows a picture and a sentence
-
-**Goal:** Larry texts the address to a friend, and the message shows the tagline and a picture of the site. Today it shows a bare link, because no page names a picture for a preview.
-
-## RM443: Search engines are told the old pages' new address
-
-**Goal:** someone who searches for a Mesh page finds it on `legacy.lumenize.com`. Each old page still tells search engines that its address is on `lumenize.com`, and that address now forwards back to the old page.
-
-- **A banner on the old pages comes with it.** It tells a reader where the new site is.
-- ⚠️ Design consideration: the old pages were not rebuilt when they moved, because today's source describes unreleased code. So the change is made as each page is served, and not by a new build.
 
 ## RM444: Real pictures of the product replace the illustration
 
