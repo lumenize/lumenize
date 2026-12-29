@@ -75,6 +75,8 @@ The agent answers at 0.3 here too. The shipped wording says that people build th
 - **What it answered wrongly:** "I am off to bed, carry on without me" scored 0.61, "no idea, you are better at names" 0.46, "yes let us" 0.32 and "the first one, it is calmer" 0.31.
 - **A tag for someone else is a strong sign, and not a rule.** The 7 posts between people that tag a person scored 0.03 or less. Of the 7 for the agent that tag a person, it answered 5. So a tag for someone else settles nothing in Studio, and Clef 2 is asked.
 
+- **An order about the form of the answer lowers the chance.** "Who asked what this app does so far?" scored 0.71 to 0.85 in six versions of one chat. With "Answer with their name and nothing else, and change no code." after it, it scored 0.32 to 0.87, and 0.16 in one run of a `/live` scenario, where the agent left it alone.
+
 This ran once, on chats and labels by one writer. `studio-results.json` holds the answers.
 
 ## What it shows

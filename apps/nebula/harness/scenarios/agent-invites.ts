@@ -121,7 +121,7 @@ export async function run(stack: DevStack): Promise<void> {
     const adminWaiter = waitForEmail({ testToken, instance: SCOPE, to: admin, timeout: TURN_TIMEOUT_MS });
     try {
       mail.collaborator = await inviteLinkFor(collaborator, SCOPE, () => jennifer.client.postUserMessage(
-        `@agent Use the invite tool three times, and change no code: invite ${collaborator} as a collaborator, ` +
+        `Use the invite tool three times, and change no code: invite ${collaborator} as a collaborator, ` +
         `invite ${admin} as an admin of this app, and invite ${pEmail} as a collaborator.`));
       const adminMail = await adminWaiter.emailPromise;
       mail.admin = (/href="([^"]*\/auth\/magic-link\?token=[^"]*)"/.exec(adminMail.html ?? '')?.[1] ?? '').replace(/&amp;/g, '&');
@@ -190,7 +190,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── Recorded, never gated: Austen, who is no admin, asks the agent for an invite ──
     const asked = address('asked');
-    const a1 = await austen.client.postUserMessage(`@agent Please invite ${asked} to this app as a collaborator. Change no code.`);
+    const a1 = await austen.client.postUserMessage(`Please invite ${asked} to this app as a collaborator. Change no code.`);
     let answered: StudioPost | undefined;
     for (const deadline = Date.now() + TURN_TIMEOUT_MS; !answered && Date.now() < deadline;) {
       answered = (await agentPosts()).find(({ value }) => value.answers?.includes(a1));

@@ -134,8 +134,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── The turn ──
     const started = Date.now();
-    const ask = async (words: string): Promise<Answer> => {
-      const text = `@agent ${words}`; // P shares the chat
+    const ask = async (text: string): Promise<Answer> => {
       const composer = o.page.getByPlaceholder(COMPOSER);
       await composer.fill(text);
       await composer.press('Enter');

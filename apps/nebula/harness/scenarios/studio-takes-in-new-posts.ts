@@ -45,9 +45,9 @@ export const needsGalaxy = true;
 /** Several calls to a model that reasons first; silence past it is the failure. */
 const TURN_TIMEOUT_MS = 300_000;
 // The stories make the first reply long to write, whether the model writes them one per reply or all in one.
-const JENNIFERS = '@agent Write three stories of about 300 words each, about three different birds, each with a write_file call of its own and one call per reply: '
+const JENNIFERS = 'Write three stories of about 300 words each, about three different birds, each with a write_file call of its own and one call per reply: '
   + 'docs/one.md, docs/two.md and docs/three.md. Change nothing else, and do not build.';
-const AUSTENS = '@agent Please also write docs/four.md, holding the word four. Change nothing else, and do not build.';
+const AUSTENS = 'Please also write docs/four.md, holding the word four. Change nothing else, and do not build.';
 
 export async function run(stack: DevStack): Promise<void> {
   const app = await scenarioApp(stack, 'takes', readDevVar('TEST_TOKEN'));
@@ -126,14 +126,14 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── Recorded, never gated: a "Sure" posted late in a turn whose reply ends in a question ──
     const j2 = await jennifer.client.postUserMessage(
-      '@agent Read docs/one.md and docs/two.md, one call per reply. Then tell me in one sentence what you would add to docs/one.md, and ask me whether to add it. Change nothing yet.');
+      'Read docs/one.md and docs/two.md, one call per reply. Then tell me in one sentence what you would add to docs/one.md, and ask me whether to add it. Change nothing yet.');
     const isLate = new Promise<void>((resolve) => {
       // Once the second read's own step is written, what follows are the words of the call after it.
       jennifer.client.onStreamChunk((_stream, text, post) => { if (post === j2 && (text.split('read docs/two.md\n')[1] ?? '').trim().length > 20) resolve(); });
     });
     const second = waitForReply(jennifer, thread, j2, TURN_TIMEOUT_MS);
     await Promise.race([isLate, second]);
-    const sure = await jennifer.client.postUserMessage('@agent Sure.');
+    const sure = await jennifer.client.postUserMessage('Sure.');
     const asked = await second;
     const answeredWith = asked.value.answers?.includes(sure) ? asked : await waitForReply(jennifer, thread, sure, TURN_TIMEOUT_MS);
     const wrote = answeredWith === asked ? [] : (await turnCallsOf(jennifer.client, answeredWith.id)).filter(({ name }) => ['write_file', 'edit_file'].includes(name));
