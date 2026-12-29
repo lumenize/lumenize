@@ -39,7 +39,7 @@
 - Typed errors from the scope and admin gates, so "it's broken" can be told from "you were refused": [roadmap-backlog.md](roadmap-backlog.md) § *Nebula*, the bare-`Error` row.
 - `@lumenize/structured-clone`'s error rehydration and its published doc caveat: [roadmap-backlog.md](roadmap-backlog.md) § *Lumenize Mesh*, the `globalThis` row.
 
-**Ask Cloudflare for more model calls a minute before the first invite, and never a gate** (proposed, Claude, 2026-12-28). Two people building at once could pass the published limit: W13 in [conditions-to-watch.md](conditions-to-watch.md).
+**Ask Cloudflare for more model calls a minute before the first invite, and never a gate** (proposed, Claude, 2026-12-28). It is sent from production's new account, at the wipe (§ *RM50: The wipe*). Two people building at once could pass the published limit: W13 in [conditions-to-watch.md](conditions-to-watch.md).
 
 **Wanted within about a week, and never a gate** (Larry, 2026-12-28):
 
@@ -150,13 +150,30 @@ The pages were static, and the request held real data. The daisyUI ones were als
 
 **The wipe comes last of the rows in § *What remains* (Larry, 2026-12-19).** The rows left there that are gated `data` come before the wipe, so none forces a second one. Nothing more is pulled in from fast-follow (Larry, 2026-12-26). The plan's old rule of one wipe dates from July, when the aim was to fold the auth foundation's wipe into everyone else's. It was never about users.
 
+**Production moves to a Cloudflare account of its own at the wipe** (Larry, 2026-12-29). `lumenize.dev` goes to a new account. Everything else stays on today's, which was opened for another company name: `lumenize-test.dev`, local runs, `lumenize.com` and `lumenize.io`. The wipe is the time, since there is no data to carry. Test runs then stop using up production's model calls, since [that limit](https://developers.cloudflare.com/workers-ai/platform/limits/) is per account. What users cost and what testing costs arrive on separate bills. A token for the test account cannot touch production.
+
+Larry's steps, before the redeploy:
+
+1. Create the account under his existing login, and put it on the Workers Paid plan.
+2. Add `lumenize.dev` to it as a website, on the plan it has today, and turn on Advanced Certificate Manager there.
+3. After the worker-delete below, [move the registration](https://developers.cloudflare.com/registrar/account-options/inter-account-transfer/), since the domain is registered with Cloudflare. DNSSEC has to be off. He asks for the move in the old account and approves it in the new one within five days. The domain is then locked to the new account for 30 days, so a change of mind waits that long.
+4. Create the new account's tokens: one for certificates, scoped to the new zone, and one that reads its logs and Issues.
+5. Send the form that asks for more model calls a minute, from the new account (W13 in [conditions-to-watch.md](conditions-to-watch.md)). It starts at the published 20.
+
+Claude's steps:
+
+1. Name the account in every config. One login then holds two, so wrangler can no longer tell which is meant. `wrangler.jsonc` names production's. `test-deploy-config.mjs` and `local-config.mjs` swap in today's, or a local run's model calls are billed to production.
+2. Create production's `REFRESH_TOKEN_KV` namespace in the new account. `wrangler.jsonc` takes its new id, and the new zone's id as `CERTIFICATE_ZONE_ID`. `deploy.sh` creates the `nebula-blobs` bucket, and turns on Email Routing for the mail sent to personas.
+3. Set up the DNS below on the new zone, since the move carries no settings.
+4. Let `scripts/issues.mjs`, `scripts/do-queries.mjs` and the turn-record tooling read either account. They read one account's id and token from `.dev.vars` today.
+
 **At the wipe:**
 
 - **Secrets.** `deploy.sh`'s preflight refuses to deploy without `AUTH_BOOTSTRAP_EMAIL`, the JWT key pair, `RESEND_API_KEY` and `CERTIFICATE_API_TOKEN`, and prints the command for each. `AUTH_BOOTSTRAP_EMAIL=larry@lumenize.com, claude@lumenize.io` seeds the superusers: Larry, and Claude acting as itself (Larry, 2026-10-03). Claude acting on Larry's behalf waits for the consent-gated support session in [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*.
 - **Production's JWT pair and certificate token are its own, set only as its secrets and never copied from `.dev.vars`.** A shared key pair would let an admin token minted on the test target or a local stack verify in production, and `.dev.vars` holds the test zone's certificate token, which would order packs on the wrong zone ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md) § *Decisions*). Every other value still comes from `.dev.vars`. What stays open on email is in [roadmap-backlog.md](roadmap-backlog.md) § *Nebula Auth*, the Resend rows.
-- **DNS and certificates, after the worker-delete.** Production's `CERTIFICATE_ZONE_ID` var, and proxied `*.lumenize.dev` and apex records on `lumenize.dev`, whose Advanced Certificate Manager has been on since 2026-09-11. The same step gives `lumenize.dev` a null SPF record (`v=spf1 -all`) and a `p=reject` DMARC record, since the zone sends no mail and goes live here. Each of these is outward-facing ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md) § *Constraints* has the test zone's matching list).
+- **DNS and certificates, after the worker-delete.** Production's `CERTIFICATE_ZONE_ID` var, and proxied `*.lumenize.dev` and apex records on `lumenize.dev`, in the new account. The same step gives `lumenize.dev` a null SPF record (`v=spf1 -all`) and a `p=reject` DMARC record, since the zone sends no mail and goes live here. Each of these is outward-facing ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md) § *Constraints* has the test zone's matching list).
 - **The Galaxy's container application is created here, under the `durable_object` scheduling policy.** Production has never had one: its last deploy predates the Galaxy.
-- **`wrangler containers delete` the retired `nebula-devcontainer` application**, still listed on the account on 2026-10-08. A dashboard worker-delete removes Durable Object namespaces and leaves container applications.
+- **`wrangler containers delete` the retired `nebula-devcontainer` application**, still listed on today's account on 2026-10-08. A dashboard worker-delete removes Durable Object namespaces and leaves container applications.
 - **Smoke test:** a login against real Workers KV, then a refresh from another colo. A KV miss falls back to the registry's `RefreshTokenIndex`, which is a live path on purpose.
 
 ## RM47: Use the turn record
