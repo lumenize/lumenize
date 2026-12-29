@@ -1,6 +1,6 @@
 # One wallet pays for what a person uses in any app
 
-**Status:** goals only, written 2026-12-28 for Larry to edit. There is no design here yet, and none should be added until § *Before the design* is settled. This is row RM322 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). It follows RM5, since Betty can only spend in a published app.
+**Status:** goals only, written 2026-12-28 for Larry to edit. There is no design here yet, and none should be added to a stage until its part of § *Before the design* is settled. This is row RM322 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). It follows RM5, since Betty can only spend in a published app.
 
 ## Conventions
 
@@ -75,9 +75,8 @@ I saw only search summaries for the two we go up against. [Bubble](https://manua
 
 ## Before the design
 
-These take weeks and need no code, so they can start while RM5 is built:
+**The first stage needs only part of the wallet model** (D4): each person has one balance, it is counted in dollars, and Lumenize is the seller. The items below take weeks and need no code, so they can start while RM5 is built.
 
-- **Decide [strategy.md](../docs/vision/strategy.md) § *How the money moves*.** It is still a proposal, and it holds its own open questions, such as Lumenize's cut and whether a balance expires.
 - **Settle which legal entity sells the usage packs.** It signs with the payment processor, owes the sales tax, and pays the user-developers.
 - **Ask a lawyer what the wallet is.** The question is whether holding Betty's $50, and later paying part of it to Dana, makes Lumenize a money transmitter.
   - **The federal rule may leave room.** It excludes a prepaid balance of up to $2,000 that can be spent only with a defined group of merchants. [FinCEN's FAQ](https://www.fincen.gov/resources/statutes-regulations/guidance/frequently-asked-questions-regarding-prepaid-access) says those merchants may be unaffiliated. Whether a group that anyone can join by building an app still counts is the question to ask.
@@ -95,6 +94,15 @@ These take weeks and need no code, so they can start while RM5 is built:
   - **Compare the billing layers for prepaid credit** that sit on top of a processor. Orb, Metronome and Lago are examples.
   - **For each, say how it meets each need,** and what a pack, a charge and a payout cost.
 
+**Before the second stage, decide [strategy.md](../docs/vision/strategy.md) § *How the money moves*,** using what the first stage taught us. These parts of it are still open:
+
+- whether the wallet is the only way to pay in an app, or an app may also use a payment account of its own
+- how an app sets its prices, and whether a subscription is a monthly draw on the wallet
+- Lumenize's cut
+- what the lawyer says about paying user-developers
+
+**Until then, promise nothing that closes one of these off.** What we tell the first people who add money, such as what their balance can buy and whether it expires, has to leave room for spending it in someone else's app later.
+
 ## Decisions
 
 | # | Decision | Rejected alternative — why |
@@ -102,6 +110,7 @@ These take weeks and need no code, so they can start while RM5 is built:
 | D1 (was Q1) | **A user-developer's building in Studio comes out of their own wallet, the same one they spend from in apps** (Larry, 2026-12-28). One person has one balance, and what their app earns can pay for more building. Studio then needs a price, which pre-alpha users have never seen. | Later, as its own item: it is the same wallet and the same metering, and we would go on carrying what Studio costs. |
 | D2 (was Q2) | **What an app gives away comes out of the user-developer's wallet, and Lumenize puts a starting amount in it** (Larry, 2026-12-28). This covers G8's free chat and the turns an agent starts by itself (B4). Whoever sets the free amount pays for it, and what the app earns refills it. Our cost stops at the starting amount. | Lumenize pays: it leaves us a bill with no limit, which G9 is meant to end. |
 | D3 (was Q3) | **Lumenize sells its own usage first, then come prices and payouts, both in this task** (Larry, 2026-12-29). The first stage gives Gigi Kaizen the paid chat it is waiting for. It also tries the wallet with real money while the lawyer and the processor are settled. Traffic to lumenize.com waits for the second stage, which is the one the site advertises. | Everything at once: nothing would ship until the legal and payout work is done, including the chat that Gigi Kaizen needs. |
+| D4 | **The rest of the wallet model is decided after the first stage has run** (Larry, 2026-12-29). By then we will have seen how people use a balance, and what the processor makes possible. | Decide it now, subject to the lawyer: the first stage does not need it, and we would be choosing before we had learned anything. |
 
 ## Not in this task
 
