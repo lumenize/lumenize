@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { ParticipantRef } from '@lumenize/resources/client';
-import { messageByline, toolCallMarks, turnCalls, roundsOf } from '../src/participants';
+import { answersLine, messageByline, toolCallMarks, turnCalls, roundsOf } from '../src/participants';
 import { ROUNDS_NODE_ID } from '../src/chat-constants';
 
 describe('toolCallMarks and turnCalls, read from a turn\'s rounds', () => {
@@ -43,7 +43,7 @@ describe('toolCallMarks and turnCalls, read from a turn\'s rounds', () => {
   });
 });
 
-describe('messageByline', () => {
+describe('messageByline and answersLine', () => {
   const AGENT = { sub: NEBULA_SUB, profileId: NEBULA_SUB };
   const names: Record<string, string> = { [NEBULA_SUB]: 'Lumenize', jennifer: 'Jennifer', austen: 'Austen', coach: 'Coach', user: 'Dana' };
   const nameOf = (p: ParticipantRef): string => names[p.sub]!;
@@ -51,27 +51,24 @@ describe('messageByline', () => {
   const austen = { sub: 'austen', profileId: 'p-a' };
   const impersonated = { sub: 'user', profileId: 'p-u', act: { sub: 'coach', profileId: 'p-c' } };
 
-  // Mutation: build the byline from the agent message's own record alone → every line reads
-  // `Lumenize`.
+  it("names the agent alone, and a person's post by its own chain", () => {
+    expect(messageByline(AGENT, nameOf)).toBe('Lumenize');
+    expect(messageByline(austen, nameOf)).toBe('Austen');
+    expect(messageByline(impersonated, nameOf)).toBe('Coach for Dana');
+  });
+
   it('names the author of each post an agent message answers', () => {
-    expect(messageByline(AGENT, [austen], nameOf)).toBe('Lumenize, re: Austen');
-    expect(messageByline(AGENT, [jennifer, austen], nameOf)).toBe('Lumenize, re: Jennifer and Austen');
-    expect(messageByline(AGENT, [impersonated], nameOf)).toBe('Lumenize, re: Coach for Dana');
+    expect(answersLine([austen], nameOf)).toBe('Answers Austen');
+    expect(answersLine([jennifer, austen], nameOf)).toBe('Answers Jennifer and Austen');
+    expect(answersLine([impersonated], nameOf)).toBe('Answers Coach for Dana');
     // Two posts by one person name them once.
-    expect(messageByline(AGENT, [jennifer, jennifer], nameOf)).toBe('Lumenize, re: Jennifer');
+    expect(answersLine([jennifer, jennifer], nameOf)).toBe('Answers Jennifer');
     // Two people who share a display name are two people. Mutation: de-duplicate by the
-    // rendered name → this reads `Lumenize, re: Sam`.
-    const sam = (p: ParticipantRef): string => (p.sub === NEBULA_SUB ? 'Lumenize' : 'Sam');
-    expect(messageByline(AGENT, [jennifer, austen], sam)).toBe('Lumenize, re: Sam and Sam');
+    // rendered name → this reads `Answers Sam`.
+    expect(answersLine([jennifer, austen], () => 'Sam')).toBe('Answers Sam and Sam');
   });
 
-  it('reads Lumenize alone on a message that answers nothing', () => {
-    expect(messageByline(AGENT, [], nameOf)).toBe('Lumenize');
-  });
-
-  // Mutation: read `answered` whoever wrote the message → Austen's post is bylined as a reply.
-  it('reads a person\'s post as its own chain, whatever its value names', () => {
-    expect(messageByline(austen, [jennifer], nameOf)).toBe('Austen');
-    expect(messageByline(impersonated, [], nameOf)).toBe('Coach for Dana');
+  it('says nothing of whom a message answers when it answers nothing', () => {
+    expect(answersLine([], nameOf)).toBeUndefined();
   });
 });

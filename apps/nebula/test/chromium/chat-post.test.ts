@@ -18,8 +18,9 @@ afterEach(() => {
 });
 
 const agent: Shown = { name: 'Lumenize', agent: true };
+const coach: Shown = { name: 'Coach', agent: false };
 const jennifer: Shown = { name: 'Jennifer', fullName: 'Jennifer Baker', agent: false };
-const reply = { face: agent, byline: 'Lumenize, re: Jennifer', content: 'Done: the title is **bold**.' };
+const reply = { face: agent, byline: 'Lumenize', bylineTitle: 'Answers Jennifer', content: 'Done: the title is **bold**.' };
 
 const part = (host: HTMLElement, testId: string): HTMLElement | null => host.querySelector(`[data-testid="${testId}"]`);
 const pictures = (host: HTMLElement): Array<string | null> => [...part(host, 'chat-pictures')!.querySelectorAll('[title]')].map((one) => one.getAttribute('title'));
@@ -27,7 +28,7 @@ const pictures = (host: HTMLElement): Array<string | null> => [...part(host, 'ch
 describe('a post of a chat', () => {
   // MUTATIONS: draw `behind` whether the page hands one or not. Show `name` on hover, never `fullName`.
   it('shows the one picture it is given, with a full name on hover', () => {
-    const { host } = mountAsApp(ChatPost, { props: { face: jennifer, byline: 'Jennifer', fullNames: 'Jennifer Baker', content: 'Make the title **bold**' } });
+    const { host } = mountAsApp(ChatPost, { props: { face: jennifer, byline: 'Jennifer', bylineTitle: 'Jennifer Baker', content: 'Make the title **bold**' } });
     expect(pictures(host)).toEqual(['Jennifer Baker']);
     expect(part(host, 'chat-byline')!.title).toBe('Jennifer Baker');
     expect(host.querySelector('strong')?.textContent).toBe('bold');
@@ -35,8 +36,8 @@ describe('a post of a chat', () => {
 
   // MUTATION: give the second picture the first one's place, and it is nowhere to be pointed at.
   it('shows a second picture behind the first, where a pointer can find each', () => {
-    const { host } = mountAsApp(ChatPost, { props: { ...reply, behind: jennifer } });
-    expect(pictures(host)).toEqual(['Lumenize', 'Jennifer Baker']);
+    const { host } = mountAsApp(ChatPost, { props: { face: coach, behind: jennifer, byline: 'Coach for Jennifer', content: 'Hello' } });
+    expect(pictures(host)).toEqual(['Coach', 'Jennifer Baker']);
     const [front, behind] = [...part(host, 'chat-pictures')!.querySelectorAll('[title]')] as HTMLElement[];
     // The page these tests run on has no stylesheet, so what the classes ask for is what is checked.
     expect(front!.className).toContain('z-10');

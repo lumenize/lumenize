@@ -36,7 +36,7 @@ import { needsFreshLogin } from "./auth/home-logic";
 import { ABOUT_ID, ABOUT_NODE_ID, displayNameOf, drawSmallerPicture, type _File } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
 import { hasDominionOver, parseId } from "@lumenize/mesh/client";
-import { MESSAGES_NODE_ID, SERVED_BUILDS, TURN_SUMMARIES, toolCallMarks, roundsOf, thoughtProcess, postAnswered, messageByline, peopleInStudio, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
+import { MESSAGES_NODE_ID, SERVED_BUILDS, TURN_SUMMARIES, toolCallMarks, roundsOf, thoughtProcess, postAnswered, messageByline, answersLine, peopleInStudio, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
 import type { ToolCallMark, TurnSummary, StudioClient } from "@lumenize/nebula/client";
 import { byMoment, deriveParticipants, postsOf, writtenByAgent, type OrgNodeValue, type ParticipantRef, type QueryDescriptor } from "@lumenize/resources/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
@@ -191,7 +191,7 @@ const threadPlaceholder = computed<"loading" | "refused" | "empty" | "none">(() 
 type ThreadMsg = {
   id: string; mine: boolean; byline: string;
   /** The full names behind the byline, shown on hover. */
-  fullNames?: string;
+  bylineTitle?: string;
   /** Whoever acted, in front. */
   face: Shown;
   /** The person an act-bearing post was written for, or the author of the first post the agent's answers. */
@@ -238,24 +238,22 @@ const thread = computed<ThreadMsg[]>(() => {
     const at = snap?.meta?.recordedClaims;
     if (!snap?.value || !at) continue; // content sub still loading
     const parties = deriveParticipants(at);
-    // The recorded claims of each post this one says it answers, for the byline. Only a post of
-    // the agent's has its `answers` read (`messageByline`); a post not loaded yet is left out.
+    // The recorded claims of each post this one says it answers. Only a post of the agent's has its
+    // `answers` read; a post not loaded yet is left out.
     const answered = writtenByAgent({ recordedClaims: at })
       ? (snap.value.answers ?? []).map((postId) => posts.value?.[postId]?.meta?.recordedClaims).filter((c) => c !== undefined)
       : [];
-    // The face behind the first: the person a chain ran for, or the author of the first post the
-    // agent's answers.
-    const behind = parties.length > 1 ? parties[parties.length - 1]! : answered[0] && deriveParticipants(answered[0]).at(-1);
     out.push({
       id,
       mine: at.sub === mySub && parties.length === 1,
       // "{coach} for {user}" on an impersonated post, one name on a person's own post, and
       // "Lumenize, re: {author}" on the agent's, for each post it answers — every party
       // resolved via its own Profile (the read IS the subscription).
-      byline: messageByline(at, answered, participantName),
-      fullNames: parties.map(participantFullName).filter(Boolean).join(" for ") || undefined,
+      byline: messageByline(at, participantName),
+      bylineTitle: answersLine(answered, participantName) ?? (parties.map(participantFullName).filter(Boolean).join(" for ") || undefined),
       face: shownOf(parties[0]!),
-      behind: behind && shownOf(behind),
+      // The person an impersonated post was written for.
+      behind: parties.length > 1 ? shownOf(parties.at(-1)!) : undefined,
       content: String(snap.value.content ?? ""),
       attachments: snap.value.attachments ?? [],
       validFrom: snap.meta.validFrom,
@@ -988,12 +986,12 @@ const confirmingAccount = ref(false);
                attributed by the whole-chain byline resolved through each party's Profile. -->
           <template v-for="m in thread" :key="m.id">
             <ChatPost
-              flat :face="m.face" :behind="m.behind" :byline="m.byline" :full-names="m.fullNames" :mine="m.mine" :content="m.content"
+              flat :face="m.face" :behind="m.behind" :byline="m.byline" :byline-title="m.bylineTitle" :mine="m.mine" :content="m.content"
               :version="{ id: m.id, validFrom: m.validFrom }" :attachments="m.attachments" data-testid="chat-post" :data-post="m.id"
               @file-error="(e) => log('error', `download failed: ${e.message}`)"
             />
-            <!-- `pl-13.5` sets it under the reply's text, past the pictures. -->
-            <details v-if="m.summary" class="group -mt-3 pl-13.5 text-sm text-base-content/70" data-testid="thought-process" :data-message="m.id"
+            <!-- `pl-10.5` sets it under the reply's text, past the picture. -->
+            <details v-if="m.summary" class="group -mt-3 pl-10.5 text-sm text-base-content/70" data-testid="thought-process" :data-message="m.id"
               @toggle="($event.target as HTMLDetailsElement).open && openThought(m.id, m.summary)">
               <summary class="flex w-fit cursor-pointer list-none items-center gap-1 select-none hover:text-base-content"><ChevronRight class="size-4 transition-transform group-open:rotate-90" />Thought process</summary>
               <p v-if="!m.thought" class="mt-2 skeleton h-8 w-full" data-testid="thought-loading"></p>
@@ -1022,7 +1020,7 @@ const confirmingAccount = ref(false);
           <!-- ONE status, chosen by `turnDisplay` — the branches are keyed on the
                derived value, so precedence is the reducer's and not this list's order. -->
           <div v-if="turnLine" class="flex items-center gap-2.5">
-            <div class="w-11 shrink-0"><ProfilePicture :shown="lumenize" /></div>
+            <ProfilePicture :shown="lumenize" class="shrink-0" />
             <TurnLine v-bind="turnLine" pulsing @open="openStreamModal" />
           </div>
           <div v-else-if="turnDisplay === 'failed'" class="chat chat-start">

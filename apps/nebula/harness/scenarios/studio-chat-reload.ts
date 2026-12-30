@@ -9,12 +9,12 @@
  * reds it.
  *
  * Then **a post of Jennifer's and the reply to it, drawn as an app's chat draws them.** Her post holds
- * `**bold**`, which must show as a `strong` element. The reply's byline names her, and its two
- * pictures stand one behind the other, each showing a full name when the pointer is over it. While
+ * `**bold**`, which must show as a `strong` element. The reply's byline is the agent's
+ * name alone beside its one picture, and says whom it answers when the pointer is over it. While
  * the turn runs, the line under the thread shows a clock that moves, how many steps it has taken and
  * the last words written. A click on it opens the whole text and puts `?transcript=` in the URL, and
  * a reload with that URL opens the dialog again. Mutations, each redding its own check: draw the text
- * without `MarkdownView`; hand `ChatPost` no `behind`; hand `TurnLine` no `steps`; do not write the
+ * without `MarkdownView`; hand `ChatPost` no `bylineTitle`; hand `TurnLine` no `steps`; do not write the
  * URL as the dialog opens.
  *
  * Last, **the page loads no turn's thought process until someone opens it.** The agent is asked to
@@ -260,18 +260,11 @@ export async function run(stack: DevStack): Promise<void> {
       assert.deepEqual(await mine.locator('strong').allTextContents(), ['bold'], 'the word between ** must show as a `strong` element');
       const answer = page.locator(`[data-testid="chat-post"][data-post="${seen.reply}"]`);
       await answer.waitFor({ state: 'visible', timeout: 30_000 });
-      assert.equal((await answer.getByTestId('chat-byline').textContent())?.trim(), 'Lumenize, re: Jennifer', "the reply's byline must name whose post it answers");
+      assert.equal((await answer.getByTestId('chat-byline').textContent())?.trim(), 'Lumenize', "the reply's byline must be the agent's name alone");
+      assert.equal(await answer.getByTestId('chat-byline').getAttribute('title'), 'Answers Jennifer', 'a pointer over the byline must say whose post the reply answers');
       await answer.scrollIntoViewIfNeeded();
-      // What a pointer over each end of the stack is over: the left end is the front picture's alone,
-      // the right end the back one's, and between them only the front one's shows.
-      const over = await answer.getByTestId('chat-pictures').evaluate((stack) => {
-        const [front, back] = Array.from(stack.querySelectorAll('[title]')).map((el) => el.getBoundingClientRect());
-        if (!front || !back) return undefined;
-        const y = front.top + front.height / 2;
-        return [front.left + 2, (back.left + front.right) / 2, back.right - 2].map((x) => document.elementFromPoint(x, y)?.getAttribute('title'));
-      });
-      assert.deepEqual(over, ['Lumenize', 'Lumenize', 'Jennifer Baker'], "the reply must show the agent's picture in front of Jennifer's, each with a full name on hover");
-      console.error(`[studio-chat-reload] Jennifer's post showed **bold** as bold, and its reply her picture behind Lumenize's; the line showed ${seen.steps} step(s) and the clock ${seen.clocks.join(' ')}`);
+      assert.deepEqual(await answer.getByTestId('chat-pictures').locator('[title]').evaluateAll((all) => all.map((one) => one.getAttribute('title'))), ['Lumenize'], "the reply must show the agent's picture and no other");
+      console.error(`[studio-chat-reload] Jennifer's post showed **bold** as bold, and its reply said on hover that it answers her; the line showed ${seen.steps} step(s) and the clock ${seen.clocks.join(' ')}`);
       const request = 'Work out which one file in this app a beekeeper who has never coded should read first. '
         + 'Think it through before you do anything, then read that file with read_file, and tell me in one short sentence. Do not change any code.';
       const ask = async () => {

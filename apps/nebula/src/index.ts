@@ -26,7 +26,7 @@ export { chatOntologySeedRow } from './chat-ontology';
 // Participant derivation — display identity from the stamped recordedClaims (client-safe).
 export { deriveKind, deriveParticipants, waitingPosts } from '@lumenize/resources/client';
 export type { ParticipantKind, ParticipantRef, ThreadMessage } from '@lumenize/resources/client';
-export { toolCallMarks, roundsOf, TURN_SUMMARIES, SERVED_BUILDS, turnCalls, postAnswered, messageByline } from './participants';
+export { toolCallMarks, roundsOf, TURN_SUMMARIES, SERVED_BUILDS, turnCalls, postAnswered, messageByline, answersLine } from './participants';
 export type { ToolCallMark, TurnCall } from './participants';
 export {
   decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS,

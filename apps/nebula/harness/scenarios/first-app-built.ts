@@ -413,15 +413,12 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(await page.getByText('No reply arrived').count(), 0,
       'a completed turn must leave no failure banner behind — a `failed` that outlives its turn is ' +
       'the frozen-partial-reply hang');
-    // The agent's reply has TWO pictures: the agent's in front, since the message is its own, and
-    // behind it the author of the post it answers. Its byline says so: "Lumenize, re: {name}".
-    const agentChat = page.getByTestId('chat-post').filter({ has: page.getByTestId('chat-byline').filter({ hasText: /^Lumenize, re: \S/ }) }).first();
+    // The agent's reply shows the agent alone, and says whose post it answers on hover.
+    const agentChat = page.getByTestId('chat-post').filter({ has: page.locator('[data-testid="chat-byline"][title^="Answers "]') }).first();
     await agentChat.waitFor({ state: 'visible', timeout: 20_000 });
-    assert.equal(await agentChat.getByTestId('chat-pictures').locator('[title]').count(), 2,
-      'the agent\'s reply must show two pictures: its own, and that of the author of the post it answers');
-    assert.equal(await agentChat.getByTestId('chat-pictures').locator('[title].z-10').getAttribute('title'), 'Lumenize',
-      'the agent\'s picture must be the one in front');
-    console.error('  ✓ limb 4 — no failure banner survived the turn; the agent\'s reply is bylined "Lumenize, re:" its poster, the agent\'s picture in front');
+    assert.equal((await agentChat.getByTestId('chat-byline').textContent())?.trim(), 'Lumenize', "the reply's byline must be the agent's name alone");
+    assert.equal(await agentChat.getByTestId('chat-pictures').locator('[title]').count(), 1, "the agent's reply must show its own picture and no other");
+    console.error('  ✓ limb 4 — no failure banner survived the turn; the agent\'s reply is bylined "Lumenize", and says on hover whose post it answers');
     // Studio marks each call the turn's rounds record with its post and claims, read from the rounds
     // when someone opens the reply's thought process. Mutation: build the marks from the message's
     // value, which holds no calls, and none render.

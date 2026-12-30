@@ -156,30 +156,23 @@ export function postAnswered(postId: string, ids: readonly string[], message: (i
 }
 
 /**
- * A post's byline. A person's reads as its own chain, top-down: *Austen*, or *{coach}
- * for {user}* on an impersonated post. The agent's reads *Lumenize, re: Austen*, naming
- * the author of each post it answers by that post's own recorded chain, so an answer to an
- * impersonated post reads *Lumenize, re: {coach} for {user}*, and two answered posts read
- * *Lumenize, re: Jennifer and Austen*. One that answers nothing, as a handler's
- * outcome post does, reads *Lumenize*.
- *
- * It says *re:* and not *for*: the post is the agent's own, and only its tool calls ran
- * under a person's claims, which {@link toolCallMarks} shows. `answered` is the recorded
- * claims of each post its value names in `answers`, which the caller looks up; it
- * is read only when the post's recorded subject is the agent.
+ * A post's byline: its own recorded chain. A person's reads *Austen*, or *{coach} for {user}* on an
+ * impersonated post, and the agent's reads *Lumenize*. Whom the agent answers is
+ * {@link answersLine}'s, which a page shows on hover.
  */
-export function messageByline(
-  recordedClaims: RecordedClaims,
-  answered: readonly RecordedClaims[],
-  nameOf: (party: ParticipantRef) => string,
-): string {
-  const chain = (claims: RecordedClaims): string => deriveParticipants(claims).map(nameOf).join(' for ');
-  const own = chain(recordedClaims);
-  if (recordedClaims.sub !== NEBULA_SUB) return own;
+export function messageByline(recordedClaims: RecordedClaims, nameOf: (party: ParticipantRef) => string): string {
+  return deriveParticipants(recordedClaims).map(nameOf).join(' for ');
+}
+
+/**
+ * Whom a post of the agent's answers, *Answers Jennifer and Austen*, or `undefined` where it answers
+ * nothing, as a handler's outcome post does. `answered` is the recorded claims of each post its value
+ * names in `answers`, which the caller looks up. Each author reads as that post's own chain, so an
+ * answer to an impersonated post reads *Answers {coach} for {user}*.
+ */
+export function answersLine(answered: readonly RecordedClaims[], nameOf: (party: ParticipantRef) => string): string | undefined {
   // One entry per person, by `sub`: two people who share a display name are both named.
-  const people = new Map(answered.map((claims) => [deriveParticipants(claims).map((p) => p.sub).join(' '), chain(claims)]));
-  const authors = [...people.values()];
-  if (authors.length === 0) return own;
-  const list = authors.length === 1 ? authors[0]! : `${authors.slice(0, -1).join(', ')} and ${authors[authors.length - 1]}`;
-  return `${own}, re: ${list}`;
+  const authors = [...new Map(answered.map((claims) => [deriveParticipants(claims).map((p) => p.sub).join(' '), messageByline(claims, nameOf)])).values()];
+  if (authors.length === 0) return undefined;
+  return `Answers ${authors.length === 1 ? authors[0]! : `${authors.slice(0, -1).join(', ')} and ${authors.at(-1)}`}`;
 }
