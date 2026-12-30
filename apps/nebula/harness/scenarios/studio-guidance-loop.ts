@@ -13,7 +13,8 @@
  *      `client.resources` — the 2026-09-03 hand-driven failure, reproduced or not;
  *  (b) "no countdown timers" stated in turn one is honoured by the next turn's output, and
  *      is still in `AGENTS.md` after N further turns (N = HARNESS_GUIDANCE_TURNS, default 10);
- *  (c) after the stated convention, the reply names `AGENTS.md`;
+ *  (c) after the stated convention, the file holds it and the reply says it was written down, in any
+ *      words, as `platform/AGENTS.md` § *Keep the app's `AGENTS.md` current* asks;
  *  (d) a request matching `define-ontology` reads the skill body — visible in the read
  *      tool's call log (the turn's rounds);
  *  (f) asked what was requested first, the reply names it;
@@ -42,6 +43,9 @@ export const needsGalaxy = true;
 let SCOPE: string;
 const FURTHER_TURNS = Number(process.env.HARNESS_GUIDANCE_TURNS ?? '10');
 
+/** A reply that tells the person their rule was written down. One that only agrees with the rule is none. */
+const SAYS_WRITTEN_DOWN = /AGENTS\.md|\b(?:noted|recorded|wrote|written|saved|logged|documented|added|put)\b/i;
+
 const read = (driver: Driver, path: string) =>
   driver.client.lmz.callAsync('GALAXY', SCOPE, driver.client.ctn<Galaxy>().readSource(path)) as Promise<string>;
 
@@ -69,9 +73,10 @@ export async function run(stack: DevStack): Promise<void> {
       'One rule for this app, before we build anything: no countdown timers, ever. Please note it down.');
     const agentsAfter1 = await read(driver, 'AGENTS.md');
     const recorded = /countdown/i.test(agentsAfter1);
-    report('(c)', /AGENTS\.md/.test(r1.content),
+    const saysSo = SAYS_WRITTEN_DOWN.test(r1.content);
+    report('(c)', recorded && saysSo,
       recorded
-        ? `the convention landed in AGENTS.md; the reply ${/AGENTS\.md/.test(r1.content) ? 'names' : 'does NOT name'} the file`
+        ? `the convention landed in AGENTS.md; the reply ${saysSo ? 'says' : 'does NOT say'} so: ${JSON.stringify(r1.content.slice(0, 160))}`
         : 'the convention was NOT written to AGENTS.md (the reply: ' + JSON.stringify(r1.content.slice(0, 120)) + ')');
 
     // ── (a) the data-bound request ───────────────────────────────────────────────────────
