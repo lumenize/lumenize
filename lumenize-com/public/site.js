@@ -1,14 +1,12 @@
-// Studio's tabs: each shows the app as one person sees it.
+// Studio's tabs: each shows a picture of the app as one person sees it.
 const byId = (id) => document.getElementById(id);
 const people = ['me', 'betty', 'charlie'];
-const host = 'dev.month-end.danas-apps.lumenize.dev';
 const show = (who) => {
   for (const person of people) {
     byId('t-' + person).setAttribute('aria-selected', String(person === who));
     byId('v-' + person).hidden = person !== who;
   }
   byId('hint').hidden = who === 'charlie';
-  byId('host').textContent = who === 'me' ? host : who + '--' + host;
 };
 for (const person of people) byId('t-' + person).addEventListener('click', () => show(person));
 

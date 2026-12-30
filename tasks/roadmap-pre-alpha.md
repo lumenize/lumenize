@@ -25,7 +25,7 @@
 |---|---|---|---|---|
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
-| RM434 | **Studio and the apps it builds look good** — Studio's own look is built, and a first build now gives an app a look. What is left is the chat that every app carries. The site shows illustrations until both are fit to show | § *RM434: Studio and the apps it builds look good* | None: its section is the spec | deploy |
+| RM434 | **Studio and the apps it builds look good** — Studio's own look is built, and a first build now gives an app a look. What is left is the chat that every app carries. The site has shown real captures of both since 2026-12-29 | § *RM434: Studio and the apps it builds look good* | None: its section is the spec | deploy |
 
 **What is left goes the wipe, RM47, then RM434** (Larry, 2026-12-29). Jennifer starts building about 2027-01-02, and a problem in the wipe would hold up everyone. Of RM434, only the look of an app's chat is left. It changes no stored shape, so an ordinary deploy brings it.
 
@@ -81,7 +81,7 @@ Where each thing that waits is tracked:
 
 **Goal** (Larry, 2026-12-28)**:** Studio looks as good as the illustration of it on [lumenize.com](https://lumenize.com), and an app that Studio builds looks designed on its first build, with nobody asking. Dana asks for a month-end app, and gets a page she would show a client.
 
-**Done when** Larry would put captures of both in place of the illustration. [rm429-lumenize-com-presents-the-product.md](rm429-lumenize-com-presents-the-product.md) § *Launch* waits for that before anyone is sent to the site.
+**Done when** Larry would put captures of both in place of the illustration. He put captures of Studio and a wedding planner's app there on 2026-12-29, so the app's chat is what is left. [rm429-lumenize-com-presents-the-product.md](rm429-lumenize-com-presents-the-product.md) § *Launch* waits for that before anyone is sent to the site.
 
 **What they looked like before.** Studio was beige, with the stock indigo of daisyUI on its buttons and avatars. The wishlist that `first-app-built` had Studio build on 2026-12-28 was black text on white, in the system font. The `style.css` of 13 test builds was still on disk that day. None set a color, and 2 set a typeface.
 

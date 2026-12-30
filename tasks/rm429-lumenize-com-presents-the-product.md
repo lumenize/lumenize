@@ -12,8 +12,8 @@ The items here have IDs others can cite. `G` is a goal, and `Q` is an open quest
 
 **Someone who hears about Lumenize can open lumenize.com, see within a minute what it is and whether it is for them, and ask for an invitation.**
 
-- **G1. The first screen says who it is for and what they get.** Dana runs a bookkeeping practice and has never written code. She can tell from the first screen that the site is talking to her.
-- **G2. The page shows the product working.** Dana sees an app being built in a chat, and can try it as someone else. At first it is an illustration (D5).
+- **G1. The first screen says who it is for and what they get.** Dana plans weddings and has never written code. She can tell from the first screen that the site is talking to her.
+- **G2. The page shows the product working.** Dana sees an app being built in a chat, and can try it as someone else. The pictures are of Studio itself (D13).
 - **G3. The page says why Lumenize, against Lovable and against Bubble and Softr.** She gets one reason she can repeat to a friend. § *What sets Lumenize apart* has the candidates.
 - **G4. Dana asks for an invitation and says what she would build.** Her sentence tells Larry whom to invite next. It is also evidence of demand he can show an investor.
 - **G5. An investor finds the larger argument one click away.** It covers why now, what protects the business, and who is building it.
@@ -120,12 +120,13 @@ The [Manifesto for AI Agency](../docs/vision/manifesto.md), a blog and an FAQ wa
 
 The look is Poster (D5): full fields of the logo's orange, very large type and the swirl cropped large. The [home page mock-up](https://claude.ai/artifact/VwKAbgyaPLgXEHosJvhVjG) shows it, and only Larry can open it.
 
-- **Studio is drawn, and it works.** Dana and Marcus have kept books for 20 years, and they build it together. Dana asks for an app they can sell to other bookkeepers, and it appears beside the chat.
-- **The tabs show who the app is for.** Betty is a bookkeeper who uses Dana's app, and her tab is open first. Charlie is one of Betty's clients, and he sees only his own shop, Harbor Cycles. Dana's own tab, "Me", sits beside them unselected, as in Studio.
-- **Sharing is drawn too.** A visitor shares one of Alice's lists and sees what Bob can then open.
-- **Everyone has a face, and the address bar shows a real kind of address:** `betty--dev.month-end.danas-apps.lumenize.dev`.
-- **It has no caption** (Larry, 2026-12-28). It looks better than the product does today, until captures replace it.
-- **Real captures replace it once they are good enough.** That needs a better-looking Studio and better-looking apps, people with avatars, and a capture taken on `lumenize.dev` and not on localhost.
+- **Studio is shown in real captures (D13).** Dana and Marcus have planned weddings for 20 years. Dana asks for an app they can sell to other planners, and Studio's agent built the one beside the chat, Big Day.
+- **The tabs show who the app is for.** Betty runs Rosebud Weddings and uses Dana's app, and her tab is open first. Charlie is getting married, and sees only their own wedding. Clicking a tab in the picture shows that person's view. On a phone the chat comes first, and then each person's view at a phone's size.
+- **The app carries its customer's name.** Rosebud Weddings is at the top of it, and Big Day is what planners pay for.
+- **A second capture shows the app's agent, Rosie.** Charlie asks what other couples spend on flowers, and Rosie can't see that. Charlie is a real member there. A capture of Dana trying the app as Charlie was too hard to follow (Larry, 2026-12-29).
+- **Sharing is drawn.** A visitor shares one of Alice's lists and sees what Bob can then open.
+- **The captures have no caption** (Larry, 2026-12-28).
+- **They came from a local stack, so the text of the address bar was changed** from `lumenize.localhost:5174` to `lumenize.dev`. The faces are the site's own drawings. RM444 of [roadmap-lumenize-website.md](roadmap-lumenize-website.md) takes them again on `lumenize.dev`.
 
 ## The old pages
 
@@ -141,7 +142,7 @@ The old site is at `legacy.lumenize.com`. Its files are still those of the `lume
 Larry set this order (2026-12-28):
 
 1. The site goes live as it is, with the illustration and with "get paid" advertised. (Done 2026-12-28)
-2. Studio and the apps it builds are made to look better, which is RM434 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). Captures of them then replace the illustration.
+2. Studio and the apps it builds are made to look better, which is RM434 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). Captures of them then replace the illustration. (The captures went live on 2026-12-29. The look of an app's chat is left.)
 3. Larry moves "get paid" to [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). Opening an app to customers is already there. (Done 2026-12-28)
 4. **Nobody is sent to the site until all of that is done.** That means no advertising, no posts and no link from a talk.
 
@@ -160,4 +161,5 @@ Larry set this order (2026-12-28):
 | D10 | The line under the tagline says "get paid" with no "Soon". (Larry, 2026-12-29) | **"Soon" beside it, as Jennifer's review asked:** getting paid will work before a stranger is invited, and Larry explains it to each pre-alpha tester himself. |
 | D11 | There is no FAQ and no blog yet. (Larry, 2026-12-29) | **An FAQ now, from the questions in Jennifer's review:** some of its answers wait on decisions about ownership and price. **A blog post that answers them:** most are FAQ material. |
 | D12 | The site says "alpha" and never "pre-alpha". (Larry, 2026-12-29) | **"Lumenize is in pre-alpha", as it launched:** most readers would not know the word. |
+| D13 | The example is a wedding planner's app, shown in real captures of Studio. This changes D5's illustrations and D7's cast. (Larry, 2026-12-29) | **The bookkeeping app, as it launched:** people in Larry's family who read the page found it confusing, and "papers" most of all. **A drawing of the wedding app:** Studio and the apps it builds now look good enough to show. |
 | D8 | The old Worker keeps its files and takes the address `legacy.lumenize.com`. (2026-12-28; was Q6) | **Publish a copy of the old site from a new Worker:** it adds a second copy to keep and gains nothing until the banner is wanted. **Rebuild the old site from source:** § *Current state* says why that is unreliable. |

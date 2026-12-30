@@ -10,7 +10,7 @@
 
 | | Item | What it waits for |
 |---|---|---|
-| Before anyone is sent to the site | RM444 Real pictures of the product replace the illustration | RM434 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) |
+| Before anyone is sent to the site | RM444 The pictures of Studio are taken again on `lumenize.dev` | RM50 and RM434 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) |
 | | RM445 A page on how an app stays private | Nothing |
 | | RM446 A page of questions and answers | Larry's answers on ownership and price |
 | When Larry asks | RM447 The bigger picture, for an investor | The first investor he wants to send it to |
@@ -19,9 +19,11 @@
 
 **What the product owes the site.** It says "Soon" beside selling an app and connecting to other services. Selling needs RM5 and RM322 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md). Connecting needs RM367 of [roadmap-on-demand.md](roadmap-on-demand.md). When one of them works, its "Soon" comes off.
 
-## RM444: Real pictures of the product replace the illustration
+## RM444: The pictures of Studio are taken again on `lumenize.dev`
 
-**Goal:** the home page shows Studio itself. The capture is taken on `lumenize.dev`, and the people in it have faces.
+**Goal:** the home page shows Studio exactly as a builder meets it. Real pictures replaced the illustration on 2026-12-29. They came from a local stack, so the address in them was changed by hand.
+
+**When:** after the wipe (RM50), and after an app's chat has its new look (RM434), since one picture is of that chat.
 
 ## RM445: A page on how an app stays private
 
