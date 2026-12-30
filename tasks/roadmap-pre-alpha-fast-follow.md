@@ -21,6 +21,7 @@
 | | RM418 The docs say what rides the URL, with RM32 | None: its section is the spec |
 | | RM421 The checks stop reporting known noise | None: its section is the spec |
 | | RM452 Studio's agent sees a picture of the page it built | Needed |
+| | RM453 A person adds someone to an app's chat by email | None: its section is the spec, once its open questions are answered |
 | Jennifer needs them | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
 | | RM24 Anonymous visitors read what anyone may, after RM5 | Pass 1 written: [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) |
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
@@ -465,6 +466,21 @@ All of them lead to the signup page, which says what Lumenize is for ([rm422-sig
 **Also open:** whether a picture is a tool of its own or part of what `build` answers, at which widths, and how many a turn may take, since each one is sent again with every later step of the turn.
 
 **Trigger:** the first invite, with RM19. (Larry, 2026-12-30, from RM434.)
+
+## RM453: A person adds someone to an app's chat by email
+
+**Goal:** the bride starts a chat with her mother, who has never opened the app, by typing her mother's address in *New chat*. Her mother gets an email, and finds the chat when she comes.
+
+**Today only the agent does this.** Asked to, it invites the address and opens a chat with that person (`invite` and `open_chat` in `apps/nebula/src/app-agent.ts`). *New chat* offers only people who are in the workspace already and share something with her (`peopleToOffer` in `packages/resources/src/app-chats.ts`), so for anyone else she has to know to ask the agent.
+
+**What it would do:** *New chat* takes an address beside the names it offers. The invite makes that person a member of the workspace and grants them nothing, as the agent's does. They can then read the chat and nothing else of the app's data.
+
+**Open questions:**
+
+- **An address she isn't offered may be a member's already,** such as the bride of another wedding. The chat could open with them just the same, but the page then tells her that this person is here.
+- **Whether an address can join a chat that is already going.** A chat is known by the people in it, so today another person makes another chat, and the newcomer reads nothing of the old one.
+
+**Trigger:** the first invite. (Larry, 2026-12-30: *"Maybe we should have a way to add someone by email to the chat?"*)
 
 ## RM374: Effort and coaching on a large app
 
