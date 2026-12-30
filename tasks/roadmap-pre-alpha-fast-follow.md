@@ -340,7 +340,8 @@ All of them lead to the signup page, which says what Lumenize is for ([rm422-sig
 **Open:**
 
 - **What counts as having been at work.** Having posted in the app's chat is one candidate, since Studio already knows it.
-- **Where the offer goes.** Home knows a person's memberships and nothing of their work. So Studio's avatar menu may suit a builder better, and it is where [tweaks-from-driving.md](tweaks-from-driving.md) T2 wants "Built with Lumenize".
+- **Where the offer goes.** Home knows a person's memberships and nothing of their work. So Studio's avatar menu may suit a builder better. Larry suggested "Built with Lumenize" there, in place of today's "Lumenize home".
+- **Whether the signup page grows longer.** Larry pictures a page that explains the product and repeats the field for an email at each step.
 
 **Done when:** a new collaborator's first visit to Studio offers nothing, and a later one, after they have worked there, offers "Build your own app".
 

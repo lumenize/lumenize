@@ -8,7 +8,6 @@ Each item is `T1`, `T2`, …, numbered in the order it was raised and never reus
 
 ## The list
 
-- **T2. Move the "Lumenize Studio" to a footnote in the avatar menu.** The menu has said "Lumenize home" since 2026-12-28, and the upper left shows the app. Maybe it should be "Built with Lumenize" instead, with a link. RM422 built the landing page it would lead to: the signup page, which says what Lumenize is for beside the field for an email. Larry pictures a longer page under it later, which explains the product and repeats the field at each step. The link and who sees it are RM425's, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
 - **T3. Lumenize favicon for platform scoped pages.**
 - **T4. Use a very subtle orange from the logo made almost grey as the contrast color on platform pages instead of the purple.** Make sure it's contrast in both light and dark theme mode. Make sure it won't clash with the user-dev's app's own color scheme. Make sure we are using daisyUI themes to do all of this and check both the light and dark modes for the theme for contrast issues, not just for this constrast color but for all UI.
 - **T5. A favicon per scope, which can be the scope's picture.** T1's later half: each scope has its own host now, and the names build gave each account and app a picture.

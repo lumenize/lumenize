@@ -49,7 +49,7 @@ The next sections say what stays, and then the design.
 ## Relationships
 
 - **RM50, the wipe, in [roadmap-pre-alpha.md](roadmap-pre-alpha.md)** follows this, as it follows every row there that is built. Two stored shapes in the Registry change here (C3).
-- **[tweaks-from-driving.md](tweaks-from-driving.md) T2** has its landing page built here (DI24). The "Built with Lumenize" link that leads to it is RM425's.
+- **RM425 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)** has its landing page built here (DI24), and holds the "Built with Lumenize" link that leads to it.
 - **RM425, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md),** follows this. It offers an app of their own to people who came for someone else's, once they have been at work in it.
 - **[tweaks-from-driving.md](tweaks-from-driving.md) T5** shows an account's or app's picture as the browser tab's icon. It reads the pictures the waiting page collects.
 - **RM270, in [roadmap-backlog.md](roadmap-backlog.md)** is built here. A new app's host can answer once and then fail on the next connection, and a browser shows an error with no way past it. DI16 has the rule, and `HostWait` follows it too.
