@@ -530,8 +530,8 @@ watch(cast, (next) => {
  */
 const PREVIEW_WIDTHS = [
   { size: undefined, label: "Desktop", frame: "w-full border-0" },
-  { size: "tablet", label: "Tablet", frame: "w-192 max-w-full self-center border-0 border-x border-base-300" },
-  { size: "phone", label: "Phone", frame: "w-97.5 max-w-full self-center border-0 border-x border-base-300" },
+  { size: "tablet", label: "Tablet", frame: "w-192 max-w-full border-0 border-x border-base-300" },
+  { size: "phone", label: "Phone", frame: "w-97.5 max-w-full border-0 border-x border-base-300" },
 ] as const;
 const previewWidth = computed(() => PREVIEW_WIDTHS.find((w) => w.size === tabsInUrl.value.size) ?? PREVIEW_WIDTHS[0]);
 function selectSize(size: PreviewSize | undefined) {
@@ -1127,9 +1127,11 @@ const confirmingAccount = ref(false);
               </p>
             </div>
             <p v-if="frameNotices[inView]" class="border-b border-base-300 bg-secondary/40 px-4 py-2 text-sm" data-testid="preview-notice">{{ frameNotices[inView] }}</p>
-            <div class="relative flex-1 min-h-0 flex flex-col" :class="{ 'bg-base-200': previewWidth.size }">
-              <iframe v-for="(frame, tab) in loadedFrames" v-show="tab === inView" :key="`${tab}:${frame.key}`"
-                :ref="(el) => setFrameEl(String(tab), el)" :src="frame.url" class="flex-1 bg-base-100" :class="previewWidth.frame"
+            <div class="relative flex-1 min-h-0" :class="{ 'bg-base-200': previewWidth.size }">
+              <!-- Every frame is laid out at the preview's size, one over another, and only the one in view shows.
+                   `v-show` would give the others no width, and the agent measures a page in a tab nobody looks at. -->
+              <iframe v-for="(frame, tab) in loadedFrames" :key="`${tab}:${frame.key}`"
+                :ref="(el) => setFrameEl(String(tab), el)" :src="frame.url" class="absolute inset-0 mx-auto h-full bg-base-100" :class="[previewWidth.frame, tab === inView ? '' : 'invisible']"
                 :title="tab === ME ? 'Preview' : `Preview as ${tab}`" @load="onFrameLoad(String(tab))" />
               <div v-if="agentWorking" class="absolute inset-0 z-10 cursor-progress bg-base-100/50" data-testid="preview-lock"></div>
             </div>

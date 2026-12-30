@@ -27,7 +27,10 @@
  *  2. **A persona's data is made in that persona's tab.** O asks for a deal as Gerry, one the file
  *     does not list, so no earlier turn can have made it. The stored
  *     record of the Deal names Gerry as its subject and O as the actor, and no agent. *Reds if
- *     Studio runs a persona's request in the "me" tab, where the record would name O.*
+ *     Studio runs a persona's request in the "me" tab, where the record would name O.* O's Studio was
+ *     reloaded first, so Gerry's tab opened for that run with nobody looking at it, and its page has the
+ *     size of the page in view. *Reds if a tab out of view is not laid out: a page never in view then
+ *     has no width, and the agent reads 0 as the screen's.*
  *  3. **A collaborator's wipe goes through the agent.** P asks for the test data to be wiped and
  *     says nothing of the cast. Limb 2's Deal is gone, every `run_in_tab` call ran under P's
  *     claims, and O's Studio heard nothing more. *Reds if the reset leaves the Star's rows.*
@@ -336,6 +339,11 @@ export async function run(stack: DevStack): Promise<void> {
     console.error("  ✓ limb 1 — the turn built the cast from O's own tab: Gerry is a member with write on the hook's deals, and P's Studio was asked nothing");
 
     // ── LIMB 2: a persona's data is made in that persona's tab ────────────────────────────────
+    // A reloaded Studio holds the frame of the tab in view alone, so the run opens Gerry's out of view.
+    await o.page.reload({ waitUntil: 'domcontentloaded' });
+    await o.page.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 60_000 });
+    assert.ok(await until(60_000, async () => (await readFrame(o.page, 'me'))?.sub !== undefined), "O's own page never came back after the reload");
+    assert.equal(await o.page.locator('iframe[title="Preview as gerry"]').count(), 0, 'the control: no frame of Gerry\'s until the run asks for one');
     const made = await ask(`As gerry, add a Deal titled "${DEAL_TITLE}" at stage lead under deals. Change no code.`);
     record('turn 2', made);
     assert.ok(sentOf(made).every((tc) => tc.claims?.sub === oToken.sub), `every run_in_tab call sent to a tab must run under O's claims: ${describe(made)}`);
@@ -358,6 +366,10 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(deal.recordedClaims.act?.sub, oToken.sub, "the Deal's record must name O, who opened Gerry's tab, as the actor");
     assert.equal(deal.recordedClaims.act?.act, undefined, 'no agent stands behind a write a tab made');
     assert.deepEqual(await heard(p.page), [], "P's Studio must still have been asked to run nothing");
+    const size = async (tab: string) => (await askTab(o.page, tab, 'return [innerWidth, innerHeight];')).value as number[];
+    const inView = await size('me');
+    assert.ok(inView.every((n) => n > 300), `the control: the page in view has a size: ${inView}`);
+    assert.deepEqual(await size('gerry'), inView, "Gerry's page, never in view, must have the size of the one in view");
     console.error("  ✓ limb 2 — the turn made Gerry's Deal in Gerry's tab: its record names Gerry, with O as actor and no agent");
 
     // ── LIMB 3: a collaborator's wipe goes through the agent, which builds the cast again ─────

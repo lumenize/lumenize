@@ -316,9 +316,9 @@ export async function run(stack: DevStack): Promise<void> {
     console.error("  ✓ limb 5b — Gerry's tab handed back the Error his page threw, tagged gerry, and Sally's log lacks it");
 
     // ── LIMB 6: the URL is the strip ──────────────────────────────────────────────────────────
-    // Every opened tab keeps its frame in the page, and `v-show` draws only the one in view.
+    // Every opened tab keeps its frame in the page, and only the one in view shows.
     const frames = o.page.locator('iframe[title^="Preview"]');
-    const drawn = await frames.evaluateAll((els) => els.filter((el) => el.checkVisibility()).map((el) => el.getAttribute('title')));
+    const drawn = await frames.evaluateAll((els) => els.filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => el.getAttribute('title')));
     assert.ok(await frames.count() >= 3, `Me's, Gerry's and Sally's frames must all stay in the page: ${await frames.count()}`);
     assert.deepEqual(drawn, ['Preview as sally'], 'only the frame of the tab in view must be drawn');
     const inStrip = await o.page.getByTestId('preview-tabs').getByRole('button').evaluateAll((all) => all.map((one) => one.getAttribute('data-testid')));
