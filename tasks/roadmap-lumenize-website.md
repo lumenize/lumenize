@@ -21,7 +21,7 @@
 
 ## RM444: The pictures of Studio are taken again on `lumenize.dev`
 
-**Goal:** the home page shows Studio exactly as a builder meets it. Real pictures replaced the illustration on 2026-12-29. They came from a local stack, so the address in them was changed by hand.
+**Goal:** the home page shows Studio exactly as a builder meets it. Real pictures replaced the illustration on 2026-12-29. They came from a local stack, so the address in them was changed by hand. The words in Studio's chat were written for the site and stay that way (D14 of [rm429-lumenize-com-presents-the-product.md](rm429-lumenize-com-presents-the-product.md)).
 
 **When:** after the wipe (RM50), and after an app's chat has its new look (RM434), since one picture is of that chat.
 

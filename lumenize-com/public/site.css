@@ -113,8 +113,8 @@ html{scroll-padding-top:20px}
 .tabs button>*{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .tabs button:focus-visible{outline-offset:-3px}
 #t-me{left:32.67%;width:6.72%}
-#t-betty{left:39.37%;width:9.7%}
-#t-charlie{left:48.94%;width:10.64%}
+#t-betty{left:39.37%;width:8.03%}
+#t-charlie{left:47.27%;width:8.98%}
 .hint{position:absolute;left:60.5%;top:1.2%;height:4.9%;display:flex;align-items:center;font-size:15px;font-weight:650;color:#8a4304}
 .hint:before{content:'←';margin-right:6px}
 .ask{margin-top:clamp(48px,6vw,84px)}
