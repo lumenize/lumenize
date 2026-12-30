@@ -69,14 +69,18 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 3: exactly the session probes, nothing else ───────────────────────────────────────
     await captureArtifacts(inst, 'studio-signed-out-landing-login');
+    // Studio leaves for the login as soon as its refresh answers, which can cut off its typeface as it
+    // downloads. That is an abort, sent by the page that was left. A font that is refused still counts.
+    const counted = inst.failedRequests.filter((r) => !(r.errorText === 'net::ERR_ABORTED'
+      && new URL(r.url).host === 'fonts.gstatic.com' && r.sentFrom && new URL(r.sentFrom).origin !== vite.viteBaseUrl));
     assert.deepEqual(
-      inst.failedRequests,
+      counted,
       [
         { url: `${vite.viteBaseUrl}/auth/home-summary`, status: 401, method: 'POST' },
         { url: `${vite.viteBaseUrl}/auth/refresh-token`, status: 401, method: 'POST' },
         { url: `${vite.viteBaseUrl}/auth/pending-membership`, status: 401, method: 'POST' },
       ],
-      `expected exactly the three session probes' 401s, got ${JSON.stringify(inst.failedRequests)}`,
+      `expected exactly the three session probes' 401s, got ${JSON.stringify(counted)}`,
     );
     assert.ok(inst.consoleErrors.length === 3 && inst.consoleErrors.every((l) => CONSOLE_401.test(l)),
       `expected only the browser's line for each 401, got ${JSON.stringify(inst.consoleErrors)}`);
