@@ -478,6 +478,8 @@ All of them lead to the signup page, which says what Lumenize is for ([rm422-sig
 **Open questions:**
 
 - **An address she isn't offered may be a member's already,** such as the bride of another wedding. The chat could open with them just the same, but the page then tells her that this person is here.
+  - **[ADR-008](../docs/adr/008-full-org-tree-visibility.md) does not settle it** (Larry, 2026-12-30). It opens the whole orgTree to every member, and it was written for an enterprise, where everyone works for one company and starts with some trust in each other. A solopreneur's customers may be strangers to one another, as two brides with one planner are.
+  - **So who may see whom may need to be a setting** (Larry, the same day). A setting that hides people has to cover more than this list. Every member's page is sent the whole orgTree, with who holds each grant. Any member may also invite an address to the workspace, and the answer says when it is a member's already.
 - **Whether an address can join a chat that is already going.** A chat is known by the people in it, so today another person makes another chat, and the newcomer reads nothing of the old one.
 
 **Trigger:** the first invite. (Larry, 2026-12-30: *"Maybe we should have a way to add someone by email to the chat?"*)
