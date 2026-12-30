@@ -27,7 +27,7 @@ what the site may say and why. Read both before an edit. This file is what gets 
 ## After a deploy
 
 - **The live site MUST be checked in a browser** at a phone's, a tablet's and a desktop's width: each
-  picture loads, each tab works, and nothing scrolls sideways.
+  picture loads, each tab works, and nothing scrolls sideways. `node lumenize-com/check-live.mjs` does it.
 - **The files served MUST be compared with the files here, until they match several times in a row.** For
   about a minute after a deploy, Cloudflare answers with the old and the new version in turn.
 - **An error about an inline script is expected.** Cloudflare adds a bot check to every page, and the
