@@ -18,6 +18,8 @@
  *  5. **Sam's page lists that chat by Sally's name, with none of what she posted in her own.**
  *  6. **Sally asks `@agent` there for five dinners, and Sam's page shows none of the words** until the
  *     reply is stored. *Reds if the Star sends the words to a chat of two.*
+ *  6b. **Typing `@` offers her the agent and Sam,** and Enter writes the tag and posts nothing. *Reds if
+ *     the chat hands its box no people.*
  *  7. **A reload shows the chat that was open, and so does its address when Sam opens it.** *Reds if
  *     the component keeps the open chat to itself.*
  *  8. **Jennifer renames the agent, and Sally's open page shows the new name.** *Reds if the page
@@ -206,6 +208,21 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(lines.length > 0, 'his page must say that the agent is at work');
       for (const line of lines) assert.match(line, OUR_LINE, 'a line of ours');
       assert.deepEqual(during.filter(({ words }) => words !== undefined), [], 'words of the reply on Sam\'s page before it is stored');
+    });
+
+    await limb('limb 6b — typing @ offers the agent and Sam, and Enter writes the tag', async () => {
+      const count = await posts(sally).count();
+      await box(sally).pressSequentially('@');
+      const choices = sally.getByTestId('tag-choice');
+      await until(() => choices.count(), (n) => n === 2, 'the two to tag');
+      assert.deepEqual((await choices.locator('.font-semibold').allTextContents()).filter((name) => name.length > 1), ['Basil', 'Sam'], 'who the menu names');
+      await sally.screenshot({ path: resolve(shots, 'tag-menu.png') });
+      await box(sally).pressSequentially('s');
+      await until(() => choices.count(), (n) => n === 1, 'the menu narrowed to Sam');
+      await box(sally).press('Enter');
+      await until(() => box(sally).inputValue(), (text) => text === '@Sam ', 'the tag in the box');
+      assert.equal(await posts(sally).count(), count, 'the Enter that picks must post nothing');
+      await box(sally).fill('');
     });
 
     await limb('limb 7 — a reload shows the same chat, and so does its address when Sam opens it', async () => {

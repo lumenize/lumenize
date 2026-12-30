@@ -12,17 +12,24 @@
  * hold, shows why, and nothing is sent until it is removed. Enter sends and Shift+Enter adds a line. The default slot is
  * the send button's content.
  *
+ * With `people`, typing `@` opens a menu of them above the box, which what is typed after it narrows.
+ * Enter, Tab or a click writes the tag of the one marked, the arrow keys move the mark, and Escape
+ * closes the menu.
+ *
  * A send leaves focus in the text box, and so does a `disabled` the page sets while it writes the
  * post: the box is then read-only, since a browser takes focus from a disabled one.
  *
  * It needs the page's store, which `createLumenizeUi` provides, as `FileImage` does, and is written
  * `<script setup>` with no `vapor` so each app's build compiles it as it compiles its own components.
  */
-import { computed, inject, nextTick, reactive, ref } from 'vue';
+import { computed, inject, nextTick, reactive, ref, useId, watch } from 'vue';
 import { MAX_FILE_BYTES, clientOf, type _File } from '@lumenize/resources/frontend';
+import ProfilePicture from './ProfilePicture.vue';
+import type { Shown } from './chat-people';
 import { LUMENIZE_STORE } from './store-key';
+import { openTag, tagTextOf, whoToOffer } from './tag-menu';
 
-const props = defineProps<{ nodeId: string | (() => Promise<string>); placeholder?: string; disabled?: boolean }>();
+const props = defineProps<{ nodeId: string | (() => Promise<string>); placeholder?: string; disabled?: boolean; people?: Shown[] }>();
 const emit = defineEmits<{ send: [message: { text: string; attachments: _File[] }] }>();
 
 const store = inject(LUMENIZE_STORE, undefined);
@@ -53,6 +60,58 @@ const locked = computed(() => props.disabled || sending.value);
 const uploading = computed(() => chips.value.some((c) => c.uploading));
 const canSend = computed(() => !locked.value && !chips.value.some((c) => c.error)
   && (draft.value.trim() !== '' || chips.value.length > 0));
+
+// ─── The menu of people to tag ──────────────────────────────────────────────
+/** Where the caret is while the box has focus, and `undefined` without it, which closes the menu. */
+const caret = ref<number>();
+const noteCaret = (): void => {
+  const { selectionStart, selectionEnd } = box.value!;
+  caret.value = selectionStart === selectionEnd ? selectionStart : undefined;
+};
+const tag = computed(() => (props.people?.length && !locked.value && caret.value !== undefined ? openTag(draft.value, caret.value) : undefined));
+/** Where the `@` is whose menu Escape closed. It stays closed for that one. */
+const closedAt = ref<number>();
+const offered = computed(() => (tag.value && tag.value.at !== closedAt.value ? whoToOffer(tag.value.typed, props.people!) : []));
+const marked = ref(0);
+watch(tag, (now, before) => {
+  if (now?.at === before?.at && now?.typed === before?.typed) return;
+  marked.value = 0;
+  if (!now) closedAt.value = undefined;
+});
+const menuId = useId();
+const menu = ref<HTMLUListElement | null>(null);
+watch(marked, () => { menu.value?.children[marked.value]?.scrollIntoView({ block: 'nearest' }); }, { flush: 'post' });
+
+async function pick(person: Shown): Promise<void> {
+  const { at } = tag.value!;
+  const after = draft.value.slice(caret.value);
+  const written = `@${tagTextOf(person, props.people!)}${/^\s/.test(after) ? '' : ' '}`;
+  draft.value = `${draft.value.slice(0, at)}${written}${after}`;
+  await nextTick();
+  box.value!.focus();
+  box.value!.setSelectionRange(at + written.length, at + written.length);
+  noteCaret();
+}
+
+/** Enter sends, unless the menu is open, which takes a few keys while it is. Any other key goes to the box. */
+function onKey(event: KeyboardEvent): void {
+  if (event.isComposing || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+  const { length } = offered.value;
+  if (length === 0) {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    void send();
+    return;
+  }
+  switch (event.key) {
+    case 'ArrowDown': marked.value = (marked.value + 1) % length; break;
+    case 'ArrowUp': marked.value = (marked.value + length - 1) % length; break;
+    case 'Enter': case 'Tab': void pick(offered.value[marked.value]!); break;
+    case 'Escape': closedAt.value = tag.value!.at; break;
+    default: return;
+  }
+  event.preventDefault();
+}
 
 function add(list: FileList | null | undefined): void {
   if (locked.value) return;
@@ -116,7 +175,7 @@ async function send(): Promise<void> {
 </script>
 
 <template>
-  <form class="flex flex-col gap-2" @submit.prevent="send" @dragover.prevent @drop.prevent="add($event.dataTransfer?.files)">
+  <form class="relative flex flex-col gap-2" @submit.prevent="send" @dragover.prevent @drop.prevent="add($event.dataTransfer?.files)">
     <ul v-if="chips.length" ref="chipList" class="flex flex-wrap gap-2" data-testid="attachment-chips">
       <li
         v-for="chip in chips"
@@ -131,6 +190,19 @@ async function send(): Promise<void> {
         <button type="button" class="btn btn-ghost btn-xs" :aria-label="`Remove ${chip.name}`" :disabled="locked" @click="remove(chip)">×</button>
       </li>
     </ul>
+    <ul
+      v-if="offered.length" :id="menuId" ref="menu" role="listbox" aria-label="People to tag" data-testid="tag-menu"
+      class="menu absolute inset-x-0 bottom-full z-20 mb-1 max-h-60 w-full flex-nowrap overflow-y-auto rounded-box border border-base-300 bg-base-100 shadow-sm"
+    >
+      <!-- `mousedown.prevent` leaves focus in the text box, whose loss would close the menu ahead of the click. -->
+      <li v-for="(person, i) in offered" :id="`${menuId}-${i}`" :key="i" role="option" :aria-selected="i === marked" data-testid="tag-choice" @mousedown.prevent @click="pick(person)" @mousemove="marked = i">
+        <div :class="['flex items-center gap-2', { 'menu-active': i === marked }]">
+          <ProfilePicture :shown="person" small />
+          <span class="font-semibold">{{ person.name }}</span>
+          <span v-if="person.fullName && person.fullName !== person.name" class="truncate opacity-70">{{ person.fullName }}</span>
+        </div>
+      </li>
+    </ul>
     <!-- One box around the buttons and the text, so it reads as a single control. -->
     <div class="flex items-end gap-1 rounded-box border border-base-300 bg-base-100 p-1.5 focus-within:outline-2 focus-within:outline-primary">
       <button type="button" class="btn btn-ghost btn-square text-lg" aria-label="Add files" data-testid="attach-button" :disabled="locked" @click="picker?.click()">+</button>
@@ -138,12 +210,20 @@ async function send(): Promise<void> {
       <textarea
         ref="box"
         v-model="draft"
-        class="max-h-40 min-w-0 flex-1 resize-none self-center bg-transparent px-1 py-1.5 outline-none field-sizing-content"
+        class="max-h-40 min-w-0 flex-1 resize-none self-center bg-transparent px-1 py-1.5 outline-none field-sizing-content placeholder:text-base-content/70"
         rows="1"
         aria-label="Message"
         :placeholder="placeholder"
         :readonly="locked"
-        @keydown.enter.exact.prevent="send"
+        :aria-autocomplete="people?.length ? 'list' : undefined"
+        :aria-controls="offered.length ? menuId : undefined"
+        :aria-activedescendant="offered.length ? `${menuId}-${marked}` : undefined"
+        @keydown="onKey"
+        @input="noteCaret"
+        @keyup="noteCaret"
+        @click="noteCaret"
+        @focus="noteCaret"
+        @blur="caret = undefined"
         @paste="onPaste"
       ></textarea>
       <button class="btn btn-primary" data-testid="send-button" :disabled="!canSend" :aria-busy="uploading || sending">

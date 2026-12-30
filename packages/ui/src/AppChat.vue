@@ -11,7 +11,7 @@
 import { computed, inject, reactive, ref, watch } from 'vue';
 import {
   AGENT_SETTINGS_ID, answeredPosts, buildOrgTreeView, byMoment, clientOf, deriveParticipants, everyoneIn, openingLineOf,
-  postsOf,
+  displayNameOf, postsOf,
   type GrantedPerson, type OrgNodes, type StoreEntry, type _File,
 } from '@lumenize/resources/frontend';
 import type { TurnLine as Line } from '@lumenize/resources/turn-liveness';
@@ -64,6 +64,8 @@ const othersIn = ({ people }: Chat): GrantedPerson[] => people.filter(({ sub }) 
 const listed = computed((): Chat[] => [own, ...[...chats.value.values()]
   .filter((one) => one.people.some(({ sub }) => sub === me.sub) && othersIn(one).length > 0)
   .sort((a, b) => b.validFrom.localeCompare(a.validFrom))]);
+/** Whom a post in this chat may tag: its agent, and everyone else in it who has given a name. */
+const toTag = (one: Chat) => [...(agentShown.value.name ? [agentShown.value] : []), ...othersIn(one).filter(({ profileId }) => displayNameOf(store, profileId)).map((person) => shownOf(store, person))];
 const nameOf = (one: Chat): string =>
   one.label ?? (othersIn(one).map((person) => shownOf(store, person).name).join(', ') || agentShown.value.name);
 
@@ -229,9 +231,9 @@ const opening = computed(() => chat.value?.people.length === 1 && settings.value
                 :face="shownOf(store, deriveParticipants(recordedClaims)[0]!)"
                 :byline="deriveParticipants(recordedClaims).map((party) => shownOf(store, party).name).join(' for ')"
                 :mine="recordedClaims.sub === me.sub" :content="value.content" :version="{ id, validFrom }" :attachments="value.attachments"
+                :read-by="turn?.read.includes(id) ? agentShown.name : undefined"
                 data-testid="chat-post" :data-post="id"
               />
-                :read-by="turn?.read.includes(id) ? agentShown.name : undefined"
               <div v-for="one in onItsWay" :key="one.id" data-testid="post-on-its-way">
                 <ChatPost :face="shownOf(store, me)" :byline="shownOf(store, me).name" mine :content="one.content" :class="{ 'opacity-60': !one.error }" />
                 <p v-if="one.error" class="flex items-center justify-end gap-2 text-sm text-error" role="alert">
@@ -249,7 +251,7 @@ const opening = computed(() => chat.value?.people.length === 1 && settings.value
         <!-- Outside the branches above, since a chat that can't be read would take every other's box away. -->
         <MessageInput
           v-for="one in shownSoFar" v-show="one.key === chatKey && treeRead && !query?.readError" :key="one.key"
-          :node-id="() => nodeFor(one)" placeholder="Write a message" @send="send(one, $event)"
+          :node-id="() => nodeFor(one)" :people="toTag(one)" placeholder="Write a message" @send="send(one, $event)"
         />
       </div>
     </div>

@@ -146,13 +146,22 @@ const transcriptText = computed(() => {
 /** The id of my last post that the agent is sure to answer — "thinking" until a reply of its links back
  *  to it. In a chat that people share, it may leave a post alone, and then only its stream says it is at work. */
 const lastPostedId = ref<string | null>(null);
-/** Whether the agent answers every post here, as it does while one person is in the chat. False until
- *  this page holds the posts and the orgTree that say so. */
-const answersEveryPost = computed(() => {
+/** Everyone in the chat, or `undefined` until this page holds the posts and the orgTree that say who is. */
+const people = computed(() => {
   const nodes = held<OrgNodeValue>("_OrgNode");
-  if (!chatThread.value?.ids || !nodes?.[MESSAGES_NODE_ID]?.value) return false;
+  if (!chatThread.value?.ids || !nodes?.[MESSAGES_NODE_ID]?.value) return undefined;
   const claims = messageIds.value.flatMap((id) => posts.value?.[id]?.meta?.recordedClaims ?? []);
-  return peopleInStudio((id) => nodes[id]?.value, claims).length <= 1;
+  return peopleInStudio((id) => nodes[id]?.value, claims);
+});
+/** Whether the agent answers every post here, as it does while one person is in the chat. */
+const answersEveryPost = computed(() => people.value !== undefined && people.value.length <= 1);
+/** Whom a post here may tag: Lumenize, and everyone else in the chat who has given a name. */
+const toTag = computed<Shown[]>(() => {
+  const { store, client } = nebula.value ?? {};
+  if (!store || !client) return [];
+  const { sub: mySub, profileId: myProfile } = client.claims;
+  const others = (people.value ?? []).filter(({ sub, profileId }) => sub !== mySub && profileId !== myProfile && displayNameOf(store, profileId));
+  return [lumenize, ...others.map((person) => shownOf({ ...person, kind: "human" }))];
 });
 /** Liveness of the turn this page waits for (`@lumenize/resources/turn-liveness`), my own or another's:
  *  chunks are a hint, the durable reply is truth, `failed` means re-send by hand — nothing retries
@@ -1024,7 +1033,7 @@ const confirmingAccount = ref(false);
 
         <footer class="px-4 pb-4">
           <!-- The composer: Enter sends and Shift+Enter adds a line; `+`, a drop or a paste adds a file. -->
-          <MessageInput :node-id="MESSAGES_NODE_ID" placeholder="Describe a change…" :disabled="busy" @send="send">
+          <MessageInput :node-id="MESSAGES_NODE_ID" :people="toTag" placeholder="Describe a change…" :disabled="busy" @send="send">
             <Loader2 v-if="busy" class="size-4 animate-spin" /><ArrowUp v-else class="size-5" />
           </MessageInput>
         </footer>

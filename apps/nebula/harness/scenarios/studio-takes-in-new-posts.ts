@@ -18,12 +18,16 @@
  *     posts. `cast-from-a-tab` holds the same across a turn's runs.
  *  5. **Her post says "Read by Lumenize" once the turn has taken it in**, and no post does once the reply
  *     is there. Mutation: name only the posts the turn began with → hers never says so.
+ *  6. **Typing `@` offers Austen everyone else in the chat**, and Enter writes the tag in her box and posts
+ *     nothing. Mutation: hand the box no people → no menu opens.
  *
  * Recorded, never gated, since the model chooses: whether a call for Austen's file names her post, and
  * whether the reply says what was done for each of them. Then Jennifer asks for one more thing and
  * posts "Sure" late in that turn, and the run records what the agent made of it.
  */
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import { MESSAGES_NODE_ID, roundsOf } from '@lumenize/nebula/client';
 import { postsOf } from '@lumenize/resources/client';
@@ -31,7 +35,7 @@ import type { StoredRound } from '../../src/model-reply';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
-import { bootStudioVite, launchChromium } from '../lib/browser';
+import { ARTIFACTS_DIR, bootStudioVite, launchChromium } from '../lib/browser';
 import { scenarioApp } from '../lib/kept-apps';
 import { threadOf, waitForPost, waitForReply } from '../lib/replies';
 import { requireOneTurnOn, secondsOf, signInToStudio, turnLineNow, turnLinesUntil } from '../lib/studio-chat';
@@ -129,6 +133,23 @@ export async function run(stack: DevStack): Promise<void> {
     assert.deepEqual(marked, ['Read by Lumenize', 'Read by Lumenize'], "both posts must be marked once the turn has taken Austen's in");
     await until(() => marks.count(), (n) => n === 0, 'the marks gone with the reply', 10_000);
     console.error('  ✓ limb 5 — both posts said that Lumenize had read them, until the reply came');
+
+    // ── LIMB 6: the menu of people to tag ──
+    await jennifer.client.patchMyProfile({ nickname: 'Jennifer', name: 'Jennifer Baker' });
+    await composer.pressSequentially('@');
+    const choices = page.getByTestId('tag-choice');
+    await until(async () => (await choices.allInnerTexts()).map((text) => text.split('\n').filter((line) => line.length > 1)),
+      (all) => JSON.stringify(all) === JSON.stringify([['Lumenize'], ['Jennifer', 'Jennifer Baker']]), 'the menu of Lumenize and Jennifer', 15_000);
+    mkdirSync(resolve(ARTIFACTS_DIR, 'tag-menu'), { recursive: true });
+    await page.screenshot({ path: resolve(ARTIFACTS_DIR, 'tag-menu', 'studio.png') });
+    await composer.pressSequentially('jen');
+    await until(() => choices.count(), (n) => n === 1, 'the menu narrowed to Jennifer', 5_000);
+    const posted = await page.getByTestId('chat-post').count();
+    await composer.press('Enter');
+    await until(() => composer.inputValue(), (text) => text === '@Jennifer ', 'the tag in the box', 5_000);
+    assert.equal(await page.getByTestId('chat-post').count(), posted, 'the Enter that picks must post nothing');
+    await composer.fill('');
+    console.error('  ✓ limb 6 — typing @ offered Lumenize and Jennifer, and Enter wrote the tag');
 
     // ── Recorded, never gated: what the model made of two people's posts ──
     const forAusten = ran.filter(({ messageSnapshot }) => messageSnapshot?.id === a1).map(({ name, args }) => `${name} ${String((args as { path?: string }).path ?? '')}`);

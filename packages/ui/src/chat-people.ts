@@ -48,12 +48,14 @@ export function chatsIn(tree: OrgTreeView): Map<string, StoredChat> {
  * has not come yet, and one that has not answered shows nothing for a moment.
  */
 export function shownOf(store: NebulaStore, { sub, profileId }: GrantedPerson): Shown {
-  const entry = profileId ? store.lmz.profiles[profileId] as { value?: { picture?: string } } | undefined : undefined;
+  const entry = profileId ? store.lmz.profiles[profileId] as { value?: { picture?: string; name?: string } } | undefined : undefined;
   const known = picturePath(entry?.value?.picture);
   const agent = isAgentSub(sub);
+  const shown = displayNameOf(store, profileId);
+  const fullName = entry?.value?.name;
   return {
-    name: displayNameOf(store, profileId) ?? (!profileId ? 'Someone' : !entry?.value ? '' : agent ? NEW_AGENT_NAME : 'Invited'),
-    agent, ...(known ? { picture: known } : {}),
+    name: shown ?? (!profileId ? 'Someone' : !entry?.value ? '' : agent ? NEW_AGENT_NAME : 'Invited'),
+    agent, ...(known ? { picture: known } : {}), ...(fullName && fullName !== shown ? { fullName } : {}),
   };
 }
 
