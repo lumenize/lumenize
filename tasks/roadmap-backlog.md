@@ -1081,15 +1081,6 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
   - **The app's agent needs it too.** Its queries use `$contains`, which is case-sensitive and cannot look inside an array, so it cannot find an ingredient. Until this is built, do not tell user-developers that asking the agent is another way to search for a word.
   - **Not measured:** anything deployed, a page that uses it, the check of what the asking person may read, and results that stay current as others save.
   - **Trigger:** an app whose first result is too slow for its people, an app well past 5,000 entries, or an agent that has to find a word in its app's records.
-- [ ] **RM450. Studio's agent puts the customer's name at the top of an app, and not the app's (Larry, 2026-12-29).** Big Day is what Dana sells. A couple who opens it hired Rosebud Weddings, so that is the name they should see. Asked for an app to sell to wedding planners, Studio's agent put "Big Day" there until Dana objected.
-  - **The platform already holds the name.** A workspace's `_About` has one, and a page reads it at `store.resources._About[ABOUT_ID]`. Told to show "the name of the planner's workspace", the agent did not find that, and used the label of an orgTree node.
-  - **The docs teach the wrong one.** The only example of `_About` in `website/docs/nebula/coding-your-ui.md` reads the app's name, from `store.at('galaxy')`.
-  - **The fix:** a line in `apps/nebula/platform/AGENTS.md`, and that example changed to show the workspace's name, with the app's name where the workspace has none. An app that one household uses has no customer to name, so the line has to say when it applies.
-  - **Done when** the request that built Big Day gives an app headed by the workspace's name, with nobody asking.
-- [ ] **RM451. Each workspace names the app's agent for itself (Larry, 2026-12-29).** The agent's name and picture are on one Profile for the whole app, so every planner who buys Big Day has an agent called Rosie. Someone who sells an app would want each customer to have its own, as Rosebud Weddings has Rosie. The user-developer's name for the agent would stay as the one a new workspace starts with.
-  - **What it touches:** `Galaxy.setAgentProfile` writes the Profile `agent:<app>`, and every page and every turn reads the name there. The tags that `@` answers to are the app's too, in `_AgentSettings`.
-  - **Open:** where a workspace keeps its choice, and whether it covers the picture and the tags as well as the name.
-  - **Trigger:** the first app with a second customer. No workspace but `.dev` serves an app until RM5.
 
 ## Nebula Studio UI
 

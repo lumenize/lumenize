@@ -38,7 +38,6 @@
 **Cheap before invites, and never a gate.** Each has a backlog row with its reasoning. They are listed here because the chance closes once someone other than Larry reads the output:
 
 - Typed errors from the scope and admin gates, so "it's broken" can be told from "you were refused": [roadmap-backlog.md](roadmap-backlog.md) § *Nebula*, the bare-`Error` row.
-- The name at the top of a built app: [roadmap-backlog.md](roadmap-backlog.md) § *Nebula*, row RM450.
 - `@lumenize/structured-clone`'s error rehydration and its published doc caveat: [roadmap-backlog.md](roadmap-backlog.md) § *Lumenize Mesh*, the `globalThis` row.
 
 **Wanted within about a week, and never a gate** (Larry, 2026-12-28):
