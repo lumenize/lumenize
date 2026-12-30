@@ -13,7 +13,8 @@
 | Before anyone is sent to the site | RM444 The pictures of Studio are taken again on `lumenize.dev` | RM50 and RM434 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) |
 | | RM445 A page on how an app stays private | Nothing |
 | | RM446 A page of questions and answers | Larry's answers on ownership and price |
-| When Larry asks | RM447 The bigger picture, for an investor | The first investor he wants to send it to |
+| When Larry asks | RM454 A push to `pre-alpha` publishes the site | Larry, in the Cloudflare dashboard |
+| | RM447 The bigger picture, for an investor | The first investor he wants to send it to |
 | | RM448 Jennifer is on the About page | Larry's word, and Jennifer's own words and photo |
 | | RM449 Posts | A subject that needs one |
 
@@ -44,6 +45,12 @@
 | What happens if my app is a success? | Not written |
 | Can my customers pay me? | Planned: RM322 of fast-follow |
 | Is my data used to train AI? | [Cloudflare does not train on it](https://developers.cloudflare.com/workers-ai/platform/data-usage/), and it runs the model Studio uses. Our own promise is Larry's to decide |
+
+## RM454: A push to `pre-alpha` publishes the site
+
+**Goal:** Larry approves a change from a cloud session and it goes live, with no Mac involved. A cloud session has no Cloudflare login, so until then someone on the Mac pulls `pre-alpha` and runs `npx wrangler deploy` in `lumenize-com/`. Larry put this off on 2026-12-30.
+
+**How:** connect the `lumenize-com` Worker to the repo with [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/). The production branch is `pre-alpha`, the root directory is `lumenize-com`, and the watch paths limit it to that folder. Its price is not checked. From then on a push is what publishes, so Larry sees a change before it is pushed. `lumenize-com/README.md` and `.claude/rules/lumenize-com.md` then need to say so.
 
 ## RM447: The bigger picture, for an investor
 
