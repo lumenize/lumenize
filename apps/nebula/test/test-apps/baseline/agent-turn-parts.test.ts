@@ -262,7 +262,7 @@ describe('a turn that can\'t finish', { timeout: 60_000 }, () => {
     ['deadline', 'the turn ran past its 1500 ms', {}, [[read('a')], [{ hold: true }, done()]]],
     ['interrupted', 'the model call of round 2 was cut off twice', {}, [[read('a')], [{ hold: true }], [{ hold: true }]], twice],
     ['model-refused', 'the call to the model failed', {}, [[read('a')], [{ status: 400 }]]],
-    ['empty-reply', 'the model replied with no text and no tool call', {}, [[read('a')], []]],
+    ['empty-reply', 'the model replied twice with no text and no tool call', {}, [[read('a')], [], []]],
     ['error', 'our own code failed', {}, [[read('gone')], [done()]]],
   ])('replies with its last words and the line for %s, and logs that once', async (stop, detail, parts, [[first], ...later], during) => {
     const app = await appWithParts(parts);
@@ -272,6 +272,25 @@ describe('a turn that can\'t finish', { timeout: 60_000 }, () => {
     if (during) { await untilHeld(); await during(app); }
     expect(await app.said(post)).toBe(`Let me see.\nStopped by ${stop}: ${detail}.`);
     expect(errorsOfTurns()).toEqual([[`turn failed: ${stop}`, detail]]);
+    app.dispose();
+  });
+});
+
+describe('an empty round', { timeout: 60_000 }, () => {
+  // MUTATIONS: end the turn at the first empty round. Leave its thinking out of what is sent. Count the empty
+  // rounds of the whole turn, and not only the two last. Ask again at the temperature of a first try.
+  it('has the model asked once more, with what it was thinking, and the turn goes on', async () => {
+    const app = await appWithParts();
+    await app.script([{ reasoning: 'I will read a, and then stop.' }], [read('a')], [], [done()]);
+    const post = await app.say('Go.');
+    expect(await app.said(post)).toBe('Done.');
+    const requests = await app.requests() as Array<Array<{ role: string; content: string }>>;
+    expect(requests.length).toBe(4);
+    const last = (n: number) => requests[n]!.at(-1)!;
+    expect(last(1)).toMatchObject({ role: 'user', content: expect.stringContaining('Your last reply was empty') });
+    expect(last(1).content).toContain('which was:\n\nI will read a, and then stop.');
+    expect(last(3).content, 'an empty round with no thinking quotes none').not.toContain('which was');
+    expect(await app.star().temperaturesForTest()).toEqual([0.7, 0.2, 0.7, 0.2]);
     app.dispose();
   });
 });

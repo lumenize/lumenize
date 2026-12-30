@@ -132,7 +132,7 @@ export interface RanCall { name: string; args: any; result?: any; error?: string
 export type StopReason =
   | 'complete'          // a call to a tool that ends a turn ({@link AgentTool.ends})
   | 'no-tool-calls'     // the model replied with text and called no tool
-  | 'empty-reply'       // it did neither
+  | 'empty-reply'       // it did neither, twice in a row
   | 'loop-detected'     // it made the same call again, or wrote the same words
   | 'max-depth'         // the turn took all its rounds
   | 'deadline'          // one run of it took all its time
@@ -310,6 +310,21 @@ const chatKey = (chat: string): string => `chat:${chat}`;
 /** The rounds since the model was last shown a post, the one it was shown it for among them. */
 const sincePost = (rounds: readonly StoredRound[]): readonly StoredRound[] =>
   rounds.slice(Math.max(0, rounds.map(({ posts }) => posts !== undefined).lastIndexOf(true)));
+
+/** Whether the model wrote nothing in a round and called no tool. */
+const isEmpty = ({ text, calls }: StoredRound): boolean => calls.length === 0 && text.trim() === '';
+
+/**
+ * What the model is sent of an empty round: that it was empty, and what it was thinking. Its thinking goes
+ * in the message's own text, since DeepSeek answers as if it had thought nothing where `reasoning_content`
+ * holds the thinking of a round with no call: asked three times each way on 2026-12-30, it went on from its
+ * thinking only from the text. An empty round has held minutes of thinking, a whole app drafted in it.
+ */
+const afterEmpty = ({ reasoning }: StoredRound): string => [
+  'Your last reply was empty: it held no text and no tool call, so nothing was done and nobody read anything.',
+  ...(reasoning?.trim() ? [`Go on from what you had worked out, which was:\n\n${reasoning.trim()}`] : []),
+  'Make your next tool call now. If the work is done, or you need something from the person, reply to them.',
+].join('\n\n');
 
 /** The first call of the last round that has not run, and that round. */
 function nextCall(rounds: readonly RoundAt[]): { at: RoundAt; i: number } | undefined {
@@ -776,7 +791,7 @@ export class AgentTurns<Host> {
 
   /**
    * How the turn ended, if it has. Only its last round can say so, since nothing is asked of the model
-   * after an end. The calls that follow the one that ended it have not run, and never will.
+   * after an end. An empty round ends it only right after another: the model is asked once more first. The calls that follow the one that ended it have not run, and never will.
    */
   #endOf({ rounds }: Run): TurnEnd | undefined {
     const all = rounds.map(({ round }) => round);
@@ -787,8 +802,9 @@ export class AgentTurns<Host> {
       return { stop: 'loop-detected', detail: 'repeated model text' };
     }
     if (last.calls.length === 0) {
-      return words ? { stop: 'no-tool-calls', detail: 'the model replied with no tool call', reply: last.text }
-        : { stop: 'empty-reply', detail: 'the model replied with no text and no tool call' };
+      if (words) return { stop: 'no-tool-calls', detail: 'the model replied with no tool call', reply: last.text };
+      const before = all.at(-2);
+      return before && isEmpty(before) ? { stop: 'empty-reply', detail: 'the model replied twice with no text and no tool call' } : undefined;
     }
     for (const [i, call] of last.calls.entries()) {
       if (!ran(call)) return undefined;
@@ -948,7 +964,9 @@ export class AgentTurns<Host> {
   }
 
   /** What the model is sent of one round, whose calls have all run. `earlier` is each round before it. */
-  async #sentOf({ text, reasoning, calls }: StoredRound, earlier: readonly RoundAt[]): Promise<SentRound> {
+  async #sentOf(round: StoredRound, earlier: readonly RoundAt[]): Promise<SentRound> {
+    if (isEmpty(round)) return { messages: [{ role: 'user', content: afterEmpty(round) }], toFix: true };
+    const { text, reasoning, calls } = round;
     const parsed = calls.map(({ raw }, i) => parseToolCall(raw, i));
     const messages: ChatMessage[] = [
       { role: 'assistant', content: text, ...(reasoning !== undefined ? { reasoning_content: reasoning } : {}), tool_calls: calls.map(({ raw }, i) => sentBack(raw, parsed[i]!)) },
