@@ -26,6 +26,7 @@ Read `.platform/docs/access-control.md` — *Worked example: sharing in a todo-l
    - Under *Building the cast*, numbered steps in plain words: the nodes to create for one person or one record, each under a node the app's code names by its constant in `src/ontology/index.ts`, and which persona is invited onto which node with which permission. The app's own nodes are not steps: the `onNewOntologyVersion` hook makes them (`define-ontology`).
    - A limited share is a grant on a node, so each thing shared on its own needs its own node: one per list, not one per person holding every list. Say so in the steps, as "create a node for the list under `user-sally`".
    - Under *Sample data*, numbered steps in plain words, each naming the persona whose tab makes the record.
+   - Leave a photo out of the sample data, so the page shows what it shows for a record with no photo. A grey block or a plain colored square put in its place looks like a broken picture. Add one only where you draw a real picture of the thing.
 6. **Build the cast and its data,** as the next section says, following the steps you wrote.
 7. **When a later request changes the cast or its steps, apply the change in the same turn.** Invite the new persona, add the grant or make the record from the tabs as you edit the file. Do not leave it for a wipe.
 

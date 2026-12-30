@@ -777,14 +777,23 @@ describe('for-docs runtime examples (real Star)', () => {
     await bf.ready;
     const store = bf.store;
     const scope = effectScope();
-    // @doc coding-your-ui.md § Reading another mesh node: store.at
+    // @doc coding-your-ui.md § Whose name goes at the top
+    const about = computed(() => store.resources._About[ABOUT_ID]?.value);
     const appName = computed(() => store.at('galaxy')._About[ABOUT_ID]?.value?.name);
+    // Nothing until the workspace's entry arrives, so the app's name never shows first where a customer's belongs.
+    const title = computed(() => about.value && (about.value.name || appName.value));
     // @end-doc
-    scope.run(() => effect(() => { void appName.value; }));
-    await vi.waitFor(() => expect(appName.value).toBe('Customer Tracker'));
+    const titles = [];
+    scope.run(() => effect(() => { titles.push(title.value); }));
+    await vi.waitFor(() => expect(title.value).toBe('Customer Tracker'));
     // A rename arrives on the open page.
     expect((await updateName('Deal Desk')).ok).toBe(true);
-    await vi.waitFor(() => expect(appName.value).toBe('Deal Desk'));
+    await vi.waitFor(() => expect(title.value).toBe('Deal Desk'));
+    // Once the workspace has a name of its own, that is what its people read.
+    store.resources._About[ABOUT_ID].value.name = 'Rosebud Weddings';
+    await vi.waitFor(() => expect(title.value).toBe('Rosebud Weddings'));
+    // And nothing shows before the workspace's own entry has arrived.
+    expect(titles[0]).toBeUndefined();
     scope.stop();
     bf.client[Symbol.dispose]();
     founder[Symbol.dispose]();
