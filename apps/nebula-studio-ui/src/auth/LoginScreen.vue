@@ -21,8 +21,7 @@
  * instead when one is waiting. A membership waiting anywhere else is not what they came for.
  */
 import { onMounted, ref } from 'vue';
-import { pageQuery, platformUrl } from '../view-state';
-import { parseHost, deploymentOriginOfPage } from '@lumenize/mesh/client';
+import { hostOf, pageQuery, platformUrl } from '../view-state';
 import { afterAccepting } from './ask-app';
 import { acceptMembership, readConsent, type AcceptedAs, type Consent } from './consent';
 import ConsentCard from './ConsentCard.vue';
@@ -33,14 +32,8 @@ const returnTo = pageQuery('login', 'return_to');
 
 /** The scope the page `return_to` names lives at, if it names a scope's host. */
 function returnScope(): string | undefined {
-  const deployment = deploymentOriginOfPage();
-  if (!returnTo || !deployment) return undefined;
-  try {
-    const target = parseHost(new URL(returnTo).host, deployment);
-    return target?.kind === 'scope' ? target.scope : undefined;
-  } catch {
-    return undefined;
-  }
+  const target = returnTo ? hostOf(returnTo) : undefined;
+  return target?.kind === 'scope' ? target.scope : undefined;
 }
 
 /** The pending membership to consent to instead of a login form. */

@@ -51,7 +51,7 @@ The next sections say what stays, and then the design.
 - **RM50, the wipe, in [roadmap-pre-alpha.md](roadmap-pre-alpha.md)** follows this, as it follows every row there that is built. Two stored shapes in the Registry change here (C3).
 - **RM425 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)** has its landing page built here (DI24), and holds the "Built with Lumenize" link that leads to it.
 - **RM425, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md),** follows this. It offers an app of their own to people who came for someone else's, once they have been at work in it.
-- **[tweaks-from-driving.md](tweaks-from-driving.md) T5** shows an account's or app's picture as the browser tab's icon. It reads the pictures the waiting page collects.
+- **The browser tab's icon** is built (2026-12-29): `apps/nebula-studio-ui/src/auth/screen-icon.ts` says which page shows what. It reads an app's picture from the app's own host, and needs none of the pictures the waiting page collects.
 - **RM270, in [roadmap-backlog.md](roadmap-backlog.md)** is built here. A new app's host can answer once and then fail on the next connection, and a browser shows an error with no way past it. DI16 has the rule, and `HostWait` follows it too.
 - **RM269, in the same file,** is built here for both waits: one with no end says so (DI19).
 - **RM272, in the same file,** would ask during the wait what the app should do, and open Studio's chat with the answer. It stays open, and the waiting page is now its place.

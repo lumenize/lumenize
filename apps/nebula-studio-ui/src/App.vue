@@ -20,6 +20,7 @@ import AppSettings from "./AppSettings.vue";
 import ConfirmDelete from "./ConfirmDelete.vue";
 import HostWait from "./HostWait.vue";
 import AccountMenu from "./AccountMenu.vue";
+import { setPageIcon } from "./page-icon";
 import PreviewTab from "./PreviewTab.vue";
 import ScopePicture from "./ScopePicture.vue";
 import lumenizeMark from "./lumenize-mark.svg";
@@ -393,11 +394,13 @@ const appAbout = computed(() => {
 });
 /** The account's own page reads its `_About` here for the tab's title; UniverseView reads it too. */
 const accountAbout = computed(() => aboutDisplay(nebula.value?.store.resources._About?.[ABOUT_ID], activeScope ?? ""));
-// The tab's title is the name of the scope this page is for: the app's in Studio, the account's on
-// its own page.
+// The tab shows the name and the picture of the scope this page is for: the app's in Studio, the
+// account's on its own page. One with no picture shows our mark.
 watchEffect(() => {
   if (!activeScope) return;
-  document.title = isWorkspace(activeScope) ? appAbout.value.app.name : accountAbout.value.name;
+  const { name, picture } = isWorkspace(activeScope) ? appAbout.value.app : accountAbout.value;
+  document.title = name;
+  setPageIcon(picture ?? lumenizeMark);
 });
 /**
  * Whether this viewer holds dominion over the account whose page this is, which is what lets its

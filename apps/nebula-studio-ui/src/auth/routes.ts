@@ -9,7 +9,7 @@
  * Every screen is a page on the platform host, and `PLATFORM_PAGES` in `@lumenize/mesh/client` holds
  * their paths. Home is two of them: `home`, and `arrival`, where a login lands.
  */
-import { PLATFORM_PAGES, platformPageAt, type PlatformPage } from '@lumenize/mesh/client';
+import { PLATFORM_PAGES, platformPageAt, type HostTarget, type PlatformPage } from '@lumenize/mesh/client';
 
 export type AuthScreen =
   | { screen: 'home' }
@@ -41,6 +41,22 @@ const SCREENS: ScreenTable = {
  */
 export function showsAccountMenu(route: AuthScreen): boolean {
   return route.screen === 'emails' || route.screen === 'logout';
+}
+
+/**
+ * What the tab of `screen` shows: our mark, the picture of the app at `opener`, or nothing. `opener` is
+ * the page the person came from, or for the login, the page it goes back to.
+ *
+ * Only our own user-developers go to Home, to signup, and to a login that Studio, an account's page or
+ * nobody asked for. A page opened from another platform page may be a step further from an app, as logging
+ * out from the email addresses is, so it shows nothing.
+ */
+export function screenIcon(screen: AuthScreen['screen'], opener: HostTarget | undefined): 'mark' | 'app' | 'none' {
+  if (screen === 'home' || screen === 'signup') return 'mark';
+  if (screen !== 'login' && screen !== 'emails' && screen !== 'logout') return 'none';
+  if (opener?.kind === 'persona' || (opener?.kind === 'scope' && opener.scope.split('.').length === 3)) return 'app';
+  if (opener?.kind === 'scope') return 'mark';
+  return screen === 'login' && !opener ? 'mark' : 'none';
 }
 
 /**

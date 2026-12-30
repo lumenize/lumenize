@@ -199,6 +199,20 @@ export function onThisHost(url: string): boolean {
   return new URL(url, location.href).origin === location.origin;
 }
 
+/**
+ * The page that linked here, as far as a browser tells: its origin, `https://dev.crm.acme.lumenize.dev/`,
+ * or `undefined` for a page opened by an emailed link or a typed address.
+ */
+export function openedFrom(): string | undefined {
+  return (hasWindow && document.referrer) || undefined;
+}
+
+/** Which of this deployment's hosts `url` is on, or `undefined` for a page that is not ours. */
+export function hostOf(url: string): HostTarget | undefined {
+  if (!deployment) return undefined;
+  try { return parseHost(new URL(url).host, deployment) ?? undefined; } catch { return undefined; }
+}
+
 /** This page's whole URL, fragment included — what a login is asked to return to. */
 export function currentUrl(): string {
   return hasWindow ? location.href : '';

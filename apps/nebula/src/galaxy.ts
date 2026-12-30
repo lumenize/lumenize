@@ -66,7 +66,7 @@ import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER,
 import { modelLanes, type ModelLanes } from './model-call';
 import { TURN_HEARTBEAT_MS } from '@lumenize/resources/turn-liveness';
 import type { BuildReport, JobReport } from './build-report';
-import { AGENT_SETTINGS_ID, ANYONE, isNodeNotFoundError, isOntologyStaleError, postsOf, Resources, storedFormOf } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, AGENT_SETTINGS_ID, ANYONE, isNodeNotFoundError, isOntologyStaleError, picturePath, postsOf, Resources, storedFormOf } from '@lumenize/resources';
 import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import type { NodeGrant, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
@@ -886,6 +886,18 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost, ProfileNamesN
   }
 
   /**
+   * The app's picture, for the page of a visitor nobody has named: a page loads without a session. It is
+   * read as the agent, which holds nothing at `about` but the read `anyone` has there, so an app whose
+   * admin takes that away shows no picture.
+   */
+  #publicPicture(): string | undefined {
+    return this.lmz.asAgentPrincipal(NEBULA_SUB, () => {
+      if (!this.#resources.requests.orgTree().checkPermission(ABOUT_NODE_ID, 'read')) return undefined;
+      return picturePath((this.#resources.doRead(ABOUT_ID)?.value as { picture?: unknown } | undefined)?.picture);
+    });
+  }
+
+  /**
    * Serve the built app from this DO's own VFS to a page on one of this Galaxy's Star hosts. The
    * page track names the Star in {@link PUBLIC_SCOPE_HEADER}, and it must be one of this Galaxy's:
    * `.dev` serves {@link DEV_SERVED_DIR}, the copy the last landing made, so a build the model held
@@ -901,13 +913,16 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost, ProfileNamesN
     if (segs.length !== 3 || segs.some((s) => s.length === 0) || `${segs[0]}.${segs[1]}` !== galaxy) {
       return new Response('Not Found', { status: 404 });
     }
-    const platformOrigin = hostOrigin({ kind: 'platform' }, deploymentOrigin(this.env), url.origin);
+    const shows = {
+      platformOrigin: hostOrigin({ kind: 'platform' }, deploymentOrigin(this.env), url.origin),
+      icon: this.#publicPicture(),
+    };
     if (segs[2] !== 'dev') {
       // The published tier (dist-prod/, one copy for every tenant star) is the
       // fast-follow's; answering 404 rather than serving the dev tree is the pin
       // that keeps "same homogeneous path" from meaning one-dist-for-all. Home links
       // here, so the answer is a page with a way back.
-      return noAppResponse(request, 'unpublished', platformOrigin);
+      return noAppResponse(request, 'unpublished', shows);
     }
     // The page's own path, served at the root of its host.
     const pagePath = url.pathname.slice(PUBLIC_PREFIX.length) || '/';
@@ -916,7 +931,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost, ProfileNamesN
     let indexBytes = null as Uint8Array<ArrayBuffer> | null;
     const res = await serveApp(
       page,
-      { directory: DEV_SERVED_DIR, not_found_handling: 'single-page-application', base: '/', platformOrigin },
+      { directory: DEV_SERVED_DIR, not_found_handling: 'single-page-application', base: '/', ...shows },
       async (path) => {
         const bytes = await this.#readBytes(path); // an absolute VFS path, outside `/workspace`
         if (path === `${DEV_SERVED_DIR}/index.html`) indexBytes = bytes;

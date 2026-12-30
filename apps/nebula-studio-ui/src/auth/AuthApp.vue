@@ -14,6 +14,7 @@
 import { viewState, leaveTo, platformUrl } from '../view-state';
 import { computed } from 'vue';
 import { screenForPath, showsAccountMenu } from './routes';
+import { showScreenIcon } from './screen-icon';
 import AccountMenu from '../AccountMenu.vue';
 import LoginScreen from './LoginScreen.vue';
 import SignupScreen from './SignupScreen.vue';
@@ -24,6 +25,7 @@ import ReportScreen from './ReportScreen.vue';
 import LogoutScreen from './LogoutScreen.vue';
 
 const route = computed(() => screenForPath(viewState.value.pathname));
+void showScreenIcon(route.value.screen); // each page is a document of its own, so once is enough
 </script>
 
 <template>

@@ -91,6 +91,30 @@ describe('serveApp — match-first + SPA fallback', () => {
     expect(await res!.text()).toBe('');
   });
 
+  // MUTATIONS: leave the icon out of the page, or out of the header. Put it after what the app's own page
+  // names. Name one where the app has none.
+  it('names the app\'s picture as its icon, in the page and in a header, and no icon where it has none', async () => {
+    const icon = '/pictures/0b7e6f3c-0d4e-4a57-9a53-8f1f6f0f2c11.png';
+    const empty: GetFile = async () => null;
+    for (const files of [getFile, empty]) {
+      const res = await serveApp(req(BASE), { ...CONFIG, icon }, files);
+      expect(res!.headers.get('Link')).toBe(`<${icon}>; rel="icon"`);
+      expect(res!.headers.get('Access-Control-Expose-Headers')).toBe('Link');
+      expect(await res!.text()).toContain(`<link rel="icon" href="${icon}">`);
+      const without = await serveApp(req(BASE), CONFIG, files);
+      expect(without!.headers.get('Link')).toBeNull();
+      expect(await without!.text()).not.toContain('rel="icon"');
+    }
+    const own: GetFile = async (path) => (path.endsWith('index.html') ? '<html><head><link rel="icon" href="own.svg"></head></html>' : null);
+    const page = await (await serveApp(req(BASE), { ...CONFIG, icon }, own))!.text();
+    expect(page.indexOf(icon), 'a browser takes the last icon, so the app\'s own wins').toBeLessThan(page.indexOf('own.svg'));
+  });
+
+  it('a favicon.ico the app does not have is a 404, not the app\'s page', async () => {
+    const res = await serveApp(req(`${BASE}favicon.ico`), CONFIG, async (path) => (path.endsWith('favicon.ico') ? null : getFile(path)));
+    expect(res!.status).toBe(404);
+  });
+
   it('a path outside the base returns null (caller falls through)', async () => {
     expect(await serveApp(req('/acme.crm'), CONFIG, getFile)).toBeNull();
   });
@@ -133,7 +157,7 @@ describe('serveApp — match-first + SPA fallback', () => {
       const answers = {
         app: await serveApp(ask(method), CONFIG, getFile),
         unbuilt: await serveApp(ask(method), CONFIG, empty),
-        unpublished: noAppResponse(ask(method), 'unpublished', CONFIG.platformOrigin),
+        unpublished: noAppResponse(ask(method), 'unpublished', CONFIG),
       };
       expect(Object.entries(answers).map(([what, r]) => [what, r!.status, r!.headers.get('Access-Control-Allow-Origin'), r!.headers.has('Access-Control-Allow-Credentials')]),
         `what a ${method} from another site is answered`).toEqual([

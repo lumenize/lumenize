@@ -13,7 +13,7 @@
  * answers with JSON, such as the refresh or a link's lookup, must never render a screen.
  */
 import { describe, it, expect } from 'vitest';
-import { mayGoStraightIn, screenForPath } from '../../../nebula-studio-ui/src/auth/routes';
+import { mayGoStraightIn, screenForPath, screenIcon } from '../../../nebula-studio-ui/src/auth/routes';
 
 describe('auth SPA screen routing', () => {
   it('routes Home at /home and the root, and every screen under /auth/', () => {
@@ -42,6 +42,21 @@ describe('auth SPA screen routing', () => {
     expect(mayGoStraightIn('/')).toBe(true);
     expect(mayGoStraightIn('/home')).toBe(false);
     expect(mayGoStraightIn('/home/')).toBe(false);
+  });
+
+  // MUTATIONS: read a persona's host as one of ours. Give the mark to a page whose opener is unknown, or is
+  // another platform page. Give the login of an app the mark.
+  it('shows an app\'s own people the app\'s picture, or nothing, and never our mark', () => {
+    const star = { kind: 'scope', scope: 'acme.crm.dev' } as const;
+    const persona = { kind: 'persona', persona: 'mary', scope: 'acme.crm.dev' } as const;
+    const studio = { kind: 'scope', scope: 'acme.crm' } as const;
+    const account = { kind: 'scope', scope: 'acme' } as const;
+    for (const screen of ['login', 'emails', 'logout'] as const) {
+      expect([star, persona, studio, account].map((opener) => screenIcon(screen, opener)), screen).toEqual(['app', 'app', 'mark', 'mark']);
+      expect(screenIcon(screen, { kind: 'platform' }), screen).toBe('none');
+    }
+    expect(['login', 'emails', 'logout', 'magic-link', 'report', 'home', 'signup'].map((screen) => screenIcon(screen as 'login', undefined)))
+      .toEqual(['mark', 'none', 'none', 'none', 'none', 'mark', 'mark']);
   });
 
   it('a trailing slash is no page, as it is none to the Worker', () => {

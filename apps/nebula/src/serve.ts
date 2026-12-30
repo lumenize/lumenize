@@ -53,6 +53,9 @@ export interface ServeAppConfig {
   /** The platform host's origin: where the menu on the page for a missing app links, and the one
    *  other origin that may read whether there is an app. */
   platformOrigin: string;
+  /** The app's picture, a path the picture route returned, which the browser's tab shows. Absent while the
+   *  app has none, and then the tab shows none: an app's own people never meet our mark there. */
+  icon?: string;
 }
 
 /** The store seam — Galaxy's `ws.fs.readFile` today, anything later. `null` = no file. */
@@ -125,20 +128,29 @@ function containedPath(directory: string, rawRel: string): string | null {
 }
 
 /**
- * Lets Home, on the platform host, read whether a Star's host has an app to show: 200 for the app's
- * page and 404 for the page that says there is none. No other site may read it. The value is the
- * same for every asker, so an answer needs no `Vary`, and it allows no credentials.
+ * Lets the platform host's pages read what a Star's host has to show: 200 for the app's page, 404 for
+ * the page that says there is none, and in a `Link` header the picture of the app, which a login for that
+ * app shows in the browser's tab. No other site may read it. The value is the same for every asker, so an
+ * answer needs no `Vary`, and it allows no credentials.
  */
-function readableByHome(page: Response, platformOrigin: string): Response {
+function readableByPlatform(page: Response, { platformOrigin, icon }: Pick<ServeAppConfig, 'platformOrigin' | 'icon'>): Response {
   page.headers.set('Access-Control-Allow-Origin', platformOrigin);
+  if (icon) {
+    page.headers.set('Link', `<${icon}>; rel="icon"`);
+    page.headers.set('Access-Control-Expose-Headers', 'Link');
+  }
   return page;
 }
 
-function injectBase(response: Response, base: string): Response {
+/** The app's picture as a page names it. It goes first in the page's head, and a browser takes the last
+ *  icon it finds, so one that the app's own page names wins. */
+const iconLink = (icon: string | undefined): string => (icon ? `<link rel="icon" href="${icon}">` : '');
+
+function injectHead(response: Response, { base, icon }: Pick<ServeAppConfig, 'base' | 'icon'>): Response {
   return new HTMLRewriter()
     .on('head', {
       element(el) {
-        el.prepend(`<base href="${base}">`, { html: true });
+        el.prepend(`<base href="${base}">${iconLink(icon)}`, { html: true });
       },
     })
     .transform(response);
@@ -211,7 +223,7 @@ const accountMenu = (platformOrigin: string) => `<details data-testid="account-m
  * page carries no colors of its own and follows the browser's light or dark scheme, since it is
  * neither Studio's surface nor the app's.
  */
-export function noAppResponse(request: Request, why: keyof typeof NO_APP, platformOrigin: string): Response {
+export function noAppResponse(request: Request, why: keyof typeof NO_APP, shows: Pick<ServeAppConfig, 'platformOrigin' | 'icon'>): Response {
   const { title, heading, detail } = NO_APP[why];
   const framed = request.headers.get('Sec-Fetch-Dest') === 'iframe';
   const page = `<!doctype html>
@@ -221,20 +233,20 @@ export function noAppResponse(request: Request, why: keyof typeof NO_APP, platfo
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>${title}</title>
-<style>${NO_APP_STYLE}</style>
+${iconLink(shows.icon)}<style>${NO_APP_STYLE}</style>
 </head>
 <body>
-${framed ? '' : accountMenu(platformOrigin)}<main>
+${framed ? '' : accountMenu(shows.platformOrigin)}<main>
 <h1>${heading}</h1>
 <p>${detail}</p>
 </main>
 </body>
 </html>
 `;
-  return readableByHome(new Response(request.method === 'HEAD' ? null : page, {
+  return readableByPlatform(new Response(request.method === 'HEAD' ? null : page, {
     status: 404,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': NO_STORE },
-  }), platformOrigin);
+  }), shows);
 }
 
 /**
@@ -265,8 +277,8 @@ export async function serveApp(
   const serveIndex = async (): Promise<Response | null> => {
     const root = config.directory.replace(/\/+$/, '');
     const index = await getFile(`${root}/index.html`);
-    if (index === null) return noAppResponse(request, 'unbuilt', config.platformOrigin);
-    return injectBase(readableByHome(fileResponse(index, 'index.html', NO_STORE, head), config.platformOrigin), config.base);
+    if (index === null) return noAppResponse(request, 'unbuilt', config);
+    return injectHead(readableByPlatform(fileResponse(index, 'index.html', NO_STORE, head), config), config);
   };
 
   const filePath = containedPath(config.directory, rawRel);
@@ -275,6 +287,8 @@ export async function serveApp(
   if (rel === 'index.html') return serveIndex();
 
   const body = await getFile(filePath);
+  // A browser asks every page for this one, and an app's page is no icon.
+  if (body === null && rel === 'favicon.ico') return new Response('Not Found', { status: 404 });
   if (body === null) return serveIndex(); // SPA fallback — deep links land on the app
   return fileResponse(body, rel, isHashedAsset(rel) ? IMMUTABLE : NO_STORE, head);
 }

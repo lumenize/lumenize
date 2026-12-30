@@ -29,7 +29,7 @@ const ONLY = join(root, 'src', 'view-state.ts');
 const LINKS_ONLY = [
   'apps/nebula/src/serve.ts', 'packages/mesh/src/mesh-client.ts', 'packages/resources/src/frontend/create-nebula-client.ts',
 ].map((f) => join(root, '..', '..', f));
-const PATTERN = /\b(?:window\.)?(?:location|history)\.(?:pathname|search|hash|href|host|hostname|origin|protocol|port|assign|replace|reload|pushState|replaceState|back|forward|go)\b|['"](?:popstate|hashchange)['"]/;
+const PATTERN = /\b(?:window\.)?(?:location|history)\.(?:pathname|search|hash|href|host|hostname|origin|protocol|port|assign|replace|reload|pushState|replaceState|back|forward|go)\b|\bdocument\.referrer\b|['"](?:popstate|hashchange)['"]/;
 
 /** A path from the root, where some text or a `${…}` ends, or a whole address on our own domain. */
 const WRITTEN = /(?:^|["'`}])\/|https?:\/\/[^\s"'`]*\blumenize(?:-test)?\.dev\b/;
