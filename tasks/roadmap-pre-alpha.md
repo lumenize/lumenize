@@ -109,7 +109,7 @@ The pages were static, and the request held real data. The daisyUI ones were als
 
 **Studio wears it now** (built 2026-12-28): the colors, the top bar and tabs, the chat, and the account page. Its typeface is IBM Plex Sans, from Google Fonts, which Studio's policy now allows as an app's does (Larry, 2026-12-29). Studio at phone width is RM440 in [roadmap-backlog.md](roadmap-backlog.md).
 
-**What an app's own users see of ours is plain** (Larry, 2026-12-28). Login and Profile management also show up in the daily use of a finished app, beside a look its user-developer chose. Those pages stay plain, so they clash with nothing. Their buttons are still daisyUI's stock purple, which Larry wants to be a nearly grey orange: T4 in [tweaks-from-driving.md](tweaks-from-driving.md).
+**What an app's own users see of ours is plain** (Larry, 2026-12-28). Login and Profile management also show up in the daily use of a finished app, beside a look its user-developer chose. Those pages stay plain, so they clash with nothing. Their buttons are a nearly grey orange from the logo, in a light theme and a dark one.
 
 **What is open:**
 

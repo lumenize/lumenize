@@ -44,6 +44,6 @@ function onPicked(e: Event) {
       <span v-else-if="of === 'person'" class="size-14 rounded-full bg-neutral text-neutral-content grid place-items-center"><UserRound class="size-8" /></span>
       <span v-else class="size-14 rounded-box bg-base-300 grid place-items-center"><ImagePlus class="size-7 opacity-70" /></span>
     </label>
-    <span class="text-xs opacity-60">{{ of === 'person' ? 'Picture' : 'Logo or icon' }}</span>
+    <span class="text-xs opacity-70">{{ of === 'person' ? 'Picture' : 'Logo or icon' }}</span>
   </div>
 </template>

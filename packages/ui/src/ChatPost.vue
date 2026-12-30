@@ -33,7 +33,7 @@ defineEmits<{ fileError: [error: Error] }>();
     </div>
     <!-- `contents` takes this box out of daisyUI's grid, which places the byline and the bubble itself. -->
     <div :class="flat ? ['flex min-w-0 flex-col', mine ? 'items-end' : ''] : 'contents'">
-      <div :class="flat ? 'text-sm font-semibold' : 'chat-header text-xs opacity-60'" :title="bylineTitle" data-testid="chat-byline">{{ byline }}</div>
+      <div :class="flat ? 'text-sm font-semibold' : 'chat-header text-xs opacity-70'" :title="bylineTitle" data-testid="chat-byline">{{ byline }}</div>
       <div :class="flat ? ['max-w-full wrap-anywhere', mine ? 'mt-1 rounded-box rounded-tr-sm bg-secondary px-3.5 py-2 text-base-content' : ''] : ['chat-bubble', mine ? 'chat-bubble-primary' : '']">
         <p v-if="streaming" class="whitespace-pre-wrap">{{ content }}</p>
         <MarkdownView v-else :text="content" />

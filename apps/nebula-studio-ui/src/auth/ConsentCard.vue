@@ -74,7 +74,7 @@ function submitAccept() {
         <span class="size-14 rounded-full bg-neutral text-neutral-content grid place-items-center">
           <UserRound class="size-8" />
         </span>
-        <span class="text-xs opacity-60">Add a picture from your profile once you're in.</span>
+        <span class="text-xs opacity-70">Add a picture from your profile once you're in.</span>
       </div>
 
       <div class="flex-1 space-y-2">
@@ -91,7 +91,7 @@ function submitAccept() {
         </fieldset>
 
         <fieldset class="fieldset">
-          <legend class="fieldset-legend">Full name <span class="opacity-60">(optional)</span></legend>
+          <legend class="fieldset-legend">Full name <span class="opacity-70">(optional)</span></legend>
           <input
             v-model="fullName"
             type="text"

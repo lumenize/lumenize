@@ -92,7 +92,7 @@ async function onSave() {
             <input v-model="nickname" type="text" class="input w-full" placeholder="Robin" :disabled="saving" data-testid="profile-nickname" />
           </fieldset>
           <fieldset class="fieldset">
-            <legend class="fieldset-legend">Full name <span class="opacity-60">(optional)</span></legend>
+            <legend class="fieldset-legend">Full name <span class="opacity-70">(optional)</span></legend>
             <input v-model="fullName" type="text" class="input w-full" placeholder="Robin Fielding" :disabled="saving" data-testid="profile-name" />
           </fieldset>
         </form>

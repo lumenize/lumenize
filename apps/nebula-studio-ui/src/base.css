@@ -1,8 +1,8 @@
-/* What both of our surfaces share: Tailwind, daisyUI, and one repair to daisyUI. Neither look is set
- * here. Studio's theme is in `style.css`, and the platform host's pages have theirs in
+/* What both of our surfaces share: Tailwind, daisyUI, and repairs to daisyUI. Neither look is set
+ * here: where a repair needs a color, it mixes the theme's own. Studio's theme is in `style.css`, and the platform host's pages have theirs in
  * `auth/style.css`. */
 @import "tailwindcss";
-/* No stock theme: daisyUI's own `dark` would replace ours on a computer set to dark mode. */
+/* No stock theme: daisyUI's own `dark` would replace Studio's on a computer set to dark mode. */
 @plugin "daisyui" {
   themes: false;
 }
@@ -12,9 +12,28 @@
 /* daisyUI keeps a `label` on one line, so a hint longer than its field widens the field's grid and
  * carries the input out of the card. Ours wrap, and a long address breaks where it must. A label
  * inside an input or a select keeps its one line. */
+@layer base {
+  /* A field's example, and below it the text of a `label`, are drawn at half and at 60% of the text's
+   * strength, which is too faint to read on either surface. */
+  ::placeholder {
+    color: color-mix(in oklab, currentColor 70%, transparent);
+  }
+}
 @layer utilities {
+  :where(.label) {
+    color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+  }
   .label:where(:not(.input > *, .select > *)) {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+
+  /* daisyUI draws the edge of a field so faint that it is hard to see where to type. A field that has
+   * focus, or a box that is checked, keeps the stronger color daisyUI gives it. */
+  :is(.input, .select, .textarea):not(:focus, :focus-within) {
+    --input-color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+  }
+  .checkbox:not(:checked, :indeterminate) {
+    border-color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
   }
 }

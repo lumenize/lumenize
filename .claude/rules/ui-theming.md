@@ -36,11 +36,15 @@ applied everywhere at once. ⚠️ The switch is one choice for the whole surfac
 ## Where the look is declared
 
 One theme block per surface, worn by every screen of it. What our two share, such as loading daisyUI, is in
-`src/base.css`, which MUST NOT set a color. `data-theme` on an element inside the surface MUST NOT
+`src/base.css`, which MUST NOT set a color of its own. A repair to daisyUI there mixes the theme's, as the stronger
+edge on a field does. The platform host's pages have a light theme and a dark one, and follow the
+computer's setting. Studio has only a light one. `data-theme` on an element inside the surface MUST NOT
 re-select a theme, and markup MUST NOT carry an inline style or a value off the spacing scale. Component classes MUST be the ones the daisyUI in use actually
 defines — a class it dropped emits nothing and fails no tier (the ADR's § *Evidence* carries the day
 it bit). `npm run audit:classes` (in `apps/nebula-studio-ui`) is the check; it MUST run after touching
-markup and after any daisyUI or Tailwind version change.
+markup and after any daisyUI or Tailwind version change. After a change to a theme's colors,
+`npm run audit:contrast` MUST pass, and so MUST the scenario `pages-can-be-read`, which measures each text
+as a browser draws it.
 
 ## Warn, don't refuse
 
