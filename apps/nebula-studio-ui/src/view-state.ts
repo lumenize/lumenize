@@ -3,7 +3,7 @@
  *
  * What a person is LOOKING AT rides the URL: the scope in the HOST (`crm.acme.lumenize.dev` is
  * `acme.crm`, ADR-021), the overlays in the query (`?profile`, `?transcript={postId}`,
- * `?create`, `?app`, `?about`), and the preview's tabs and size (`?tab=mary&closed=gerry&size=phone`). An overlay someone would send a
+ * `?create`, `?app`, `?about`), and the preview's tabs and size (`?tab=mary&size=phone`). An overlay someone would send a
  * link to has the URL as its ONLY opener: a button navigates, Back closes, a reload keeps it, and
  * the page renders it from the URL — or declines it when the state does not allow. What a person
  * is DOING — a menu, a confirmation, a toast, work in flight — never touches the URL.
@@ -41,14 +41,12 @@ export interface Overlay {
 }
 
 /**
- * The preview's tabs: which one is in view, and which personas the person closed from the strip.
- * Every persona the cast holds is open unless it is named in `closed`, so a persona added to
- * `docs/personas.md` later opens by default. The URL names slugs and never a token (ADR-017).
+ * The preview's tab in view, and the width it is drawn at. Every persona the cast holds has a tab, so
+ * the URL names only the one in view, by its slug and never a token (ADR-017).
  */
 export interface PreviewTabs {
   /** The persona slug in view; absent is `Me`, the person's own session. */
   tab?: string;
-  closed: string[];
   /** The width the preview is drawn at; absent is the whole pane, a desktop's. */
   size?: PreviewSize;
 }
@@ -93,10 +91,10 @@ export function parsePreviewTabs(search: string): PreviewTabs {
   const q = new URLSearchParams(search);
   const tab = q.get('tab') ?? '';
   const size = PREVIEW_SIZES.find((s) => s === q.get('size'));
-  return { tab: isPersonaSlug(tab) ? tab : undefined, closed: (q.get('closed') ?? '').split(',').filter(isPersonaSlug), ...(size ? { size } : {}) };
+  return { tab: isPersonaSlug(tab) ? tab : undefined, ...(size ? { size } : {}) };
 }
 
-/** The query string with `patch` applied: `false`, `undefined` or an empty list removes a parameter. */
+/** The query string with `patch` applied: `false` or `undefined` removes a parameter. */
 export function withView(search: string, patch: ViewPatch): string {
   const q = new URLSearchParams(search);
   for (const k of FLAGS) {
@@ -109,15 +107,11 @@ export function withView(search: string, patch: ViewPatch): string {
   if ('tab' in patch) {
     if (patch.tab) q.set('tab', patch.tab); else q.delete('tab');
   }
-  if ('closed' in patch) {
-    if (patch.closed?.length) q.set('closed', patch.closed.join(',')); else q.delete('closed');
-  }
   if ('size' in patch) {
     if (patch.size) q.set('size', patch.size); else q.delete('size');
   }
-  // `profile=` reads worse than `profile`, and `%2C` worse than the comma a slug list is joined
-  // by; the parsers treat both alike.
-  const s = q.toString().replace(/=(?=&|$)/g, '').replace(/%2C/g, ',');
+  // `profile=` reads worse than `profile`, and the parser treats both alike.
+  const s = q.toString().replace(/=(?=&|$)/g, '');
   return s ? `?${s}` : '';
 }
 

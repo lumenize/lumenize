@@ -8,7 +8,6 @@ import Loader2 from "~icons/lucide/loader-2";
 import UserRound from "~icons/lucide/user-round";
 import Settings from "~icons/lucide/settings";
 import Info from "~icons/lucide/info";
-import Plus from "~icons/lucide/plus";
 import ExternalLink from "~icons/lucide/external-link";
 import Copy from "~icons/lucide/copy";
 import Check from "~icons/lucide/check";
@@ -246,8 +245,7 @@ const thread = computed<ThreadMsg[]>(() => {
     out.push({
       id,
       mine: at.sub === mySub && parties.length === 1,
-      // "{coach} for {user}" on an impersonated post, one name on a person's own post, and
-      // "Lumenize, re: {author}" on the agent's, for each post it answers — every party
+      // "{coach} for {user}" on an impersonated post, and one name on any other: every party
       // resolved via its own Profile (the read IS the subscription).
       byline: messageByline(at, participantName),
       bylineTitle: answersLine(answered, participantName) ?? (parties.map(participantFullName).filter(Boolean).join(" for ") || undefined),
@@ -486,8 +484,8 @@ const stageMode = computed(() => stageModeOf({ connected: connected.value, works
 // ── The preview's tabs ────────────────────────────────────────────────────────────────────────
 // `Me` frames the dev Star's own host under this person's own session. Each persona the app's
 // `docs/personas.md` names frames its own host, `mary--dev.crm.acme.lumenize.dev`, whose refresh
-// mints that member's token for this browser's session. Which tab is in view, and which personas
-// the person closed, ride the URL (`view-state.ts`); every other persona is open. A tab's frame
+// mints that member's token for this browser's session. Which tab is in view rides the URL
+// (`view-state.ts`), and every persona of the cast has a tab. A tab's frame
 // first loads when the tab comes into view, or when the agent asks it to run code, and stays
 // loaded after.
 const ME = ME_TAB;
@@ -495,15 +493,13 @@ const ME = ME_TAB;
 const cast = ref<CastEntry[]>([]);
 const castRead = ref(false);
 const tabsInUrl = computed(() => viewState.value.tabs);
-const openPersonas = computed(() => cast.value.filter((c) => !tabsInUrl.value.closed.includes(c.slug)));
-const closedPersonas = computed(() => cast.value.filter((c) => tabsInUrl.value.closed.includes(c.slug)));
-/** The tab in view: the URL's while the cast holds it open, else `Me`. Until the cast has been read
+/** The tab in view: the URL's while the cast holds it, else `Me`. Until the cast has been read
  *  the URL's is taken as given, so a reload opens the tab it names and not `Me` first. */
 const inView = computed(() => {
   const named = tabsInUrl.value.tab;
-  if (!named || tabsInUrl.value.closed.includes(named)) return ME;
+  if (!named) return ME;
   if (!castRead.value) return named;
-  return openPersonas.value.some((c) => c.slug === named) ? named : ME;
+  return cast.value.some((c) => c.slug === named) ? named : ME;
 });
 
 /** Read the cast again. Everyone who sees the strip is at the chat floor, which `readCast` checks. */
@@ -521,10 +517,8 @@ async function readCast(): Promise<void> {
 watch(cast, (next) => {
   const slugs = new Set(next.map((c) => c.slug));
   for (const tab of Object.keys(loadedFrames.value)) if (tab !== ME && !slugs.has(tab)) unloadFrame(tab);
-  const { tab, closed } = tabsInUrl.value;
-  const keptClosed = closed.filter((s) => slugs.has(s));
-  const keptTab = tab && slugs.has(tab) ? tab : undefined;
-  if (keptTab !== tab || keptClosed.length !== closed.length) navigate({ tab: keptTab, closed: keptClosed }, { replace: true });
+  const { tab } = tabsInUrl.value;
+  if (tab && !slugs.has(tab)) navigate({ tab: undefined }, { replace: true });
 });
 
 /**
@@ -544,13 +538,6 @@ function selectSize(size: PreviewSize | undefined) {
 
 function selectTab(tab: string) {
   navigate({ tab: tab === ME ? undefined : tab }, { replace: true });
-}
-function closeTab(slug: string) {
-  unloadFrame(slug);
-  navigate({ closed: [...tabsInUrl.value.closed, slug], ...(tabsInUrl.value.tab === slug ? { tab: undefined } : {}) }, { replace: true });
-}
-function reopenTab(slug: string) {
-  navigate({ closed: tabsInUrl.value.closed.filter((s) => s !== slug) }, { replace: true });
 }
 /** The persona whose link was just copied, shown as a check for a moment. */
 const copiedFor = ref<string | undefined>();
@@ -956,12 +943,9 @@ const confirmingAccount = ref(false);
       <div v-if="stageMode === 'preview'" role="tablist" class="flex min-w-0 flex-1 items-end overflow-x-auto [scrollbar-width:none]" data-testid="preview-tabs">
         <span class="w-2 shrink-0 self-stretch border-b border-base-300"></span>
         <PreviewTab :slug="ME" label="Me" :shown="{ name: myProfile?.nickname ?? myProfile?.name ?? 'Me', picture: myPicture, agent: false }" :active="inView === ME" :running="!!runningIn[ME]" @select="selectTab(ME)" />
-        <PreviewTab v-for="c in openPersonas" :key="c.slug" :slug="c.slug" :label="c.slug" :title="c.name || c.slug" :active="inView === c.slug"
-          :running="!!runningIn[c.slug]" closable @select="selectTab(c.slug)" @close="closeTab(c.slug)" />
-        <div class="flex flex-1 items-center gap-1 self-stretch border-b border-base-300 pl-1 pt-2">
-          <button v-for="c in closedPersonas" :key="c.slug" class="btn btn-ghost btn-sm shrink-0 gap-1 font-normal text-base-content/70" :data-testid="`open-${c.slug}`"
-            :title="`Open ${c.slug}'s tab`" @click="reopenTab(c.slug)"><Plus class="size-3.5" />{{ c.slug }}</button>
-        </div>
+        <PreviewTab v-for="c in cast" :key="c.slug" :slug="c.slug" :label="c.slug" :title="c.name || c.slug" :active="inView === c.slug"
+          :running="!!runningIn[c.slug]" @select="selectTab(c.slug)" />
+        <span class="flex-1 self-stretch border-b border-base-300"></span>
       </div>
 
       <div class="flex items-center border-b border-base-300 px-3">

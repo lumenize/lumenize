@@ -27,28 +27,26 @@ describe('parseOverlay / parsePreviewTabs / withView', () => {
     expect(withView('?about&profile', { about: false })).toBe('?profile');
   });
 
-  // The preview's tabs: the one in view and the closed ones ride the URL as slugs, and an empty
-  // list leaves the URL. Mutation: drop the empty-list branch, and `closed=` stays behind.
   it('round-trips the preview size, and takes only a size it knows', () => {
-    expect(parsePreviewTabs('?size=phone')).toEqual({ tab: undefined, closed: [], size: 'phone' });
-    expect(parsePreviewTabs('?size=watch')).toEqual({ tab: undefined, closed: [] });
+    expect(parsePreviewTabs('?size=phone')).toEqual({ tab: undefined, size: 'phone' });
+    expect(parsePreviewTabs('?size=watch')).toEqual({ tab: undefined });
     expect(withView('?tab=mary', { size: 'tablet' })).toBe('?tab=mary&size=tablet');
     expect(withView('?tab=mary&size=tablet', { size: undefined })).toBe('?tab=mary');
   });
 
-  it('round-trips the preview tabs, as slugs joined by a comma', () => {
-    const q = withView('?profile', { tab: 'sally', closed: ['gerry', 'olga'] });
-    expect(q).toBe('?profile&tab=sally&closed=gerry,olga');
-    expect(parsePreviewTabs(q)).toEqual({ tab: 'sally', closed: ['gerry', 'olga'] });
-    expect(withView(q, { tab: undefined, closed: [] })).toBe('?profile');
-    expect(parsePreviewTabs('')).toEqual({ tab: undefined, closed: [] });
+  it("round-trips the preview's tab in view", () => {
+    const q = withView('?profile', { tab: 'sally' });
+    expect(q).toBe('?profile&tab=sally');
+    expect(parsePreviewTabs(q)).toEqual({ tab: 'sally' });
+    expect(withView(q, { tab: undefined })).toBe('?profile');
+    expect(parsePreviewTabs('')).toEqual({ tab: undefined });
   });
 
   // Each slug becomes a host Studio frames, so only a persona slug counts. Mutation: take the URL's
   // tab as given, and the first case frames evil.example.
   it('names no tab the URL spells as anything but a persona slug', () => {
-    expect(parsePreviewTabs('?tab=evil.example%2Fx%23')).toEqual({ tab: undefined, closed: [] });
-    expect(parsePreviewTabs('?tab=x%40evil.example%2F&closed=sally,evil.example%3F,ed')).toEqual({ tab: undefined, closed: ['sally'] });
+    expect(parsePreviewTabs('?tab=evil.example%2Fx%23')).toEqual({ tab: undefined });
+    expect(parsePreviewTabs('?tab=x%40evil.example%2F')).toEqual({ tab: undefined });
   });
 });
 

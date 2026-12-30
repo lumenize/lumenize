@@ -34,12 +34,11 @@
  *  5b. **A tab hands back its own log.** Gerry's page throws an Error no handler catches, and the
  *     next code his tab runs reads it in `log`, as an uncaught error tagged `gerry`. Sally's log
  *     lacks it. *Reds if the page keeps no log, drops the persona's tag, or hands the code none.*
- *  6. **The URL is the strip.** With `sally` in view and `gerry` closed, reloading Studio restores
- *     both, and the URL holds slugs and no token (ADR-017). Sally's reloaded tab holds the org
+ *  6. **The URL is the strip.** With `sally` in view, reloading Studio restores her tab, and the
+ *     URL holds her slug and no token (ADR-017). Sally's reloaded tab holds the org
  *     tree. *Reds if the strip forgets the URL, or if a reloaded page waits on its host's word to
- *     ask for its tree.* Before the close, every opened tab keeps its frame and only Sally's is
- *     drawn; closing Gerry's leaves Sally in view. *Reds if `v-show` draws every frame, or if the
- *     close's click also selects the tab it closed.*
+ *     ask for its tree.* Before the reload, every opened tab keeps its frame and only Sally's is
+ *     drawn, and no tab offers to close. *Reds if every frame is drawn, or a tab can be closed.*
  *  7. **A persona's page logs out by disconnecting.** On Gerry's own host, opened as a page of its
  *     own in O's browser, page script calls `client.logout()`: the client disconnects, the URL
  *     does not change, and O's session still mints. *Reds if the logout goes through `/auth/logout`.*
@@ -322,14 +321,13 @@ export async function run(stack: DevStack): Promise<void> {
     const drawn = await frames.evaluateAll((els) => els.filter((el) => el.checkVisibility()).map((el) => el.getAttribute('title')));
     assert.ok(await frames.count() >= 3, `Me's, Gerry's and Sally's frames must all stay in the page: ${await frames.count()}`);
     assert.deepEqual(drawn, ['Preview as sally'], 'only the frame of the tab in view must be drawn');
-    await o.page.getByTestId('close-gerry').click();
-    assert.ok(await until(5_000, async () => !(await stripTabs(o.page)).includes('gerry')), "closing Gerry's tab left it in the strip");
+    const inStrip = await o.page.getByTestId('preview-tabs').getByRole('button').evaluateAll((all) => all.map((one) => one.getAttribute('data-testid')));
+    assert.deepEqual(inStrip, ['tab-me', 'tab-gerry', 'tab-sally', 'tab-manny'], 'the strip must hold one button for each tab, and none that closes one');
     const url = new URL(o.page.url());
     assert.equal(url.searchParams.get('tab'), 'sally', `the URL must name the tab in view: ${url.search}`);
-    assert.equal(url.searchParams.get('closed'), 'gerry', `the URL must name the closed tab: ${url.search}`);
     assert.doesNotMatch(url.href, /eyJ|token/i, 'the URL must hold no token');
     await o.page.reload({ waitUntil: 'domcontentloaded' });
-    assert.ok(await until(30_000, async () => (await stripTabs(o.page)).join(',') === 'me,sally,manny'), `the reload lost the strip: ${(await stripTabs(o.page)).join(',')}`);
+    assert.ok(await until(30_000, async () => (await stripTabs(o.page)).join(',') === 'me,gerry,sally,manny'), `the reload lost the strip: ${(await stripTabs(o.page)).join(',')}`);
     assert.ok(await until(60_000, async () => (await readFrame(o.page, 'sally'))?.sub === sallyFrame.sub), "the reload did not restore Sally's tab in view");
     assert.ok(await o.page.locator('iframe[title="Preview as sally"]').isVisible(), "Sally's frame must be the one in view");
     // A reloaded page keeps its tab's id, so its host counts it as the same client back with
@@ -337,7 +335,7 @@ export async function run(stack: DevStack): Promise<void> {
     const reloaded = await askTab(o.page, 'sally', `return Object.values(store.resources._OrgNode).filter((node) => node?.value).map((node) => node.value.slug);`);
     assert.equal(reloaded.ok, true, `Sally's reloaded tab holds no org tree: ${reloaded.error}`);
     assert.ok((reloaded.value as string[]).includes('deals'), `Sally's reloaded tab's tree lacks the node: ${JSON.stringify(reloaded.value)}`);
-    console.error('  ✓ limb 6 — the URL named the tab in view and the closed one, held no token, and a reload restored both, each tab with its tree');
+    console.error('  ✓ limb 6 — the URL named the tab in view and held no token, and a reload restored it with its tree; no tab offered to close');
 
     // The preview is drawn as a browser window: its address bar names the page of the tab in view,
     // which for a persona is that persona's own host. Read against the frame's own address.
