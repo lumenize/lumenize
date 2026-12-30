@@ -156,13 +156,28 @@ const people = computed(() => {
 });
 /** Whether the agent answers every post here, as it does while one person is in the chat. */
 const answersEveryPost = computed(() => people.value !== undefined && people.value.length <= 1);
-/** Whom a post here may tag: Lumenize, and everyone else in the chat who has given a name. */
+/** The address each person was invited to this chat by, for one who has given no name yet. The invite's
+ *  record sits on the chat's own orgTree node, so everyone in the chat may read it. */
+const invites = computed(() => inWorkspace({ typeName: "_InviteStatus", nodeId: MESSAGES_NODE_ID, filter: { "value.node": MESSAGES_NODE_ID } }));
+const invitedAs = computed(() => {
+  const rows = held<{ email: string; sub?: string }>("_InviteStatus");
+  return new Map((invites.value?.ids ?? []).flatMap((id): Array<[string, string]> => {
+    const { sub, email } = rows?.[id]?.value ?? {};
+    return sub && email ? [[sub, email]] : [];
+  }));
+});
+/** Whom a post here may tag: Lumenize, and everyone else in the chat, by the address they were invited
+ *  by until they give a name. One with neither is left out, since there is nothing to call them. */
 const toTag = computed<Shown[]>(() => {
   const { store, client } = nebula.value ?? {};
   if (!store || !client) return [];
   const { sub: mySub, profileId: myProfile } = client.claims;
-  const others = (people.value ?? []).filter(({ sub, profileId }) => sub !== mySub && profileId !== myProfile && displayNameOf(store, profileId));
-  return [lumenize, ...others.map((person) => shownOf({ ...person, kind: "human" }))];
+  const others = (people.value ?? []).filter(({ sub, profileId }) => sub !== mySub && profileId !== myProfile);
+  return [lumenize, ...others.flatMap((person): Shown[] => {
+    if (displayNameOf(store, person.profileId)) return [shownOf({ ...person, kind: "human" })];
+    const email = invitedAs.value.get(person.sub);
+    return email ? [{ name: email, agent: false }] : [];
+  })];
 });
 /** Liveness of the turn this page waits for (`@lumenize/resources/turn-liveness`), my own or another's:
  *  chunks are a hint, the durable reply is truth, `failed` means re-send by hand — nothing retries

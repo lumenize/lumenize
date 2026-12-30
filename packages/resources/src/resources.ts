@@ -1966,7 +1966,7 @@ export class Resources {
    */
   async #onInviteResult(grants: Record<string, NodeInviteGrant[]>, result?: unknown): Promise<void> {
     const log = debug('nebula.Resources.invite');
-    type Flip = { nodeId: string; email: string; state: 'sent' | 'submission-failed'; error?: string };
+    type Flip = { nodeId: string; email: string; state: 'sent' | 'submission-failed'; error?: string; sub?: string };
     const every = (email: string, flip: (grant: NodeInviteGrant) => Flip): Flip[] => (grants[email] ?? []).map(flip);
     try {
       if (result instanceof Error) {
@@ -2008,7 +2008,7 @@ export class Resources {
         this.withProfilesOf([r], () => named.forEach((grant, i) => {
           try {
             if (raises[i]) this.#orgTree.setPermission(grant.nodeId, r.sub, grant.permission);
-            flips.push({ nodeId: grant.nodeId, email: r.email, state: 'sent' });
+            flips.push({ nodeId: grant.nodeId, email: r.email, state: 'sent', sub: r.sub });
           } catch (err) {
             // One grant's refusal is its own: an inviter who lost `admin` at this node since the
             // door, or a node deleted meanwhile. The other grants go on.
@@ -2056,7 +2056,7 @@ export class Resources {
    *  (ADR-025) only because the inviter chooses nothing in the write: the row is one they wrote
    *  while they could, and the state and the error come from this code. */
   async #flipInviteStatuses(
-    flips: Array<{ nodeId: string; email: string; state: 'sent' | 'submission-failed'; error?: string }>,
+    flips: Array<{ nodeId: string; email: string; state: 'sent' | 'submission-failed'; error?: string; sub?: string }>,
   ): Promise<void> {
     const log = debug('nebula.Resources.invite');
     // An install or a wipe that lands while a flip validates leaves it unwritten. The op derives
@@ -2077,6 +2077,7 @@ export class Resources {
         ...(existing.value as Record<string, unknown>),
         state: flip.state,
         ...(flip.error !== undefined ? { error: flip.error } : {}),
+        ...(flip.sub !== undefined ? { sub: flip.sub } : {}),
       };
       if (flip.error === undefined) delete (value as Record<string, unknown>).error;
       const written = await this.doTransaction({

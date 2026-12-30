@@ -46,6 +46,10 @@ export const PLATFORM_FIELDS: FieldsMap = {
     "error": {
       "kind": "string",
       "optional": true
+    },
+    "sub": {
+      "kind": "string",
+      "optional": true
     }
   },
   "_About": {

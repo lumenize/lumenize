@@ -51,14 +51,15 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
   },
   {
     // Only the invite writes a row. The members panel subscribes to a node's invites, so `node`
-    // declares its index.
+    // declares its index. `sub` is whom the address became, once the invite was sent, so a page can
+    // tell which grant is theirs before they have given a name.
     name: '_InviteStatus',
     clientTransaction: [],
     instead: 'a page invites through client.resources.invite',
     dts: `export interface _InviteStatus {
   /** @index */
   node: _OrgNode;
-  email: string; tier: string; state: string; error?: string }`,
+  email: string; tier: string; state: string; error?: string; sub?: string }`,
   },
   {
     // An account's or app's name, picture and description, one Resource at a fixed id

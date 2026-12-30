@@ -20,6 +20,8 @@
  *     is there. Mutation: name only the posts the turn began with → hers never says so.
  *  6. **Typing `@` offers Austen everyone else in the chat**, and Enter writes the tag in her box and posts
  *     nothing. Mutation: hand the box no people → no menu opens.
+ *  7. **Someone who was invited and has given no name is offered by their address**, before they have come at
+ *     all. Mutations: leave `sub` off the invite's record, or leave people with no name out.
  *
  * Recorded, never gated, since the model chooses: whether a call for Austen's file names her post, and
  * whether the reply says what was done for each of them. Then Jennifer asks for one more thing and
@@ -29,7 +31,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
-import { MESSAGES_NODE_ID, roundsOf } from '@lumenize/nebula/client';
+import type { Galaxy } from '@lumenize/nebula';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, COLLABORATOR_GRANTS, MESSAGES_NODE_ID, roundsOf } from '@lumenize/nebula/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
+import type { NodeInviteAck } from '@lumenize/resources';
 import { postsOf } from '@lumenize/resources/client';
 import type { StoredRound } from '../../src/model-reply';
 import type { DevStack } from '../lib/harness';
@@ -150,6 +155,23 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(await page.getByTestId('chat-post').count(), posted, 'the Enter that picks must post nothing');
     await composer.fill('');
     console.error('  ✓ limb 6 — typing @ offered Lumenize and Jennifer, and Enter wrote the tag');
+
+    // ── LIMB 7: someone invited who has given no name ──
+    const invited = uniqueTestEmail();
+    const ack = await jennifer.client.lmz.callAsync('GALAXY', app.galaxy,
+      jennifer.client.ctn<Galaxy>().resources.invite(CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email: invited, grants: COLLABORATOR_GRANTS }])) as NodeInviteAck;
+    assert.deepEqual(ack.errors, [], 'the invite must be accepted');
+    await composer.pressSequentially('@');
+    await until(async () => (await choices.allInnerTexts()).map((text) => text.split('\n').filter((line) => line.length > 1)[0]),
+      (all) => JSON.stringify(all) === JSON.stringify(['Lumenize', 'Jennifer', invited]), `the menu of Lumenize, Jennifer and ${invited}`, 20_000);
+    await page.screenshot({ path: resolve(ARTIFACTS_DIR, 'tag-menu', 'studio-invited.png') });
+    await composer.pressSequentially(invited.slice(0, 12));
+    await until(() => choices.count(), (n) => n === 1, 'the menu narrowed to the one invited', 5_000);
+    await composer.press('Enter');
+    await until(() => composer.inputValue(), (text) => text === `@${invited} `, 'the address in the box', 5_000);
+    assert.equal(await choices.count(), 0, 'the menu must close once the address is written, whose own @ opens none');
+    await composer.fill('');
+    console.error('  ✓ limb 7 — someone invited who has given no name was offered by their address');
 
     // ── Recorded, never gated: what the model made of two people's posts ──
     const forAusten = ran.filter(({ messageSnapshot }) => messageSnapshot?.id === a1).map(({ name, args }) => `${name} ${String((args as { path?: string }).path ?? '')}`);

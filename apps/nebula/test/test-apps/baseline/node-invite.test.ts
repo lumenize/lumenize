@@ -130,6 +130,11 @@ describe('Star.resources.invite — scenario 5 end to end', () => {
       const inviteeSession = await createInvitedClient(NebulaClientTest, new Browser(), star, star, invitee);
       try {
         expect(inviteeSession.payload.access.scopeAdmin).toBeUndefined(); // the node path mints no admin
+        // The invite's record names whom its address became, so a page can match it to a grant.
+        using invites = admin.resources.subscribeCurrent({ typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': ROOT_NODE_ID } });
+        await invites.ready;
+        const rows = await Promise.all(invites.resourceIds!.map((id) => admin.resources.read('_InviteStatus', id)));
+        expect(rows.map((row) => row?.value)).toEqual([expect.objectContaining({ email: invitee, sub: inviteeSession.payload.sub })]);
         const outcome = await inviteeSession.client.resources.transaction({
           [crypto.randomUUID()]: {
             op: 'create', typeName: 'TestResource', nodeId: ROOT_NODE_ID,
