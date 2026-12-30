@@ -20,6 +20,7 @@
 | | RM32 A URL-synced view-state store | Needed |
 | | RM418 The docs say what rides the URL, with RM32 | None: its section is the spec |
 | | RM421 The checks stop reporting known noise | None: its section is the spec |
+| | RM452 Studio's agent sees a picture of the page it built | Needed |
 | Jennifer needs them | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
 | | RM24 Anonymous visitors read what anyone may, after RM5 | Pass 1 written: [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) |
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
@@ -449,6 +450,21 @@ All of them lead to the signup page, which says what Lumenize is for ([rm422-sig
 
 - **`scripts/issues.mjs`:** its header lists the test Worker's standing issues, and `a platform node could not be written` is missing. RM29 gave the message that name on 2026-12-23. On 2026-12-27 every host that raised it was an app from October, whose tables have an older shape.
 - **`npm run audit:mesh-vocab`:** it fails on a line of [rm28-time-series-cube.md](rm28-time-series-cube.md) that says a chart's row is "marked `partial: true`". The line names no `@mesh()` method, so the audit should not match it. Reword the line only if the pattern can't be narrowed.
+
+## RM452: Studio's agent sees a picture of the page it built
+
+**Goal:** the agent looks at its page before it says the page is done. It builds a wishlist whose chat sits in a strip under the list, sees that, and moves it.
+
+**Today it reads a page and never sees one.** `run_in_tab` runs code in a persona's tab and answers with a value, so the agent can measure a box and can't tell that a page looks bare. The model does take pictures: one attached to a post is sent to it already (`apps/nebula/src/attachments.ts`).
+
+**It needs a task file because a browser has no call that takes a picture of a page** (Claude, 2026-12-30). The one that captures the screen asks the person each time. Studio can't draw the frame either, since a persona's tab is on another host. Each way that is left has a cost to weigh:
+
+- **The page draws itself.** A library in the app's page copies the page into a picture. It shows the tab as it is, with what the person typed and opened. It is one more dependency in every app, it redraws the page rather than photographing it, so some CSS comes out wrong, and the page's policy stops it from fetching a web font's file.
+- **Cloudflare's Browser Run opens the page and takes a real picture.** It needs a session for the persona whose page it opens, which is a new way to hold one, and it opens a fresh page, so it sees nothing the person did in theirs. It costs browser time on each look.
+
+**Also open:** whether a picture is a tool of its own or part of what `build` answers, at which widths, and how many a turn may take, since each one is sent again with every later step of the turn.
+
+**Trigger:** the first invite, with RM19. (Larry, 2026-12-30, from RM434.)
 
 ## RM374: Effort and coaching on a large app
 
