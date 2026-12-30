@@ -14,6 +14,7 @@ This page says what the agent may do, how a page shows its chat, what its builde
 **Everything the agent does is for one post, and runs with the access of the person who wrote it.** Each call it makes is for one post, and is checked against the org tree as a call from that person's own page would be. So Basil can do for Sally what Sally may do, and nothing she may not. When Sally and Sam both ask for something, one turn does both: hers with her access, and his with his.
 
 - **A refusal is Sally's refusal.** When she may not read Sam's list, Basil says so, finds who can grant it, and offers to ask them.
+- **It finds people as the chat offers them.** Asked who is here, it lists the people who share something with Sally. After a refusal it looks at the list that refused her, for someone who can say yes.
 - **What it writes names them both.** The version of a record that Basil wrote for Sally has her `sub` in `meta.recordedClaims`, with the agent's id, such as `agent:acme.groceries`, in its `act`.
 - **What it says is its own.** A post of Basil's has the agent's id as its `sub`.
 - **Everyone in a chat reads what it posts there.** In a chat of Sally and Sam, one turn may read what she asked about and what he did, so it shares what one of them may read only when that person asked for it or said yes.
@@ -63,6 +64,9 @@ onUnmounted(() => removeEventListener('popstate', onBack));
 - **An app that needs its whole width opens the chat as a panel at every width,** from a button in the header.
 - **Never put it under the page.** Nobody scrolls past a list to find it. A column that starts at `lg:` ends up there in Studio's preview, which is narrower than that on most laptops.
 - **It shows the person's own chat with the agent until they open another.** `chatId` is the id of the orgTree node of the one that is open, and `undefined` for their own.
+- **New chat offers the people who share something with the person:** whoever is granted the same orgTree node, or one above it or beneath it. In a wedding planner's app the bride is offered her groom, her mother and the planner, and nobody from another wedding. An admin of the workspace is offered everyone.
+  - When that offers too many or too few, name the node to take the people from: `<AppChat v-model:chat="chatId" :people-from="weddingNodeId" />`. It offers whoever is granted that node, or one above it or beneath it.
+  - This decides who is offered, and hides nobody. Every member of a workspace can read its whole org tree, with everyone's names. People who must not know of each other each need a workspace of their own.
 - **It takes its look from the app's theme.** It needs `createLumenizeUi({ store })`, which `src/main.ts` installs.
 - **Nothing is stored for a person who never posts.** Their page shows an opening line, such as "I'm Basil. What can I do for you?"
 

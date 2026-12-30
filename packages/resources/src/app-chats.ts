@@ -4,7 +4,8 @@
  */
 import { isAgentSub, isPersonSub } from '@lumenize/mesh/client';
 import type { RecordedClaims } from '@lumenize/mesh/client';
-import type { OrgNodes, OrgNodeValue } from './org-ops';
+import { getNodeAncestors, getNodeDescendants, grantIn, ROOT_NODE_ID } from './org-ops';
+import type { OrgNodeValue, OrgTreeView } from './org-ops';
 import type { QueryDescriptor } from './query-hash';
 import type { SnapshotMeta } from './snapshots';
 
@@ -45,13 +46,26 @@ export function peopleOf({ grants }: Pick<OrgNodeValue, 'grants'>): GrantedPerso
   return Object.entries(grants).filter(([sub]) => isPersonSub(sub)).map(([sub, { profileId }]) => ({ sub, ...(profileId ? { profileId } : {}) }));
 }
 
-/** Everyone a grant anywhere in an orgTree names, once each. */
-export function everyoneIn(nodes: OrgNodes): GrantedPerson[] {
-  const everyone = new Map<string, GrantedPerson>();
-  for (const { value } of Object.values(nodes)) {
-    for (const person of peopleOf(value)) if (!everyone.get(person.sub)?.profileId) everyone.set(person.sub, person);
+/**
+ * The people to offer `viewer` for a chat, once each: everyone granted an orgTree node that the viewer
+ * is granted too, or one above it or beneath it. In a wedding planner's app a bride is offered her
+ * groom and the planner who has every wedding, and nobody from another wedding. The viewer is in the
+ * list. One with dominion over the mesh node, who may hold no grant, is offered everyone.
+ *
+ * `from` names an orgTree node to start at instead of the viewer's own.
+ *
+ * It decides who is offered and hides nobody, since every member may read the whole tree (ADR-008).
+ */
+export function peopleToOffer(tree: OrgTreeView, viewer: { sub: string; dominion: boolean }, from?: string): GrantedPerson[] {
+  const starts = from !== undefined ? [from] : viewer.dominion ? [ROOT_NODE_ID]
+    : Object.keys(tree.nodes).filter((nodeId) => grantIn(tree.nodes[nodeId]!.value.grants, viewer.sub));
+  const shared = new Set(starts.flatMap((nodeId) => [nodeId, ...getNodeAncestors(tree, nodeId), ...getNodeDescendants(tree, nodeId)]));
+  const people = new Map<string, GrantedPerson>();
+  for (const [nodeId, { value }] of Object.entries(tree.nodes)) {
+    if (!shared.has(nodeId)) continue;
+    for (const person of peopleOf(value)) if (!people.get(person.sub)?.profileId) people.set(person.sub, person);
   }
-  return [...everyone.values()];
+  return [...people.values()];
 }
 
 /**

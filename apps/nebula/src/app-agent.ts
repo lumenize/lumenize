@@ -2,12 +2,12 @@
  * app-agent — what the agent of an app has of its own: its tools, what it asks other mesh nodes for,
  * and what its model is sent first. Its turns run on `agent-turn.ts`, on the app's Star.
  */
-import { InvalidArgumentError, isAgentSub, isPersonSub, newContinuation } from '@lumenize/mesh';
+import { hasDominionOver, InvalidArgumentError, isAgentSub, isPersonSub, newContinuation } from '@lumenize/mesh';
 import type { Continuation, LmzApi } from '@lumenize/mesh';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Profile } from '@lumenize/mesh/auth/profile';
-import { AGENT_SETTINGS_ID, ANYONE, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, ANYONE, buildOrgTreeView, NEW_AGENT_NAME, NodeNotFoundError, openingLineOf, peopleToOffer, writtenByAgent } from '@lumenize/resources';
 import type { GrantedPerson, OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
 import { actForPost, Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
 import { openChat, peopleIn, postAsAgent } from './app-chats';
@@ -131,11 +131,20 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
   },
   {
     definition: tool('find_people',
-      'List the people in this app who hold a grant, each by the sub that grants name them by, with their name where they have given one. The grants themselves are in the _OrgNode resources. An admin of the whole workspace may hold no grant, so the list can leave one out.',
-      { name: { type: 'string', description: 'A part of a name, to list only the people whose name has it. Left out, everyone.' } }, ['name']),
+      'List people in this app, each by the sub that grants name them by, with their name where they have given one. It lists whoever shares something with the person whose post you name: a grant at the same orgTree node, or at one above it or beneath it. With a nodeId it lists whoever holds a grant there, above it or beneath it instead. So after a refusal, give the node that refused, and look there for someone who may say yes. The grants themselves are in the _OrgNode resources. An admin of the whole workspace may hold no grant, so the list can leave one out.',
+      {
+        name: { type: 'string', description: 'A part of a name, to list only the people whose name has it. Left out, all of them.' },
+        nodeId: { type: 'string', description: 'The id of an orgTree node to list the people of. Left out, whoever shares something with the person.' },
+      }, ['name', 'nodeId']),
     argsType: 'FindPeopleArgs', line: 'Looking something up', withoutPost: true,
-    run: async ({ plane, sources }, { name: part }) => {
-      const people = everyoneIn(plane.requests.orgTree(undefined).getState());
+    run: async ({ plane, lmz, sources }, { name: part, nodeId }, { chat }) => {
+      const tree = buildOrgTreeView(plane.requests.orgTree(undefined).getState());
+      if (nodeId !== undefined && !Object.hasOwn(tree.nodes, nodeId)) throw new NodeNotFoundError(nodeId);
+      const claims = lmz().callContext.originAuth?.claims as unknown as AuthClaims;
+      // Where the agent speaks first there is no post, so it lists for whoever the chat is with.
+      const viewers = isPersonSub(claims.sub) ? [{ sub: claims.sub, dominion: hasDominionOver(claims, lmz().instanceName!) }]
+        : peopleIn(plane, chat).map(({ sub }) => ({ sub, dominion: false }));
+      const people = [...new Map(viewers.flatMap((viewer) => peopleToOffer(tree, viewer, nodeId)).map((one) => [one.sub, one])).values()];
       await sources.ask({ names: sources.names.old(profilesOf(people)) });
       const wanted = part?.trim().toLowerCase();
       const named = people.map(({ sub, profileId }) => {

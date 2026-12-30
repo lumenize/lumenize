@@ -9,6 +9,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page as screen, userEvent } from '@vitest/browser/context';
 import { effectScope, nextTick, shallowRef } from 'vue';
+import { isPersonSub } from '@lumenize/mesh/client';
 import { AppChat, createLumenizeUi } from '@lumenize/ui';
 import { APP_CHATS_NODE_ID, buildOrgTreeView, ROOT_NODE_ID, type FactoryResult, type OrgNodes, type _File } from '@lumenize/resources/frontend';
 import { stepLine, writingLine } from '@lumenize/resources/turn-liveness';
@@ -145,6 +146,33 @@ describe('a chat with someone who was invited', () => {
     expect(shown('turn-line')).toBeUndefined();
     page.client.handleStreamChunk('a stream', '', posts()[0]);
     await untilShown('turn-line', 'is thinking…');
+  });
+});
+
+describe('whom a new chat offers', () => {
+  // The page's own person administers the workspace, so without `people-from` they are offered everyone.
+  // MUTATIONS: take no notice of `people-from`. Work the list out as for someone with no dominion.
+  it('is everyone for an admin of the workspace, and only the people of the node that `people-from` names', async () => {
+    const [ours, theirs] = [crypto.randomUUID(), crypto.randomUUID()];
+    for (const id of [ours, theirs]) await page.client.orgTree.ensureNode(id, ROOT_NODE_ID, `wedding-${id.slice(0, 8)}`, 'A wedding');
+    const { errors } = await page.client.resources.invite([ours, theirs].map((nodeId) =>
+      ({ email: `ruth-${nodeId.slice(0, 8)}@lumenize-test.dev`, grants: [{ nodeId, permission: 'read' as const }] })));
+    expect(errors).toEqual([]);
+    /** Everyone else granted one of these nodes. Other tests' people are in the tree too. */
+    const grantedAt = (...nodeIds: string[]) => new Set(nodeIds.flatMap((nodeId) => Object.keys(treeOf(page)[nodeId]?.value.grants ?? {}))
+      .filter((sub) => isPersonSub(sub) && sub !== page.client.claims!.sub)).size;
+    await vi.waitFor(() => { expect([grantedAt(ours), grantedAt(theirs)]).toEqual([1, 1]); }, { timeout: 15_000 });
+    const offered = async (props: Record<string, unknown>): Promise<number> => {
+      unmountAll();
+      host = mountAsApp(AppChat, { plugin: createLumenizeUi({ store: page.store }), props }).host;
+      await untilShown('own-chat');
+      shown('new-chat')!.click();
+      await untilShown('person');
+      return all('person').length;
+    };
+    expect(await offered({})).toBe(grantedAt(...Object.keys(treeOf(page))));
+    // The root is above it, and so is whoever another test granted that.
+    expect(await offered({ peopleFrom: ours })).toBe(grantedAt(ours, ROOT_NODE_ID));
   });
 });
 

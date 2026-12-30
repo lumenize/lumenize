@@ -37,7 +37,8 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright';
-import { APP_CHATS_NODE_ID, buildOrgTreeView, postsOf, type _File } from '@lumenize/resources/client';
+import { APP_CHATS_NODE_ID, buildOrgTreeView, postsOf, ROOT_NODE_ID, type _File } from '@lumenize/resources/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { Profile } from '@lumenize/mesh/auth/profile';
 import type { DevStack } from '../lib/harness';
 import { treeOf } from '../lib/harness';
@@ -162,7 +163,21 @@ export async function run(stack: DevStack): Promise<void> {
     let shared: string | undefined;
     await limb('limb 4 — a chat with Sam gets its node with the first file, and not before', async () => {
       const before = await app.chats();
+      // Someone Sally shares nothing with. They have given no name, so a list shows them as invited.
+      const elsewhere = crypto.randomUUID();
+      await app.jennifer.client.orgTree.ensureNode(elsewhere, ROOT_NODE_ID, 'elsewhere', 'Another household');
+      const { errors } = await app.jennifer.client.resources.invite([{ email: uniqueTestEmail(), grants: [{ nodeId: elsewhere, permission: 'write' }] }]);
+      assert.deepEqual(errors, [], 'the invite to another household');
+      // Jennifer administers the workspace, so her page offers them. That is the control: their grant is there to be read.
+      const jennifers = await app.openPage(browser, 'jennifer');
+      await jennifers.getByTestId('new-chat').click();
+      await jennifers.getByTestId('person').filter({ hasText: 'Invited' }).waitFor({ timeout: 15_000 });
+      await jennifers.close();
+      // A page reads the tree as it loads, so Sally's holds that grant from here.
+      await sally.reload();
       await sally.getByTestId('new-chat').click();
+      await sally.getByTestId('person').filter({ hasText: 'Sam' }).waitFor({ timeout: 15_000 });
+      assert.equal(await sally.getByTestId('person').filter({ hasText: 'Invited' }).count(), 0, 'someone of another household, offered to Sally');
       await sally.getByTestId('person').filter({ hasText: 'Sam' }).getByRole('checkbox').check();
       await sally.getByRole('button', { name: 'Open chat' }).click();
       await sally.getByTestId('chat-name').filter({ hasText: /^Sam$/ }).waitFor({ timeout: 15_000 });

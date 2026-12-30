@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import type { RecordedClaims } from '@lumenize/mesh';
-import { CHAT_LABEL, ORG_TREE_QUERY, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
+import { CHAT_LABEL, ORG_TREE_QUERY, ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
 import { cameBefore, hear, linesIn, partSince, quoted, scriptedStar, toAnswer, watchLogs, writtenSince } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest } from './index';
 import { notesOn } from './agent-notes';
@@ -349,6 +349,39 @@ describe('a turn for more than one person', { timeout: 60_000 }, () => {
     expect([last[1]!, news[0]!].map(partSince)).toEqual([undefined, writtenSince(['Sam asks for quiet.', cameBefore('Sally', [hers, '@agent what is on the list?']), ['Sally']])]);
     expect(await app.postsShownIn(id)).toEqual([[hers], [tired], undefined]);
     expect(logged('nebula.Star.turn', 'post passed over').map(({ data }) => (data as { post: string }).post)).toEqual([tired]);
+    app.dispose();
+  });
+});
+
+describe('whom the agent finds', { timeout: 60_000 }, () => {
+  // Sally and Sam share the lists, and each has a chat with the agent alone.
+  // MUTATIONS: list everyone the tree grants. Work it out for the agent, and not for whoever wrote the
+  // post. Take no notice of the node. Answer a node that isn't there with nobody.
+  it('is whoever shares something with the person who asks, or whoever is granted the node it names', async () => {
+    const app = await inCompany();
+    const other = crypto.randomUUID();
+    await app.jennifer.client.orgTree.ensureNode(other, ROOT_NODE_ID, 'other-wedding', 'Another wedding');
+    const { errors } = await app.jennifer.client.resources.invite([{ email: `ruth-${other.slice(0, 8)}@lumenize-test.dev`, grants: [{ nodeId: other, permission: 'write' }] }]);
+    expect(errors).toEqual([]);
+    // The invite answers before her grant is stored.
+    const ruth = await vi.waitFor(async () => {
+      const [sub] = Object.keys((await app.jennifer.client.orgTree.getState())[other]!.value.grants);
+      expect(sub).toBeDefined();
+      return sub!;
+    }, { timeout: 15_000 });
+    const [hers, jennifers] = [await app.sally.client.chats.open([]), await app.jennifer.client.chats.open([])];
+    const find = (args: object) => ({ tool: 'find_people', args });
+    await app.script([find({}), find({ nodeId: other }), find({ nodeId: crypto.randomUUID() })], [{ text: 'Sam is here.' }], [find({})], [{ text: 'All of them.' }]);
+    const subsIn = (call: { result?: unknown }) => (call.result as { people: Array<{ sub: string }> }).people.map(({ sub }) => sub);
+
+    const [shared, named, gone] = await app.callsOf((await app.reply(hers, await app.post(app.sally, hers, 'who is here?'))).id);
+    expect(subsIn(shared!)).toEqual(expect.arrayContaining([app.sally.sub, app.sam.sub]));
+    expect(subsIn(shared!)).not.toContain(ruth);
+    expect(subsIn(named!)).toEqual([ruth]);
+    expect(gone!.error).toMatch(/not found/i);
+
+    const [all] = await app.callsOf((await app.reply(jennifers, await app.post(app.jennifer, jennifers, 'who is here?'))).id);
+    expect(subsIn(all!), 'an admin of the workspace is offered everyone').toEqual(expect.arrayContaining([app.sally.sub, app.sam.sub, ruth]));
     app.dispose();
   });
 });

@@ -5,13 +5,17 @@
  * opened, and `chat` is the id of the orgTree node of the one that was, so a page can keep it in
  * its address. Without `v-model:chat` the component keeps it itself.
  *
+ * *New chat* offers the people who share something with this one (`peopleToOffer`). `people-from` is
+ * the id of an orgTree node to take them from instead: whoever is granted it, or what is above it or
+ * beneath it.
+ *
  * It needs the page's store, which `createLumenizeUi` provides, and is written `<script setup>` with
  * no `vapor` so each app's build compiles it as it compiles its own components.
  */
 import { computed, inject, reactive, ref, watch } from 'vue';
 import {
-  AGENT_SETTINGS_ID, answeredPosts, buildOrgTreeView, byMoment, clientOf, deriveParticipants, everyoneIn, openingLineOf,
-  displayNameOf, postsOf,
+  AGENT_SETTINGS_ID, answeredPosts, buildOrgTreeView, byMoment, clientOf, deriveParticipants, openingLineOf,
+  displayNameOf, peopleToOffer, postsOf, ROOT_NODE_ID,
   type GrantedPerson, type OrgNodes, type StoreEntry, type _File,
 } from '@lumenize/resources/frontend';
 import type { TurnLine as Line } from '@lumenize/resources/turn-liveness';
@@ -24,6 +28,7 @@ import { useRunningTurn } from './running-turn';
 import { LUMENIZE_STORE } from './store-key';
 
 const openId = defineModel<string>('chat');
+const props = defineProps<{ peopleFrom?: string }>();
 
 const store = inject(LUMENIZE_STORE, undefined);
 // Plain: only an app wired without `createLumenizeUi` gets here, and Vue logs it, since that app sets no handler.
@@ -80,7 +85,9 @@ function show(nodeId: string | undefined): void {
 // ─── Starting a chat with others ────────────────────────────────────────────
 /** The people ticked in the list, or `undefined` while the list is closed. */
 const picking = ref<GrantedPerson[]>();
-const others = computed(() => everyoneIn(tree.value.nodes).filter(({ sub }) => sub !== me.sub));
+// An admin of the workspace may hold no grant, and `permissionAt` answers `admin` for them.
+const others = computed(() => peopleToOffer(tree.value, { sub: me.sub, dominion: client.resources.permissionAt(ROOT_NODE_ID) === 'admin' }, props.peopleFrom)
+  .filter(({ sub }) => sub !== me.sub));
 function start(): void {
   const one = chatWith([me, ...picking.value!]);
   const stored = storedAs(one.key);
@@ -187,7 +194,7 @@ const opening = computed(() => chat.value?.people.length === 1 && settings.value
     <div class="flex min-h-0 flex-1 gap-4">
       <nav :class="[listOpen ? 'flex' : 'hidden', 'w-full min-w-0 shrink-0 flex-col gap-2 overflow-y-auto @3xl:flex @3xl:w-60 @3xl:border-r @3xl:border-base-300 @3xl:pr-4']" aria-label="Chats">
         <form v-if="picking" class="flex flex-col gap-2" data-testid="people-picker" @submit.prevent="start">
-          <p v-if="others.length === 0" class="p-2 text-sm opacity-70">Nobody else is here yet.</p>
+          <p v-if="others.length === 0" class="p-2 text-sm opacity-70">Nobody shares anything with you here yet.</p>
           <label v-for="person in others" :key="person.sub" class="flex cursor-pointer items-center gap-2 rounded-field p-2 hover:bg-base-200" data-testid="person">
             <input v-model="picking" type="checkbox" class="checkbox checkbox-sm" :value="person" />
             <ProfilePicture :shown="shownOf(store, person)" />

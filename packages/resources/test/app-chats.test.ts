@@ -3,7 +3,8 @@
  * holds, so they need no running system; the scenario `app-chat-page` runs both ends together.
  */
 import { describe, expect, it } from 'vitest';
-import { byMoment, chatKeyOf, everyoneIn, openingLineOf, waitingPosts } from '../src/app-chats';
+import { byMoment, chatKeyOf, openingLineOf, peopleToOffer, waitingPosts } from '../src/app-chats';
+import { buildOrgTreeView, ROOT_NODE_ID } from '../src/org-ops';
 import type { OrgNodes } from '../src/org-ops';
 
 const AGENT = 'agent:acme.groceries';
@@ -43,17 +44,40 @@ describe('chatKeyOf', () => {
   });
 });
 
-describe('everyoneIn', () => {
-  // Mutations: keep the first grant of each person whatever it holds. List someone once for each
-  // grant. Leave the agent and `anyone` in.
+describe('peopleToOffer', () => {
+  const [betty, bride, groom, mother, other, jennifer] = Array.from({ length: 6 }, () => crypto.randomUUID()) as [string, string, string, string, string, string];
+  const node = (parents: string[], grants: Record<string, object>) => ({ value: { parents, grants } });
+  const HERS = 'hers', THEIRS = 'theirs', GUESTS = 'guests';
+  const tree = buildOrgTreeView({
+    [ROOT_NODE_ID]: node([], { [AGENT]: { permission: 'read' } }),
+    weddings: node([ROOT_NODE_ID], { [betty]: { permission: 'admin' } }),
+    [HERS]: node(['weddings'], { [bride]: { permission: 'write' }, [groom]: { permission: 'write', profileId: 'p-groom' }, anyone: { permission: 'read' } }),
+    [GUESTS]: node([HERS], { [mother]: { permission: 'read' }, [groom]: { permission: 'read' }, [bride]: { permission: 'read', profileId: 'p-bride' } }),
+    [THEIRS]: node(['weddings'], { [other]: { permission: 'write' }, anyone: { permission: 'read' } }),
+  } as unknown as OrgNodes);
+  const offered = (sub: string, dominion = false, from?: string) => peopleToOffer(tree, { sub, dominion }, from).map((one) => one.sub).sort();
+
+  // Mutations: leave out what is above her node, or what is beneath it. Offer everyone the tree holds.
+  it('offers whoever is granted what the viewer is, or what is above it or beneath it', () => {
+    expect(offered(bride)).toEqual([betty, bride, groom, mother].sort());
+    expect(offered(other)).toEqual([betty, other].sort());
+    expect(offered(betty)).toEqual([betty, bride, groom, mother, other].sort());
+    expect(offered(jennifer)).toEqual([]);
+  });
+
+  // Mutations: read the grants of one with dominion, who has none. Start at the viewer's own nodes whatever `from` says.
+  it('offers everyone to a viewer with dominion, and starts at the node it is given', () => {
+    expect(offered(jennifer, true)).toEqual([betty, bride, groom, mother, other].sort());
+    expect(offered(jennifer, true, HERS)).toEqual([betty, bride, groom, mother].sort());
+    expect(offered(bride, false, THEIRS)).toEqual([betty, other].sort());
+    expect(offered(bride, false, 'gone')).toEqual([]);
+  });
+
+  // Mutations: keep the first grant of each person whatever it holds. List someone once for each grant.
   it('lists each person once, with their profileId wherever one of their grants holds it', () => {
-    const [jennifer, sally] = [crypto.randomUUID(), crypto.randomUUID()];
-    const node = (grants: Record<string, object>) => ({ value: { grants } });
-    expect(everyoneIn({
-      root: node({ [jennifer]: { permission: 'admin', profileId: 'p-jennifer' }, [AGENT]: { permission: 'write' } }),
-      lists: node({ [sally]: { permission: 'write' }, anyone: { permission: 'read' } }),
-      chat: node({ [sally]: { permission: 'write', profileId: 'p-sally' }, [jennifer]: { permission: 'write' } }),
-    } as unknown as OrgNodes)).toEqual([{ sub: jennifer, profileId: 'p-jennifer' }, { sub: sally, profileId: 'p-sally' }]);
+    const people = peopleToOffer(tree, { sub: bride, dominion: false });
+    expect(people).toHaveLength(4);
+    expect(people).toEqual(expect.arrayContaining([{ sub: bride, profileId: 'p-bride' }, { sub: groom, profileId: 'p-groom' }]));
   });
 });
 

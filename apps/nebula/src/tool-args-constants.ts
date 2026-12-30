@@ -74,7 +74,7 @@ interface OpenFileArgs { path: string; offset?: number; }
 interface CreateNodeArgs { parentNodeId: string; slug: string; label: string; }
 interface GrantArgs { nodeId: string; sub: string; permission: 'read' | 'write' | 'admin'; }
 interface RevokeArgs { nodeId: string; sub: string; }
-interface FindPeopleArgs { name?: string; }
+interface FindPeopleArgs { name?: string; nodeId?: string; }
 interface OpenChatArgs { people: string[]; text: string; }
 interface InviteArgs { email: string; }
 interface ReadAttachmentArgs { resourceId: string; validFrom: string; fileId: string; }
@@ -84,5 +84,6 @@ ${RESOURCE_TOOL_ARGS_TYPES}`;
 /** The bundle id of the validator made from {@link APP_AGENT_TOOL_ARGS_TYPES}, which MUST bump
  *  with it, as {@link TOOL_ARGS_BUNDLE_ID} must with Studio's. v2: `open_file`, `create_node`,
  *  `grant` and `revoke` joined (2026-12-23). v3: `find_people` and `open_chat` joined (2026-12-23).
- *  v4: `invite` and `read_attachment` joined (2026-12-23). v5: `edit_notes` joined (2026-12-23). */
-export const APP_AGENT_TOOL_ARGS_BUNDLE_ID = 'nebula-app-agent-tool-args-v5';
+ *  v4: `invite` and `read_attachment` joined (2026-12-23). v5: `edit_notes` joined (2026-12-23).
+ *  v6: `find_people` gained `nodeId` (2026-12-30). */
+export const APP_AGENT_TOOL_ARGS_BUNDLE_ID = 'nebula-app-agent-tool-args-v6';
