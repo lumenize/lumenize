@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * An app's chats, with its agent and with the people in it: `<AppChat v-model:chat="chatId" />`.
- * It fills the box its page puts it in. A person's own chat with the agent shows until another is
+ * It fills the box its page puts it in, and keeps its own margin inside it. A person's own chat with the agent shows until another is
  * opened, and `chat` is the id of the orgTree node of the one that was, so a page can keep it in
  * its address. Without `v-model:chat` the component keeps it itself.
  *
@@ -183,9 +183,9 @@ const opening = computed(() => chat.value?.people.length === 1 && settings.value
 </script>
 
 <template>
-  <section class="@container flex h-full max-h-dvh min-h-80 w-full min-w-0 flex-col" aria-label="Chat" data-testid="app-chat">
+  <section class="@container flex h-full max-h-dvh min-h-80 w-full min-w-0 flex-col p-3" aria-label="Chat" data-testid="app-chat">
     <div class="flex min-h-0 flex-1 gap-4">
-      <nav :class="[listOpen ? 'flex' : 'hidden', 'w-full min-w-0 shrink-0 flex-col gap-2 overflow-y-auto @3xl:flex @3xl:w-60']" aria-label="Chats">
+      <nav :class="[listOpen ? 'flex' : 'hidden', 'w-full min-w-0 shrink-0 flex-col gap-2 overflow-y-auto @3xl:flex @3xl:w-60 @3xl:border-r @3xl:border-base-300 @3xl:pr-4']" aria-label="Chats">
         <form v-if="picking" class="flex flex-col gap-2" data-testid="people-picker" @submit.prevent="start">
           <p v-if="others.length === 0" class="p-2 text-sm opacity-70">Nobody else is here yet.</p>
           <label v-for="person in others" :key="person.sub" class="flex cursor-pointer items-center gap-2 rounded-field p-2 hover:bg-base-200" data-testid="person">
@@ -208,14 +208,15 @@ const opening = computed(() => chat.value?.people.length === 1 && settings.value
             <ProfilePicture :shown="shownOf(store, othersIn(one)[0] ?? agent)" />
             <span class="truncate">{{ nameOf(one) }}</span>
           </button>
-          <button type="button" class="btn btn-outline btn-sm" data-testid="new-chat" @click="picking = []">New chat</button>
+          <button type="button" class="btn btn-ghost btn-sm border-base-300" data-testid="new-chat" @click="picking = []">New chat</button>
         </template>
       </nav>
 
       <div :class="[listOpen ? 'hidden' : 'flex', 'min-w-0 flex-1 flex-col gap-2 @3xl:flex']">
         <header class="flex items-center gap-2">
           <button type="button" class="btn btn-ghost btn-sm @3xl:hidden" data-testid="show-chats" @click="listOpen = true">‹ Chats</button>
-          <h2 v-if="chat" class="truncate font-semibold" data-testid="chat-name">{{ nameOf(chat) }}</h2>
+          <!-- The padding keeps the last letter of a slanted typeface, which `truncate` would cut. -->
+          <h2 v-if="chat" class="truncate px-1 py-0.5 font-semibold" data-testid="chat-name">{{ nameOf(chat) }}</h2>
         </header>
 
         <p v-if="missing" class="p-4 opacity-70" data-testid="no-such-chat">This chat isn't here any more.</p>

@@ -71,7 +71,7 @@ const lists = computed(() => store.queryCurrent({ typeName: 'GroceryList', nodeI
 const items = computed(() => (store.queryCurrent({ typeName: 'Item', nodeId: node }).ids ?? [])
   .map((id) => ({ id, value: store.resources.Item[id]?.value })));
 </script>`],
-  ['<main class="mx-auto h-dvh max-w-5xl p-4">', `<main class="mx-auto flex h-dvh max-w-6xl flex-col gap-4 p-4">
+  ['<main class="mx-auto h-dvh max-w-5xl">', `<main class="mx-auto flex h-dvh max-w-6xl flex-col gap-4 p-4">
     <h1 class="text-2xl font-bold">Groceries</h1>
     <section v-for="id in lists" :key="id" data-testid="grocery-list">
       <h2 class="text-lg">{{ store.resources.GroceryList[id]?.value?.title }}</h2>

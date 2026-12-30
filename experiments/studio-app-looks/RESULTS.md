@@ -26,6 +26,19 @@ Later the same day the `varied` paragraph went into `apps/nebula/platform/AGENTS
 
 **Some of the earlier apps also lost their look on a computer set to dark mode.** Loaded with no options, daisyUI brings a stock dark theme, and there it replaced the app's own colors. Of the six earlier apps opened both ways, four changed, and three of those had chosen a theme. The build now loads daisyUI's light theme alone, so an app has a dark theme only when it declares one.
 
+## Where the chat goes
+
+Run on 2026-12-30, on the same model, with each of the four requests sent three times. `chatbefore` is the guidance as it was: give the chat "a panel beside the page, or a view of its own". `tree` is the wording that replaced it, which names the width to start the column at. `place.mjs` says where the chat is at each width (`placement.png`).
+
+| | Beside the page at 896 pixels | Under it at 896 | Opened by a button at 896 | Under it on a phone |
+|---|---|---|---|---|
+| `chatbefore` | 3 of 12 | 7 | 2 | 7 |
+| `tree` | 12 of 12 | 0 | 0 | 0 |
+
+**The width is why it looked right only sometimes.** Studio's preview is about 896 pixels wide in a 1280 pixel window. Most of the old builds started the column at `lg:`, which is 1024, so the chat was beside the page on a wide screen and under it in the preview. On a phone, all 12 new builds open it from a button.
+
+`chat.mjs` draws the real `AppChat` in the themes of three kept apps. It showed what guidance could not fix: pictures and the message box touched the edge of their box, and a slanted typeface lost its last letter.
+
 ## What this cannot see
 
 - **The drawings use stand-ins for the store and for `AppChat`.** They show the look, and nothing about whether an app works. The grey bars in `varied-climbs-0` and `stylesheet-wishlist-3` probably come from the stand-in store.

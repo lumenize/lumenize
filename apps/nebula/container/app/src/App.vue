@@ -20,7 +20,7 @@ onUnmounted(() => removeEventListener('popstate', onBack));
 </script>
 
 <template>
-  <main class="mx-auto h-dvh max-w-5xl p-4">
+  <main class="mx-auto h-dvh max-w-5xl">
     <AppChat v-model:chat="chatId" />
   </main>
 </template>

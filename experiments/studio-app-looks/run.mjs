@@ -28,6 +28,8 @@ const VARIED = once(LOOK, 'Choose what suits this app and the people who use it,
 // What an arm changes: the system message, or a file the app starts with.
 const ARMS = {
   tree: {},
+  // The guidance before 2026-12-30 on where the chat goes.
+  chatbefore: { system: (s) => cut(s, 'give the chat one of two places:', '\n- **Set the agent up once').replace('keep both, and \n', 'keep both, and give the chat a place that suits the app: a panel beside the page, or a view of its own.\n') },
   // The guidance asks the first build for a look.
   ask: { system: (s) => once(s, THEME_RULE, LOOK + THEME_RULE) },
   varied: { system: (s) => once(s, THEME_RULE, VARIED + THEME_RULE) },

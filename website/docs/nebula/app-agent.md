@@ -50,13 +50,18 @@ onUnmounted(() => removeEventListener('popstate', onBack));
 </script>
 
 <template>
-  <main class="mx-auto h-dvh max-w-5xl p-4">
+  <main class="mx-auto h-dvh max-w-5xl">
     <AppChat v-model:chat="chatId" />
   </main>
 </template>
 ```
 
-- **It fills the box it is put in,** so give that box a height. Beside a page, that is a column such as `<aside class="h-dvh w-96">`. On a phone's width it needs the whole screen, so give it a view of its own there.
+- **It fills the box it is put in,** so give that box a height. It keeps a margin of its own inside the box, so add no padding there.
+- **Beside a page it is a column, and on a phone it covers the screen.** One `<aside>` around one `AppChat` is both. A button in the header sets `chatOpen`, and shows below `md:` alone. A Close button inside the `<aside>` does too.
+  - Its classes at every width: `md:sticky md:top-0 md:z-auto md:flex md:h-dvh md:w-80 md:shrink-0 md:flex-col md:border-l md:border-base-300 lg:w-96`.
+  - With them on a phone: `fixed inset-0 z-40 flex flex-col bg-base-100` while `chatOpen`, and `hidden` otherwise.
+- **An app that needs its whole width opens the chat as a panel at every width,** from a button in the header.
+- **Never put it under the page.** Nobody scrolls past a list to find it. A column that starts at `lg:` ends up there in Studio's preview, which is narrower than that on most laptops.
 - **It shows the person's own chat with the agent until they open another.** `chatId` is the id of the orgTree node of the one that is open, and `undefined` for their own.
 - **It takes its look from the app's theme.** It needs `createLumenizeUi({ store })`, which `src/main.ts` installs.
 - **Nothing is stored for a person who never posts.** Their page shows an opening line, such as "I'm Basil. What can I do for you?"
