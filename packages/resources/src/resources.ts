@@ -2114,17 +2114,18 @@ export class Resources {
    *
    * `replyTo` ATTRIBUTES the chunk: it goes to every subscriber of the query, so without it a
    * recipient cannot tell whose request the progress answers, and would read every chunk as
-   * liveness for its own. `query` and `replyTo` come from the host's own code — this is on no
+   * liveness for its own. `read` is the ids of the posts that the turn has shown the model so far, on a
+   * chunk that says so. `query`, `replyTo` and `read` come from the host's own code — this is on no
    * wire surface, since a caller able to name them could stream text attributed to someone
    * else's request.
    */
   streamProgress(
-    query: QueryDescriptor, streamId: string, progress: string, nodeId: string, replyTo: string,
+    query: QueryDescriptor, streamId: string, progress: string, nodeId: string, replyTo: string, read?: string[],
   ): void {
     const targets = this.#targetsForQuery(query, nodeId);
     // Log identifiers/counts only — never the progress body.
     debug('nebula.Resources.stream').debug('chunk', { streamId, targets: targets.length, len: progress.length });
-    this.#send(targets, this.#ctn<NebulaClient>().handleStreamChunk(streamId, progress, replyTo),
+    this.#send(targets, this.#ctn<NebulaClient>().handleStreamChunk(streamId, progress, replyTo, read),
       this.#ctn<ResourcesHost>().resourcesResults.onPushUndelivered('stream chunk'));
   }
 

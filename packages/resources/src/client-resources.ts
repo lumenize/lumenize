@@ -142,6 +142,10 @@ interface ResourcesHostNode {
  */
 export type OperationDescriptor = EngineOp;
 
+/** What a page is told of a running turn: the run that streams, all it has streamed, the first post the
+ *  turn answers, and the ids of the posts it has shown the model, once it has said which. */
+export type StreamHook = (streamId: string, progress: string, replyTo?: string, read?: string[]) => void;
+
 /**
  * A `using`-compatible subscription handle returned by
  * {@link NebulaClient.resources.subscribe}. `snapshot` resolves once the first server answer for
@@ -822,11 +826,11 @@ class MeshNodeResources {
    * fine): loss on reload/disconnect just drops the live animation, and the reply arrives by the query's
    * subscription regardless. A page that sees the reply drops them ({@link dropStreams}).
    */
-  #streamingMessages = new Map<string, { text: string; replyTo?: string }>();
+  #streamingMessages = new Map<string, { text: string; replyTo?: string; read?: string[] }>();
   /** `replyTo` is the id of the USER message whose turn is streaming, and the first of them for a
    *  turn that answers several. The chunk rides a broadcast to the whole chat, so a consumer that
    *  wants its own turn alone has to compare it against the posts that turn answers. */
-  readonly #streamHooks = new Set<(streamId: string, progress: string, replyTo?: string) => void>();
+  readonly #streamHooks = new Set<StreamHook>();
 
   constructor(
     client: NebulaClient, node: MeshNodeRef, ownAddress: OwnAddress, storeAdapter: NebulaStoreAdapter,
@@ -2740,12 +2744,13 @@ class MeshNodeResources {
    * Receive a transient chunk of what an agent's turn streams, under the id of the run that streams it.
    * It comes straight from the mesh node (`lmz.broadcast`, addressed to this client's stable
    * `instanceName`), is added to what that run has streamed, and goes to each page that hooks in.
-   * Nothing stores it. Called by `NebulaClient`'s `@mesh()`-decorated forwarder, like the other pushes.
+   * Nothing stores it. `read` names every post the turn has shown the model so far, on a chunk that says
+   * so, and is kept for the chunks that don't. Called by `NebulaClient`'s `@mesh()`-decorated forwarder, like the other pushes.
    */
-  handleStreamChunk(streamId: string, progress: string, replyTo?: string): void {
+  handleStreamChunk(streamId: string, progress: string, replyTo?: string, read = this.#streamingMessages.get(streamId)?.read): void {
     const accumulated = (this.#streamingMessages.get(streamId)?.text ?? '') + progress;
-    this.#streamingMessages.set(streamId, { text: accumulated, ...(replyTo ? { replyTo } : {}) });
-    for (const hook of [...this.#streamHooks]) hook(streamId, accumulated, replyTo);
+    this.#streamingMessages.set(streamId, { text: accumulated, ...(replyTo ? { replyTo } : {}), ...(read ? { read } : {}) });
+    for (const hook of [...this.#streamHooks]) hook(streamId, accumulated, replyTo, read);
   }
 
   /** What the run that streams under `streamId` has streamed so far, or `undefined` once it is dropped. */
@@ -2761,7 +2766,7 @@ class MeshNodeResources {
   /** Call `hook` with each accumulated chunk, until the function this answers is called. A page may
    *  have several, one for each chat it shows. Headless clients (tests) may read
    *  {@link streamingProgress} instead. */
-  onStreamChunk(hook: (streamId: string, progress: string, replyTo?: string) => void): () => void {
+  onStreamChunk(hook: StreamHook): () => void {
     this.#streamHooks.add(hook);
     return () => { this.#streamHooks.delete(hook); };
   }
@@ -3074,10 +3079,10 @@ export class ClientResources {
     (nodeKey === '' ? this.#own : this.#others.get(nodeKey))?.onRosterSubscribeRefused(queryHash, result);
   }
 
-  handleStreamChunk(streamId: string, progress: string, replyTo?: string): void { this.#own.handleStreamChunk(streamId, progress, replyTo); }
+  handleStreamChunk(streamId: string, progress: string, replyTo?: string, read?: string[]): void { this.#own.handleStreamChunk(streamId, progress, replyTo, read); }
   streamingProgress(streamId: string): string | undefined { return this.#own.streamingProgress(streamId); }
   dropStreams(replyTo: string): void { this.#own.dropStreams(replyTo); }
-  onStreamChunk(hook: (streamId: string, progress: string, replyTo?: string) => void): () => void { return this.#own.onStreamChunk(hook); }
+  onStreamChunk(hook: StreamHook): () => void { return this.#own.onStreamChunk(hook); }
 }
 
 /** The surface of a mesh node whose instance is in hand. */

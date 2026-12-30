@@ -4,7 +4,7 @@
  * it is and what the byline reads. `behind` is a second picture, drawn partly behind the first, for a
  * post written for someone else, and `bylineTitle` shows when the pointer is over the byline, such as
  * the full names of who wrote it. `version` names the version of the post that holds `attachments`, which a file is asked
- * for by. A reply that is still `streaming` shows as plain text, since half of a Markdown mark would
+ * for by. `readBy` names the agent that has read the post, while it works on an answer. A reply that is still `streaming` shows as plain text, since half of a Markdown mark would
  * read as something else until the rest of it comes. In a `flat` chat only the reader's own posts
  * have a bubble, a pale one, and everyone else's are plain text on the page, for long replies. A file that could not be saved emits `fileError`.
  */
@@ -17,7 +17,7 @@ import type { Shown } from './chat-people';
 
 defineProps<{
   face: Shown; behind?: Shown; byline: string; bylineTitle?: string; content: string; streaming?: boolean; mine?: boolean; flat?: boolean;
-  version?: { id: string; validFrom: string }; attachments?: _File[];
+  version?: { id: string; validFrom: string }; attachments?: _File[]; readBy?: string;
 }>();
 defineEmits<{ fileError: [error: Error] }>();
 </script>
@@ -44,6 +44,7 @@ defineEmits<{ fileError: [error: Error] }>();
           </template>
         </div>
       </div>
+      <div v-if="readBy" :class="flat ? 'mt-1 text-xs text-base-content/70' : 'chat-footer text-xs opacity-70'" data-testid="chat-read">Read by {{ readBy }}</div>
     </div>
   </article>
 </template>

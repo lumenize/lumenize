@@ -16,6 +16,8 @@
  *  4. **Austen's page shows the turn at work from her post on**, with the time it has run and its steps,
  *     and neither goes back. Mutation: have the page count from her own post → the clock goes back as she
  *     posts. `cast-from-a-tab` holds the same across a turn's runs.
+ *  5. **Her post says "Read by Lumenize" once the turn has taken it in**, and no post does once the reply
+ *     is there. Mutation: name only the posts the turn began with → hers never says so.
  *
  * Recorded, never gated, since the model chooses: whether a call for Austen's file names her post, and
  * whether the reply says what was done for each of them. Then Jennifer asks for one more thing and
@@ -36,6 +38,7 @@ import { requireOneTurnOn, secondsOf, signInToStudio, turnLineNow, turnLinesUnti
 import { settleForAbsence, debugLines, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { POST_TOOLS, turnCallsOf } from '../lib/turn-calls';
 import { until } from '../lib/until';
+import { within } from '../lib/within';
 
 /** It writes files and asks for no build, so a run without Docker warms a box that never comes, which stops nothing. */
 export const needsContainer = false;
@@ -78,6 +81,9 @@ export async function run(stack: DevStack): Promise<void> {
     await composer.fill(AUSTENS);
     await composer.press('Enter');
     const a1 = await waitForPost(austen, thread, cast.austenSub, AUSTENS);
+    const marks = page.getByTestId('chat-read');
+    const markedRead = page.locator(`[data-testid="chat-post"][data-post="${a1}"]`).getByTestId('chat-read')
+      .waitFor({ state: 'visible', timeout: 0 }).then(() => marks.allTextContents(), () => undefined);
     const looks = await looking;
     const reply = await waiting;
 
@@ -117,6 +123,12 @@ export async function run(stack: DevStack): Promise<void> {
     const last = looks.at(-1)!;
     assert.ok(last.steps > 0, `Austen's page must count the turn's steps, and at the end showed ${JSON.stringify(last)}`);
     console.error(`  ✓ limb 4 — Austen's page showed the turn at work in each of ${looks.length} looks, up to ${last.clock} and ${last.steps} steps`);
+
+    // ── LIMB 5: her page says that her post was read, while the turn runs ──
+    const marked = await within(markedRead, "Austen's post marked as read", 5_000);
+    assert.deepEqual(marked, ['Read by Lumenize', 'Read by Lumenize'], "both posts must be marked once the turn has taken Austen's in");
+    await until(() => marks.count(), (n) => n === 0, 'the marks gone with the reply', 10_000);
+    console.error('  ✓ limb 5 — both posts said that Lumenize had read them, until the reply came');
 
     // ── Recorded, never gated: what the model made of two people's posts ──
     const forAusten = ran.filter(({ messageSnapshot }) => messageSnapshot?.id === a1).map(({ name, args }) => `${name} ${String((args as { path?: string }).path ?? '')}`);

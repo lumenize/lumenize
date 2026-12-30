@@ -12,7 +12,7 @@
  *     yet. *Reds if a page that only shows the chat makes a node.*
  *  3. **She asks for five dinners, and the page says what the agent is doing.** "is thinking" comes
  *     first, and words of the reply before the reply is stored. Once it is stored the line is gone,
- *     and the reply shows once. *Reds if the page's query and the one the Star streams to differ.*
+ *     and the reply shows once. Her post says that Basil has read it, until then. *Reds if the page's query and the one the Star streams to differ.*
  *  4. **She picks Sam from the list of people, and the tree gains no node until she adds a file.**
  *     The file's bytes are stored under the node it makes. *Reds if picking Sam makes the node.*
  *  5. **Sam's page lists that chat by Sally's name, with none of what she posted in her own.**
@@ -58,7 +58,7 @@ const HOSTILE = [
 ].join('\n\n');
 
 /** What the end of a chat showed at one moment. */
-interface Shown { line?: string; words?: string; posts: number }
+interface Shown { line?: string; words?: string; read?: string; posts: number }
 
 /** From now on, note each thing the line, the words above it and the count of posts say on `page`. */
 async function watchTurn(page: Page): Promise<() => Promise<Shown[]>> {
@@ -70,7 +70,7 @@ async function watchTurn(page: Page): Promise<() => Promise<Shown[]>> {
     const seen = [];
     let last = '';
     const note = () => {
-      const now = { line: text('turn-line'), words: text('turn-words'), posts: document.querySelectorAll('[data-testid="chat-post"]').length };
+      const now = { line: text('turn-line'), words: text('turn-words'), read: text('chat-read'), posts: document.querySelectorAll('[data-testid="chat-post"]').length };
       const key = JSON.stringify(now);
       if (key !== last) { last = key; seen.push(now); }
     };
@@ -152,7 +152,8 @@ export async function run(stack: DevStack): Promise<void> {
       for (const line of lines) assert.match(line, OUR_LINE, 'a line of ours');
       const words = during.flatMap(({ words: said }) => (said ? [said] : []));
       assert.ok(words.length > 1, 'words of the reply must show before it is stored');
-      assert.deepEqual(all.slice(during.length).filter(({ line, words: said }) => line !== undefined || said !== undefined), [], 'what is left of the turn once the reply shows');
+      assert.deepEqual(all.slice(during.length).filter(({ line, words: said, read }) => line !== undefined || said !== undefined || read !== undefined), [], 'what is left of the turn once the reply shows');
+      assert.deepEqual([...new Set(during.map(({ read }) => read))], [undefined, 'Read by Basil'], 'what her page says of who has read her post');
       assert.equal(await posts(sally).count(), 4, 'her two posts and a reply to each');
     });
 

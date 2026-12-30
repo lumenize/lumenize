@@ -231,6 +231,7 @@ const opening = computed(() => chat.value?.people.length === 1 && settings.value
                 :mine="recordedClaims.sub === me.sub" :content="value.content" :version="{ id, validFrom }" :attachments="value.attachments"
                 data-testid="chat-post" :data-post="id"
               />
+                :read-by="turn?.read.includes(id) ? agentShown.name : undefined"
               <div v-for="one in onItsWay" :key="one.id" data-testid="post-on-its-way">
                 <ChatPost :face="shownOf(store, me)" :byline="shownOf(store, me).name" mine :content="one.content" :class="{ 'opacity-60': !one.error }" />
                 <p v-if="one.error" class="flex items-center justify-end gap-2 text-sm text-error" role="alert">

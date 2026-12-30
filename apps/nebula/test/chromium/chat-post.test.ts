@@ -46,6 +46,12 @@ describe('a post of a chat', () => {
     expect(behind!.className).not.toContain('z-10');
   });
 
+  // MUTATION: show the line whether the page names a reader or not.
+  it('says who has read it, once the page names them', () => {
+    const drawn = (readBy?: string) => part(mountAsApp(ChatPost, { props: { face: jennifer, byline: 'Jennifer', content: 'Hello', readBy } }).host, 'chat-read')?.textContent;
+    expect([drawn(), drawn('Lumenize')]).toEqual([undefined, 'Read by Lumenize']);
+  });
+
   // MUTATION: leave out the `@error` on `FileLink`, and the page is never told.
   it('tells the page of a file that could not be saved', async () => {
     const page = bootstrapFactory();

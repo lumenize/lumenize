@@ -19,7 +19,7 @@ import { debug } from '@lumenize/debug';
 import { ClientResources } from './client-resources';
 import type {
   BuildStaleInfo, MeshNodeAddress, MeshNodeSurface, MeshNodeTarget, MeshNodeTier, NebulaStoreAdapter, OntologyStaleInfo,
-  ResourceDenied, SubscriberListSubscription,
+  ResourceDenied, StreamHook, SubscriberListSubscription,
 } from './client-resources';
 import type { OperationDescriptor, Snapshot } from './snapshots';
 import type { PushMessage, QueryDescriptor, SubscriberRosterPayload } from './query-hash';
@@ -31,7 +31,7 @@ export type {
   OperationDescriptor, ResourceSubscription, ResourceDenied, ResourceStoreEntry,
   QuerySubscription, SubscriberListSubscription, OntologyStaleInfo,
   BuildStaleInfo, TransactionOptions, ReadOptions, NebulaStoreAdapter,
-  MeshNodeAddress, MeshNodeSurface, MeshNodeTarget, MeshNodeTier, ResourceKey,
+  MeshNodeAddress, MeshNodeSurface, MeshNodeTarget, MeshNodeTier, ResourceKey, StreamHook,
 } from './client-resources';
 
 const log = debug('lumenize.nebula-client');
@@ -296,7 +296,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   }
 
   /** Call `hook` with each accumulated chunk of a running turn, until the function this answers is called. */
-  onStreamChunk(hook: (streamId: string, progress: string, replyTo?: string) => void): () => void {
+  onStreamChunk(hook: StreamHook): () => void {
     return this.#resources.onStreamChunk(hook);
   }
 
@@ -424,8 +424,8 @@ export class NebulaClient extends MeshClient<AuthClaims> {
 
   /** A transient chunk of what an agent's turn streams, the Client's end of `streamProgress`. */
   @mesh()
-  handleStreamChunk(streamId: string, progress: string, replyTo?: string): void {
-    this.#resources.handleStreamChunk(streamId, progress, replyTo);
+  handleStreamChunk(streamId: string, progress: string, replyTo?: string, read?: string[]): void {
+    this.#resources.handleStreamChunk(streamId, progress, replyTo, read);
   }
 
   // ─── A subscribe's result handlers, sent `onErrorOnly` ─────────────────────

@@ -282,17 +282,22 @@ describe('which posts the agent answers where two people are in the chat', { tim
   });
 
   // MUTATIONS: say the same words mid-turn as at its start → they cover the post the turn began with; have
-  // a turn answer every post it takes in.
+  // a turn answer every post it takes in; name the first posts alone to a page → it never says the second was read.
   it('a post for someone else that comes mid-turn is shown to the model and told apart, and the reply does not answer it', async () => {
     const scope = uniqueScope();
     const c = await inCompany(scope);
     await c.clef(1, 0);
     await c.seed([{ __delayMs: 1500 }, call('read_file', { path: 'src/App.vue' }), say('The header is green.')]);
     const [toAgent, toAusten] = [crypto.randomUUID(), crypto.randomUUID()];
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
+    const read = new Set<string>();
+    c.j.onStreamChunk((_stream, _text, _of, posts) => { read.add(JSON.stringify(posts)); });
     await post(c.j, toAgent, 'make the header green');
     await turnUnderWay(scope);
     await post(c.j, toAusten, 'Austen, can you check the wording?');
     expect((await replyTo(c.j, toAgent)).value).toEqual({ content: 'The header is green.', answers: [toAgent] });
+    // What the page heard was read, call by call. The chunks before the first call name none.
+    expect([...read].filter(Boolean).map((posts) => JSON.parse(posts))).toEqual([[toAgent], [toAgent, toAusten]]);
     const [first, second] = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Array<Array<{ content: string }>>;
     expect(JSON.stringify(first)).not.toContain('was for someone else');
     const came = second!.map(({ content }) => content).filter((content) => content?.startsWith?.('These posts came while you worked'));

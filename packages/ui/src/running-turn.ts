@@ -9,6 +9,8 @@ export interface RunningTurn extends TurnLine {
   pulsing: boolean;
   /** How long the turn has run, such as `0:07`, until the page has given it up. */
   clock?: string;
+  /** The ids of the posts that the agent has read. */
+  read: readonly string[];
 }
 
 /** What the chat on show holds: which chat it is, the ids of its posts, and of those an agent answered. */
@@ -23,8 +25,8 @@ export interface OpenChat { key: string; posts: ReadonlySet<string>; answered: R
  * where the agent answers every post. A turn that still runs for an earlier post keeps its line.
  */
 export function useRunningTurn(client: NebulaClient, chat: () => OpenChat): { turn: ComputedRef<RunningTurn | undefined>; begin(replyTo: string): void } {
-  /** The latest turn, by the post its stream names: what it has streamed, and the epoch ms of its start and of its last signal. */
-  const latest = ref<{ replyTo: string; text: string; startedAt: number; signalAt: number }>();
+  /** The latest turn, by the post its stream names: what it has streamed, the posts it has read, and the epoch ms of its start and of its last signal. */
+  const latest = ref<{ replyTo: string; text: string; read: readonly string[]; startedAt: number; signalAt: number }>();
   const running = computed(() => latest.value && !chat().answered.has(latest.value.replyTo) ? latest.value : undefined);
 
   // The clock ticks only while there is a turn to time.
@@ -37,16 +39,17 @@ export function useRunningTurn(client: NebulaClient, chat: () => OpenChat): { tu
 
   const turn = computed((): RunningTurn | undefined => {
     if (!running.value) return undefined;
-    const { text, startedAt, signalAt } = running.value;
+    const { text, read, startedAt, signalAt } = running.value;
     const quietMs = now.value - signalAt;
     const line = deriveTurnLine({ text, quietMs });
-    return { ...line, pulsing: quietMs < TURN_PULSE_MS, ...(line.row === 'failed' ? {} : { clock: formatElapsed((now.value - startedAt) / 1_000) }) };
+    return { ...line, read, pulsing: quietMs < TURN_PULSE_MS, ...(line.row === 'failed' ? {} : { clock: formatElapsed((now.value - startedAt) / 1_000) }) };
   });
 
-  onScopeDispose(client.onStreamChunk((_streamId, text, replyTo) => {
+  onScopeDispose(client.onStreamChunk((_streamId, text, replyTo, read) => {
     if (replyTo === undefined || !chat().posts.has(replyTo)) return;
     const signalAt = now.value = Date.now();
-    latest.value = { replyTo, text, signalAt, startedAt: latest.value?.replyTo === replyTo ? latest.value.startedAt : signalAt };
+    const held = latest.value?.replyTo === replyTo ? latest.value : undefined;
+    latest.value = { replyTo, text, read: read ?? held?.read ?? [], signalAt, startedAt: held?.startedAt ?? signalAt };
   }));
   watch(() => chat().key, () => { latest.value = undefined; });
   // The stream of a turn carries an id no stored post has, so the page says when it is over.
@@ -57,7 +60,7 @@ export function useRunningTurn(client: NebulaClient, chat: () => OpenChat): { tu
     begin(replyTo) {
       if (turn.value && turn.value.row !== 'failed') return;
       const startedAt = now.value = Date.now();
-      latest.value = { replyTo, text: '', startedAt, signalAt: startedAt };
+      latest.value = { replyTo, text: '', read: [], startedAt, signalAt: startedAt };
     },
   };
 }

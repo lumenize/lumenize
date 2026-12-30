@@ -106,6 +106,8 @@ const heardAnswered = computed(() => heardPost.value !== undefined && isAnswered
 const atWork = computed(() => (heardAnswered.value ? null : heard.value));
 // Its reply is here, so nothing it streamed is read again.
 watch(heardAnswered, (answered) => { if (answered) nebula.value?.client.dropStreams(heardPost.value!); });
+/** The ids of the posts it has read, each marked in the thread until its reply comes. */
+const readNow = computed(() => new Set(atWork.value?.read));
 /** Everything it has streamed. Empty while all it has sent is that it is alive. */
 const streamed = computed(() => (atWork.value ? streamedText(atWork.value).trim() : ""));
 // ── The live transcript: one line by default, the full text on request ──
@@ -728,10 +730,10 @@ async function connect(n: FactoryResult<StudioClient>) {
   // that the turn is alive, for my own post too, which the turn that runs takes in. The first one is sent
   // once the agent has a post to answer, so a post it leaves alone shows nothing. A chunk with no text says
   // only that the turn is alive, as it does through a build.
-  n.client.onStreamChunk((stream, text, post) => {
+  n.client.onStreamChunk((stream, text, post, read) => {
     if (post === undefined) return;
     const now = Date.now();
-    heard.value = watchTurn(heard.value, { post, stream, text, now });
+    heard.value = watchTurn(heard.value, { post, stream, text, now, read });
     if (!isAnswered(post)) turn.value = startTurn(now); // a chunk can come after the reply does
   });
   n.client.setRunInTab(runInTab);
@@ -971,7 +973,7 @@ const confirmingAccount = ref(false);
           <template v-for="m in thread" :key="m.id">
             <ChatPost
               flat :face="m.face" :behind="m.behind" :byline="m.byline" :byline-title="m.bylineTitle" :mine="m.mine" :content="m.content"
-              :version="{ id: m.id, validFrom: m.validFrom }" :attachments="m.attachments" data-testid="chat-post" :data-post="m.id"
+              :version="{ id: m.id, validFrom: m.validFrom }" :attachments="m.attachments" :read-by="readNow.has(m.id) ? 'Lumenize' : undefined" data-testid="chat-post" :data-post="m.id"
               @file-error="(e) => log('error', `download failed: ${e.message}`)"
             />
             <!-- `pl-10.5` sets it under the reply's text, past the picture. -->

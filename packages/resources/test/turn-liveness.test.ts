@@ -107,7 +107,19 @@ describe('the turn a page watches', () => {
   it('holds what each run has streamed once, and starts again with a turn that began with another post', () => {
     const one = chunks(['jennifer', 'run 1', stepLine('building…'), 1_000], ['jennifer', 'run 1', `${stepLine('building…')}Built.`, 2_000]);
     expect(readTurnStream(streamedText(one))).toMatchObject({ steps: 1, latest: 'Built.' });
-    expect(watchTurn(one, { post: 'austen', stream: 'run 3', text: '', now: 5_000 })).toEqual({ post: 'austen', since: 5_000, runs: [{ stream: 'run 3', text: '' }] });
+    expect(watchTurn(one, { post: 'austen', stream: 'run 3', text: '', now: 5_000 })).toEqual({ post: 'austen', since: 5_000, runs: [{ stream: 'run 3', text: '' }], read: [] });
+  });
+
+  // MUTATIONS: take a chunk that names no posts for one that says none were read. Keep them for the next turn.
+  it('keeps the posts the turn has read until a chunk names more, across its runs', () => {
+    const say = (held: WatchedTurn | null, stream: string, read?: string[], post = 'jennifer') => watchTurn(held, { post, stream, text: '', now: 0, read });
+    let turn = say(null, 'run 1');
+    expect(turn.read).toEqual([]);
+    turn = say(say(turn, 'run 1', ['jennifer']), 'run 1');
+    expect(turn.read).toEqual(['jennifer']);
+    turn = say(say(turn, 'run 2'), 'run 2', ['jennifer', 'austen']);
+    expect(turn.read).toEqual(['jennifer', 'austen']);
+    expect(say(turn, 'run 3', undefined, 'later').read).toEqual([]);
   });
 });
 

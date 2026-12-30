@@ -105,6 +105,8 @@ export interface WatchedTurn {
   since: number;
   /** What each run of the turn has streamed so far, oldest first. */
   runs: ReadonlyArray<{ stream: string; text: string }>;
+  /** The ids of the posts that the turn has shown the model. */
+  read: readonly string[];
 }
 
 /**
@@ -112,9 +114,9 @@ export interface WatchedTurn {
  * for a tab or for `.dev` ends its run and goes on in another, whose stream has a new id and starts with
  * no text. So a page that went by that id would set its clock and its steps back in the middle of a turn.
  */
-export function watchTurn(held: WatchedTurn | null, { post, stream, text, now }: { post: string; stream: string; text: string; now: number }): WatchedTurn {
-  if (held?.post !== post) return { post, since: now, runs: [{ stream, text }] };
-  return { ...held, runs: [...held.runs.filter((run) => run.stream !== stream), { stream, text }] };
+export function watchTurn(held: WatchedTurn | null, { post, stream, text, now, read }: { post: string; stream: string; text: string; now: number; read?: readonly string[] }): WatchedTurn {
+  if (held?.post !== post) return { post, since: now, runs: [{ stream, text }], read: read ?? [] };
+  return { ...held, read: read ?? held.read, runs: [...held.runs.filter((run) => run.stream !== stream), { stream, text }] };
 }
 
 /** All that a turn has streamed, a line break between its runs. */

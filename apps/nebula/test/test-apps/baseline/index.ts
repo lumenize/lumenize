@@ -1947,8 +1947,8 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
    *  `#streamingMessages` accumulation + reconcile still run (assert via the public
    *  `streamingProgress(id)` getter); the counter proves a chunk reached this client. */
   @mesh()
-  override handleStreamChunk(messageId: string, progress: string, replyTo?: string): void {
-    super.handleStreamChunk(messageId, progress, replyTo);
+  override handleStreamChunk(messageId: string, progress: string, replyTo?: string, read?: string[]): void {
+    super.handleStreamChunk(messageId, progress, replyTo, read);
     this.recordPush('handleStreamChunk');
     this.lastStreamReplyTo = replyTo;
     this.streamChunkCount++;

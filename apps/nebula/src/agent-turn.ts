@@ -431,12 +431,14 @@ class TurnStream {
   #announced = false;
   #unsent = '';
   #sentAt = 0;
-  #send: (text: string) => void;
+  #send: (text: string, read?: string[]) => void;
   readonly #reasoning: boolean;
-  constructor(send: (text: string) => void, reasoning = false) { this.#send = send; this.#reasoning = reasoning; }
+  constructor(send: (text: string, read?: string[]) => void, reasoning = false) { this.#send = send; this.#reasoning = reasoning; }
 
-  /** A call to the model begins, and `words` says whether its text may be sent. */
-  ask(words: boolean): void { this.#words = words; this.#announced = false; }
+  /** A call to the model begins. `words` says whether its text may be sent, and `read` is the ids of the
+   *  posts it and the calls before it show the model. Every call sends them all, so a page that came late,
+   *  or missed a chunk, hears of each. */
+  ask(words: boolean, read: string[]): void { this.#words = words; this.#announced = false; this.#out('', read); }
 
   /** Say that the turn is alive, with the words that wait for more to join them, if any do. */
   signal(): void {
@@ -473,7 +475,7 @@ class TurnStream {
   /** Send nothing more, since the call to the model that ran past the deadline may still answer. */
   close(): void { this.#send = () => {}; }
 
-  #out(text: string): void { this.#sentAt = Date.now(); this.#send(text); }
+  #out(text: string, read?: string[]): void { this.#sentAt = Date.now(); this.#send(text, read); }
 }
 
 /** One run of a turn, from its start, from a restart or from an answer it waited for. */
@@ -686,11 +688,11 @@ export class AgentTurns<Host> {
       chat, turn, rounds: [], subs: [],
       // A page follows the whole turn by the first post it is to answer, which stays the first as others
       // join it. Nobody waits for a turn that answers none, so a page hears nothing of that until it posts.
-      stream: new TurnStream((text) => {
+      stream: new TurnStream((text, read) => {
         const [first] = turn.posts;
         if (!first) return;
         // A page that hears nothing still gets the reply, so a send that fails costs the turn nothing.
-        try { plane.streamProgress(query, streamId, text, chat, first.id); } catch (error) { this.#log.warn('a page was not sent what a turn streamed', { ...this.#about(run), error }); }
+        try { plane.streamProgress(query, streamId, text, chat, first.id, read); } catch (error) { this.#log.warn('a page was not sent what a turn streamed', { ...this.#about(run), error }); }
       }, sendsReasoning),
     };
     const last = this.#runs.get(chat);
@@ -979,7 +981,7 @@ export class AgentTurns<Host> {
     const { params, fixParams = params, ...caller } = model(run.chat);
     const { messages, toFix } = await this.#sent(run);
     const sent = await withPictureBytes(messages, pictureBytes);
-    run.stream.ask(sendsWords(run.chat));
+    run.stream.ask(sendsWords(run.chat), run.turn.shown!.flatMap(({ posts }) => posts.map(({ id }) => id)));
     let raw: unknown;
     try {
       raw = await callModel({

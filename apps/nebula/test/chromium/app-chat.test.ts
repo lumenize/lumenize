@@ -328,7 +328,7 @@ describe('the line under the last post, while a turn runs', () => {
 
 describe('the turn a page keeps for the chat it shows', () => {
   // MUTATIONS: keep a stream once its reply is stored, and a page left open holds every reply twice.
-  // Leave the hook in place when the chat goes. Take any stream for the one this chat's turn sends.
+  // Leave the hook in place when the chat goes. Forget what was read on a chunk that names no posts. Take any stream for the one this chat's turn sends.
   it('hears the streams that answer a post of this chat, and lets each go once its reply is stored', async () => {
     const { client } = page;
     const scope = effectScope();
@@ -339,6 +339,12 @@ describe('the turn a page keeps for the chat it shows', () => {
     client.handleStreamChunk('here', 'Pie', 'asked');
     expect(turn.value).toMatchObject({ row: 'words', words: 'Pie' });
     expect(client.streamingProgress('here')).toBe('Pie');
+    expect(turn.value?.read).toEqual([]);
+    client.handleStreamChunk('here', '', 'asked', ['asked']);
+    client.handleStreamChunk('here', ' and peas', 'asked');
+    expect(turn.value, 'what it has read stays, on a chunk that names no posts').toMatchObject({ words: 'Pie and peas', read: ['asked'] });
+    client.handleStreamChunk('here again', '', 'asked');
+    expect(turn.value?.read, 'and when the turn goes on in another run').toEqual(['asked']);
 
     chat.value = { ...chat.value, answered: new Set(['asked']) };
     await nextTick();
