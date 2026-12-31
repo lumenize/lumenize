@@ -8,7 +8,8 @@
  *
  * The cast: **O** owns the account. **M** is a member already, invited again. **P** was invited and
  * signed in through a plain link without accepting. **R** opens an invite whose query someone has
- * extended with a `return_to` of their own.
+ * extended with a `return_to` of their own. **Q** was invited as an admin of the whole account, and
+ * follows a link to one of its apps without accepting.
  *
  * Limbs, each isolated (`live.md` — per limb):
  *
@@ -22,6 +23,10 @@
  *  3. **An invite's destination is the server's, whatever the link's query says.** R's invite link
  *     with `return_to` naming another app's host still lands on the invite's host after Accept.
  *     *Reds if the consume takes `return_to` from the link.*
+ *  4. **A 401 on an app offers the consent waiting on its account.** Q opens the app's address, signs
+ *     in from the page that sends them to, and is shown the account's invitation there. Accepting it
+ *     lands Q in the app's Studio. *Reds if the login page asks only about the app's own scope: it
+ *     shows its form again, and Q goes round for as long as they keep signing in.*
  *
  * `needsContainer = false` — auth, the facade and Studio's shell only.
  */
@@ -54,15 +59,25 @@ export async function run(stack: DevStack): Promise<void> {
     const atGalaxy = await refreshAccessToken(origin, owner.session, galaxy);
 
     /** O's invite, sent from the galaxy's page on vite's port, and the letter's one link. */
-    const invite = async (email: string): Promise<string> => {
+    const invite = async (email: string, from: { accessToken: string; sub: string } = atGalaxy, to = galaxy, scopeAdmin = false): Promise<string> => {
       const waiter = waitForEmail({ testToken, to: email, timeout: 120_000 });
       try {
-        const summary = await inviteViaMesh(stack, atGalaxy, galaxy, [{ email }], 'Olive',
+        const summary = await inviteViaMesh(stack, from, to, [{ email, scopeAdmin }], 'Olive',
           { scopeUrl: vite.scopeUrl, platformOrigin: origin });
         assert.deepEqual(summary.errors, [], `the invite failed: ${JSON.stringify(summary.errors)}`);
         const href = /href="([^"]+)"/.exec((await waiter.emailPromise).html ?? '')?.[1];
         assert.ok(href, 'the invite letter carried no link');
         return href.replace(/&amp;/g, '&');
+      } finally {
+        waiter.cleanup();
+      }
+    };
+    /** The link in the letter `email` gets for doing `ask`. */
+    const emailedLink = async (email: string, ask: () => Promise<unknown>): Promise<string> => {
+      const waiter = waitForEmail({ testToken, to: email, timeout: 120_000 });
+      try {
+        await ask();
+        return extractMagicLink(await waiter.emailPromise);
       } finally {
         waiter.cleanup();
       }
@@ -91,14 +106,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: a 401 with a pending membership offers its consent ─────────────────────────────
     const p = uniqueTestEmail();
     await invite(p); // never opened
-    const waiter = waitForEmail({ testToken, to: p, timeout: 120_000 });
-    let plain: string;
-    try {
-      await requestMagicLink({ baseUrl: origin, email: p });
-      plain = extractMagicLink(await waiter.emailPromise);
-    } finally {
-      waiter.cleanup();
-    }
+    const plain = await emailedLink(p, () => requestMagicLink({ baseUrl: origin, email: p }));
     const pPage = await (await browser.newContext()).newPage();
     await pPage.goto(plain, { waitUntil: 'domcontentloaded' });
     await pPage.getByTestId('link-continue').click();
@@ -123,6 +131,28 @@ export async function run(stack: DevStack): Promise<void> {
     await rPage.waitForURL((u) => u.origin === vite.scopeUrl(galaxy), { timeout: 30_000 });
     await rPage.context().close();
     console.error("  ✓ limb 3 — the link's own return_to was ignored; Accept landed on the invite's host");
+
+    // ── LIMB 4: a 401 on an app offers the consent waiting on its account ──────────────────────
+    const q = uniqueTestEmail();
+    const atAccount = await provisionAndLogin({ baseUrl: origin, scope: universe, email: app.ownerEmail, testToken });
+    await invite(q, atAccount, universe, true); // never opened
+    const qPage = await (await browser.newContext()).newPage();
+    const atLogin = () => qPage.waitForURL((u) => u.origin === origin && u.pathname === '/auth/login', { timeout: 30_000 });
+    await qPage.goto(`${vite.scopeUrl(galaxy)}/`, { waitUntil: 'domcontentloaded' });
+    await atLogin();
+    await qPage.goto(await emailedLink(q, async () => {
+      await qPage.getByPlaceholder('you@example.com').fill(q); // signed in nowhere yet, so the form is right
+      await qPage.getByRole('button', { name: 'Email me a link' }).click();
+    }), { waitUntil: 'domcontentloaded' });
+    await qPage.getByTestId('link-continue').click();
+    await atLogin();
+    await shows(qPage, 'consent-invitation', `Olive (supplied by the sender) invited ${q} to collaborate in ${universe}.`);
+    assert.equal(await qPage.getByPlaceholder('you@example.com').count(), 0, 'Q signed in already, so the login form would send them round again');
+    await acceptOn(qPage);
+    await qPage.waitForURL((u) => u.origin === vite.scopeUrl(galaxy), { timeout: 30_000 });
+    await qPage.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 30_000 });
+    await qPage.context().close();
+    console.error("  ✓ limb 4 — the app's 401 led Q to the account's invitation, and accepting it to the app's Studio");
   } finally {
     await vite.close();
     await browser.close();

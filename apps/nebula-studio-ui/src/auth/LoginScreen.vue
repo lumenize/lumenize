@@ -17,8 +17,11 @@
  * **A pending membership is offered before a login form.** Someone who signed in through a plain
  * link without accepting an invite holds that membership's cookie; visiting the invite's host fails
  * its refresh and lands them here. So does the letter that follows Home's "Sign in to accept". This
- * page asks for the consent card of the membership at the host `return_to` names, and draws that
- * instead when one is waiting. A membership waiting anywhere else is not what they came for.
+ * page asks for the consent card of the membership that would open the host `return_to` names, and
+ * draws that instead when one is waiting. It may wait above that host: a superuser, or an admin of the
+ * whole account, following a link to one app. A form shown to them would sign them in, send them back
+ * to the same refusal and bring them here again. A membership that would not open that host is not
+ * what they came for.
  */
 import { onMounted, ref } from 'vue';
 import { hostOf, pageQuery, platformUrl } from '../view-state';
@@ -30,11 +33,11 @@ import { answerTo } from './post';
 
 const returnTo = pageQuery('login', 'return_to');
 
-/** The scope the page `return_to` names lives at, if it names a scope's host. */
-function returnScope(): string | undefined {
+/** The scope the page `return_to` names lives at, a persona's page included, if it is on a scope's host. */
+const returnScope = (() => {
   const target = returnTo ? hostOf(returnTo) : undefined;
-  return target?.kind === 'scope' ? target.scope : undefined;
-}
+  return target?.kind === 'scope' || target?.kind === 'persona' ? target.scope : undefined;
+})();
 
 /** The pending membership to consent to instead of a login form. */
 const consent = ref<Consent | undefined>();
@@ -43,17 +46,15 @@ const accepting = ref(false);
 const waitingFor = ref<string | undefined>();
 
 onMounted(async () => {
-  const scope = returnScope();
-  if (scope) consent.value = await readConsent(scope);
+  if (returnScope) consent.value = await readConsent(returnScope);
 });
 
 async function acceptPending(names: AcceptedAs) {
   if (!consent.value) return;
-  const { scope } = consent.value;
   accepting.value = true;
-  const { refused } = await acceptMembership(scope, names);
+  const { refused } = await acceptMembership(consent.value.scope, names);
   if (refused) { error.value = refused.error_description; consent.value = undefined; accepting.value = false; return; }
-  waitingFor.value = await afterAccepting(scope, returnTo!);
+  waitingFor.value = await afterAccepting(returnScope!, returnTo!);
 }
 
 const email = ref('');

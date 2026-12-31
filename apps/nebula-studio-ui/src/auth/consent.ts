@@ -17,11 +17,12 @@ export interface Consent {
 /** What a consent card's Accept sends. */
 export interface AcceptedAs { nickname: string; name?: string }
 
-/** The card of the membership waiting at `scope`, read behind this browser's session for it. There is
- *  none where the browser holds no such session, or where the membership is accepted already. */
+/** The card of the membership whose acceptance would open `scope`, read behind this browser's own
+ *  sessions. It can be one above: an admin of the account opens every app in it. So the card names its
+ *  own scope. There is none where no such membership waits. */
 export async function readConsent(scope: string): Promise<Consent | undefined> {
-  const { answer } = await answerTo<Omit<Consent, 'scope'> & { accepted: boolean }>('/auth/pending-membership', { scope });
-  return answer && !answer.accepted ? { ...answer, scope } : undefined;
+  const { answer } = await answerTo<Omit<Consent, 'scope'> & { universeGalaxyStarId: string; accepted: boolean }>('/auth/pending-membership', { scope });
+  return answer && !answer.accepted ? { ...answer, scope: answer.universeGalaxyStarId } : undefined;
 }
 
 /** Accept it. The names ride the acceptance itself, in one request, so a person cannot end up enrolled

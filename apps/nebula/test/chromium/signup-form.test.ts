@@ -1,7 +1,8 @@
 /**
  * What the signup page draws for each answer the server can give (`SignupScreen.vue`), what Home draws
  * and does while a request of its own is under way (`HomeScreen.vue`), and what the waiting page does
- * with what was typed while something else is being saved (`SetupPage.vue`).
+ * with what was typed while something else is being saved (`SetupPage.vue`). And what the login page
+ * offers someone sent there by a page that a waiting membership would open (`LoginScreen.vue`).
  *
  * Component tests, since the answers are a table and a scenario would need an hour for the expired
  * ticket and twenty apps for the cap. The auth lane holds the words each refusal carries and when the
@@ -25,6 +26,7 @@ meta.content = 'https://lumenize.dev';
 document.head.appendChild(meta);
 const { default: SignupScreen } = await import('../../../nebula-studio-ui/src/auth/SignupScreen.vue');
 const { default: HomeScreen } = await import('../../../nebula-studio-ui/src/auth/HomeScreen.vue');
+const { default: LoginScreen } = await import('../../../nebula-studio-ui/src/auth/LoginScreen.vue');
 const { default: SetupPage } = await import('../../../nebula-studio-ui/src/SetupPage.vue');
 const { platformUrl, scopeUrl } = await import('../../../nebula-studio-ui/src/view-state');
 
@@ -462,7 +464,7 @@ describe("HomeScreen.vue's rows", () => {
         groups: [cardOf(ROBIN, accepted('acme'), { scope: 'globex', tier: 'universe', accepted: joined, invited: true })],
         pending: joined ? [] : [{ scope: 'globex', email: ROBIN, invited: true }], held: heldBy(ROBIN, 'acme', ...(joined ? ['globex'] : [])),
       }),
-      'pending-membership': () => { cardsRead++; return Response.json({ email: ROBIN, invited: true, accepted: false, nickname: 'Robin' }); },
+      'pending-membership': ({ scope }) => { cardsRead++; return Response.json({ universeGalaxyStarId: scope, email: ROBIN, invited: true, accepted: false, nickname: 'Robin' }); },
       'accept-membership': async () => { await answered; joined = true; return Response.json({}); },
     });
     await closeWhileAccepting('globex');
@@ -481,7 +483,7 @@ describe("HomeScreen.vue's rows", () => {
     let answered = false;
     const { button, at, closeWhileAccepting, settled } = await home({
       'home-summary': () => Response.json({ groups: [], pending: [{ scope: 'globex', email: ROBIN, invited: true }, { scope: 'initech', email: ROBIN, invited: true }], held: [] }),
-      'pending-membership': () => Response.json({ email: ROBIN, invited: true, accepted: false, nickname: 'Robin' }),
+      'pending-membership': ({ scope }) => Response.json({ universeGalaxyStarId: scope, email: ROBIN, invited: true, accepted: false, nickname: 'Robin' }),
       'accept-membership': async () => { await refused; answered = true; return Response.json({ error_description: 'It was withdrawn.' }, { status: 409 }); },
     });
     await closeWhileAccepting('globex');
@@ -500,7 +502,7 @@ describe("HomeScreen.vue's rows", () => {
       'home-summary': () => Response.json({ groups: [], pending: [{ scope: 'globex', email: ROBIN, invited: true }, { scope: 'initech', email: ROBIN, invited: true }], held: [] }),
       'pending-membership': async ({ scope }) => {
         await new Promise<void>((resolve) => { answers[scope!] = resolve; });
-        return Response.json({ email: ROBIN, invited: true, accepted: false, nickname: 'Robin' });
+        return Response.json({ universeGalaxyStarId: scope, email: ROBIN, invited: true, accepted: false, nickname: 'Robin' });
       },
     });
     button('globex').click();
@@ -512,6 +514,40 @@ describe("HomeScreen.vue's rows", () => {
     await settled();
     await settled();
     expect(at('consent')!.textContent, 'the card still names the one pressed last').toContain('initech');
+  });
+});
+
+describe('LoginScreen.vue, for someone whose membership waits above the page that sent them', () => {
+  it.each([
+    ["an app's Studio", 'https://crm.acme.lumenize.dev/', 'acme.crm'],
+    ["a persona's page", 'https://manny--dev.crm.acme.lumenize.dev/', 'acme.crm.dev'],
+  ])('sent by %s, it offers the account\'s membership, accepts that one, and goes back', async (_what, page, scope) => {
+    const asked: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(String(input), location.href);
+      if (url.hostname.endsWith('lumenize.dev') && !url.hostname.startsWith('platform.')) return new Response();
+      const route = url.pathname.split('/').at(-1)!;
+      asked.push({ [route]: JSON.parse(String(init!.body)).scope });
+      return Response.json(route === 'pending-membership'
+        ? { universeGalaxyStarId: 'acme', email: 'robin@example.com', invited: true, accepted: false, nickname: 'Robin' } : { accepted: true });
+    });
+    const here = location.href;
+    const openAt = (url: string) => {
+      history.replaceState(null, '', url);
+      window.dispatchEvent(new PopStateEvent('popstate')); // `view-state` reads the URL again
+    };
+    openAt(`?return_to=${encodeURIComponent(page)}`);
+    const { host } = mountAsApp(LoginScreen);
+    openAt(here);
+    const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    await vi.waitFor(() => expect(at('consent-invitation')?.textContent ?? 'no invitation').toContain('acme'));
+    expect(at('login-screen'), 'the form would send them round again').toBeNull();
+    at('consent-checkbox')!.click();
+    await nextTick();
+    at('consent-accept')!.click();
+    const went: string[] = [];
+    await vi.waitFor(() => { went.push(...takeMoves()); expect(went).toEqual([page]); }, { timeout: 5_000 });
+    expect(asked).toEqual([{ 'pending-membership': scope }, { 'accept-membership': 'acme' }]);
   });
 });
 

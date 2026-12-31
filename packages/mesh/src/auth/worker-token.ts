@@ -774,8 +774,8 @@ async function sessionCookie(request: Request, scope: unknown): Promise<SessionC
 async function namedSession(request: Request, env: Env, scope: unknown): Promise<CurrentSession | Response> {
   const cookie = await sessionCookie(request, scope);
   if (cookie instanceof Response) return cookie;
-  // Through the registry rather than the KV record: an UNACCEPTED session is the case these routes
-  // serve, and the KV read path refuses those.
+  // Through the registry rather than the KV record: an UNACCEPTED session is the case this serves,
+  // and the KV read path refuses those.
   const [session] = await registry(env).currentSessions([cookie]) as Array<CurrentSession | null>;
   return session ?? errorResponse(401, 'invalid_token', 'Invalid refresh token');
 }
@@ -797,15 +797,40 @@ export async function handleAcceptMembership(
 }
 
 /**
+ * Whether a membership at or above `scope` opens its host once accepted: the one at that very scope,
+ * or an admin's above it. A plain member of an account opens none of its apps.
+ */
+const opensHost = (record: { universeGalaxyStarId: string; scopeAdmin: boolean }, scope: string): boolean =>
+  record.scopeAdmin || record.universeGalaxyStarId === scope;
+
+/**
  * `POST /auth/pending-membership` — what a consent card shows: the membership's scope, the email it is
  * for, whether it came by invite, the sender-supplied name, and the person's display names to
- * pre-fill. The body names the scope, which picks the cookie. Everything here is the person's own,
- * behind their own cookie, so no disclosure question arises (ADR-012).
+ * pre-fill. Everything here is the person's own, behind their own cookies, so no disclosure question
+ * arises (ADR-012).
+ *
+ * The body names the scope the person wants to open. The answer is the membership waiting there, or
+ * else the nearest one above it that would open it, and names its own scope: a superuser who follows a
+ * link to `crm.acme` before accepting is asked about the platform. The refresh refuses for the same
+ * memberships ({@link opensHost}), so nobody it stops is sent to log in again with nothing to accept.
  */
 export async function handlePendingMembership(request: Request, env: Env): Promise<Response> {
-  const body = await readJsonBody(request);
-  const session = await namedSession(request, env, body.scope);
-  if (session instanceof Response) return session;
+  const { scope } = await readJsonBody(request);
+  if (typeof scope !== 'string') return errorResponse(400, 'invalid_request', 'Missing scope');
+  // They come broadest first, and the nearest wins. A browser holds one for each scope, so four at
+  // most; the bound is for a forged header.
+  const cookies = await Promise.all(refreshCookies(request.headers.get('Cookie') || '')
+    .filter((c) => isAtOrAbove(c.scope, scope))
+    .reverse()
+    .slice(0, RESOLVE_BOUND)
+    .map(async (c): Promise<SessionCookie> => ({ scope: c.scope, tokenHash: await hashString(c.token) })));
+  if (cookies.length === 0) return errorResponse(401, 'invalid_token', 'No refresh cookie covers that scope');
+  const sessions = (await registry(env).currentSessions(cookies) as Array<CurrentSession | null>)
+    .filter((s) => s !== null && opensHost(s.record, scope)) as CurrentSession[];
+  // One accepted already is answered as that, at the scope named alone.
+  const session = sessions.find((s) => !s.record.accepted)
+    ?? sessions.find((s) => s.record.universeGalaxyStarId === scope);
+  if (!session) return errorResponse(401, 'invalid_token', 'No membership is waiting there');
   const card = await registry(env).getMembershipCard(session.record.sub) as
     { universeGalaxyStarId: string; accepted: boolean; invited?: boolean; invitedByName?: string } | null;
   if (!card) return errorResponse(404, 'not_found', 'No such membership');
@@ -1161,9 +1186,10 @@ export async function handleRefreshToken(request: Request, env: Env): Promise<Re
       log.warn('cookie name disagrees with its record', { operationId, name: candidate.scope, sub: record.sub });
       continue;
     }
+    if (!opensHost(record, hostScope)) continue;
     if (!record.accepted) { pendingSeen = true; continue; }
     if (record.scopeAdmin) { picked = record; break; }
-    if (record.universeGalaxyStarId === hostScope) exact = record;
+    exact = record;
   }
   // On a persona's host this is the opener, and the impersonation mint below decides whether a
   // plain member may open it: it may not, since the mint asks dominion over the persona's Star.

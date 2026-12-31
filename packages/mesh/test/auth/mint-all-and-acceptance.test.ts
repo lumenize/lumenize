@@ -233,6 +233,45 @@ describe('the consent card can be rendered before any session exists', () => {
   it('refuses a cookie-less request', async () => {
     expect((await card(uni(), '')).status).toBe(401);
   });
+
+  it('answers the membership waiting ABOVE the scope named, when accepting it would open that scope', async () => {
+    // An admin of the whole account follows a link to one app before accepting. The refresh refuses
+    // them there, so the login page has to learn what they still owe, or it asks them to sign in
+    // again and they come back to the same refusal.
+    const u = uni();
+    const app = `${u}.app`;
+    const owner = await foundUniverse(SELF, u, addr());
+    const admin = addr(); const member = addr();
+    await issueInvitesAs(owner.access_token, u, [{ email: admin, scopeAdmin: true }, { email: member }]);
+
+    const adminCookie = refreshCookie(u, (await plainLogin(SELF, admin)).tokenFor(u));
+    expect(await (await refresh(SELF, app, adminCookie)).text()).toContain('membership_not_accepted');
+    const answered = await card(app, adminCookie);
+    expect(answered.status).toBe(200);
+    // It names its own scope, which is the one to accept.
+    expect(await answered.json()).toMatchObject({ universeGalaxyStarId: u, accepted: false, email: admin });
+
+    // A plain member of the account opens none of its apps, so theirs is not offered there, and the
+    // refresh blames no acceptance either.
+    const memberCookie = refreshCookie(u, (await plainLogin(SELF, member)).tokenFor(u));
+    expect((await card(app, memberCookie)).status).toBe(401);
+    expect(await (await refresh(SELF, app, memberCookie)).text()).toContain('invalid_token');
+    expect((await card(u, memberCookie)).status).toBe(200); // positive control: it waits at the account
+  });
+
+  it('prefers the membership waiting at the scope named to one above it', async () => {
+    const u = uni();
+    const app = `${u}.app`;
+    const owner = await foundUniverse(SELF, u, addr());
+    await createGalaxy(app, owner.access_token);
+    const both = addr();
+    await issueInvitesAs(owner.access_token, u, [{ email: both, scopeAdmin: true }]);
+    await issueInvitesAs(owner.access_token, app, [{ email: both }]);
+    const { tokenFor } = await plainLogin(SELF, both);
+    const cookies = `${refreshCookie(u, tokenFor(u))}; ${refreshCookie(app, tokenFor(app))}`;
+    expect(await (await card(app, cookies)).json()).toMatchObject({ universeGalaxyStarId: app });
+    expect(await (await card(u, cookies)).json()).toMatchObject({ universeGalaxyStarId: u });
+  });
 });
 
 describe('a cookie is inert until its holder accepts', () => {

@@ -29,7 +29,13 @@
  *     scan the whole table; a node past the frontier arrives as a `childCount`, never as rows.
  *     *Reds against an unbounded platform arm (ADR-018).*
  *
- * `bootVars` pins the bootstrap address for THIS boot only — the scenario's subject is server
+ *  6. **A first sign-in that starts at someone else's app ends in that app.** A second superuser opens
+ *     the stranger's app, signs in from the page that sends them to, and is asked there to confirm the
+ *     platform membership the sign-in made. *Reds if the login page asks only about the app's own
+ *     scope: it shows its form again, and signing in once more leads back to it.* Local only, since a
+ *     deployed target's superuser accepted long ago.
+ *
+ * `bootVars` pins the bootstrap addresses for THIS boot only — the scenario's subject is server
  * configuration the identity path reads, and a `.dev.vars` mutation would leak across runs.
  *
  * `needsContainer = false` — auth only, never a build.
@@ -38,6 +44,7 @@ import assert from 'node:assert/strict';
 import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, superuserEmail } from '../lib/harness';
+import { bootStudioVite, launchChromium, shows } from '../lib/browser';
 import { testSlug } from '../lib/test-scopes';
 import {
   provisionAndLogin, refreshTokenForScope, setCookieHeaders, acceptMembership, consumeLink, refreshCookie,
@@ -53,7 +60,10 @@ const PLATFORM = '_platform';
 /** A stable address for this boot, pinned as the bootstrap identity below. */
 const SUPERUSER = superuserEmail('front-door-superuser@lumenize-test.dev');
 
-export const bootVars = { AUTH_BOOTSTRAP_EMAIL: SUPERUSER };
+/** Another, for the limb whose first sign-in starts at an app. */
+const SECOND_SUPERUSER = 'front-door-second-superuser@lumenize-test.dev';
+
+export const bootVars = { AUTH_BOOTSTRAP_EMAIL: `${SUPERUSER}, ${SECOND_SUPERUSER}` };
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -149,6 +159,41 @@ export async function run(stack: DevStack): Promise<void> {
   assert.deepEqual(overflowing.map((n) => n.scope), [],
     'a level came back unbounded — the platform arm must never read the whole table (ADR-018)');
   console.error('  ✓ limb 5 — the superuser response carries a frontier, not the whole table');
+
+  // ── LIMB 6: a first sign-in that starts at someone else's app ──────────────────────────────────
+  if (process.env.HARNESS_TARGET_URL) {
+    console.error('  ⓘ limb 6 — skipped: a deployed superuser accepted its platform membership long ago');
+  } else {
+    const browser = await launchChromium();
+    const vite = await bootStudioVite(stack.baseUrl);
+    try {
+      const app = vite.scopeUrl(`${stranger}.app`);
+      const page = await (await browser.newContext()).newPage();
+      const atLogin = () => page.waitForURL((u) => u.origin === vite.viteBaseUrl && u.pathname === '/auth/login', { timeout: 30_000 });
+      await page.goto(`${app}/`, { waitUntil: 'domcontentloaded' });
+      await atLogin();
+      const letter = waitForEmail({ testToken, to: SECOND_SUPERUSER, timeout: 60_000 });
+      try {
+        await page.getByPlaceholder('you@example.com').fill(SECOND_SUPERUSER);
+        await page.getByRole('button', { name: 'Email me a link' }).click();
+        await page.goto(extractMagicLink(await letter.emailPromise), { waitUntil: 'domcontentloaded' });
+      } finally {
+        letter.cleanup();
+      }
+      await page.getByTestId('link-continue').click();
+      await atLogin();
+      await shows(page, 'consent-signup', `Only accept if you initiated this signup, for ${SECOND_SUPERUSER} at ${PLATFORM}.`);
+      await page.getByTestId('consent-checkbox').check();
+      await page.getByTestId('consent-nickname').fill('Second');
+      await page.getByTestId('consent-accept').click();
+      await page.waitForURL((u) => u.origin === app, { timeout: 30_000 });
+      await page.getByPlaceholder('Describe a change…').waitFor({ state: 'visible', timeout: 30_000 });
+      console.error(`  ✓ limb 6 — signing in from ${stranger}.app asked for the platform acceptance, and led back into its Studio`);
+    } finally {
+      await vite.close();
+      await browser.close();
+    }
+  }
 
   console.error('  ── the superuser walks the front door and consents like anyone else');
 }
