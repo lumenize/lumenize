@@ -1,6 +1,12 @@
 # Signing up, signing in and Home are reworked, for a first app and the ones after it
 
-**Status:** Built on 2026-12-28. § *Build notes* has what each phase found, and § *Phase Retro* what the build taught. Larry's walk through it on `lumenize-test.dev` is what is left, and the file is archived after that. This is row RM422 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes before the first invite, since every invited user signs up through these pages.
+**Status:** Built on 2026-12-28, and archived on 2026-12-31, once Larry had walked through it on `lumenize-test.dev`. § *Build notes* has what each phase found, and § *Phase Retro* what the build taught. This was row RM422 of [roadmap-pre-alpha.md](../roadmap-pre-alpha.md). It came before the first invite, since every invited user signs up through these pages.
+
+> **What the walk found, 2026-12-31.** The phases below do not have it.
+>
+> - **Someone signed in could go round between an app and the login page.** The app refused them, and login asked them to sign in again. It happened to the superuser, whose membership was still waiting to be accepted, and to anyone who followed a link to an app nobody had invited them to. The login page now offers a membership that waits above the app (`2f1414a`). When there is none, it says that they need an invitation (`76e9b50`).
+> - **Someone new to Lumenize who followed such a link met the signup form with no word about the app.** The form now says that they have no access to it (`76e9b50`).
+> - **Home drew the platform root as a row that opened nothing.** For a superuser, Home now lists every account under "All accounts", with how many apps each has (`9d8eb68`). Row RM456 of [roadmap-backlog.md](../roadmap-backlog.md) has what is left.
 
 ## Conventions
 
@@ -48,24 +54,24 @@ The next sections say what stays, and then the design.
 
 ## Relationships
 
-- **RM50, the wipe, in [roadmap-pre-alpha.md](roadmap-pre-alpha.md)** follows this, as it follows every row there that is built. Two stored shapes in the Registry change here (C3).
-- **RM425 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)** has its landing page built here (DI24), and holds the "Built with Lumenize" link that leads to it.
-- **RM425, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md),** follows this. It offers an app of their own to people who came for someone else's, once they have been at work in it.
+- **RM50, the wipe, in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md)** follows this, as it follows every row there that is built. Two stored shapes in the Registry change here (C3).
+- **RM425 in [roadmap-pre-alpha-fast-follow.md](../roadmap-pre-alpha-fast-follow.md)** has its landing page built here (DI24), and holds the "Built with Lumenize" link that leads to it.
+- **RM425, in [roadmap-pre-alpha-fast-follow.md](../roadmap-pre-alpha-fast-follow.md),** follows this. It offers an app of their own to people who came for someone else's, once they have been at work in it.
 - **The browser tab's icon** is built (2026-12-29): `apps/nebula-studio-ui/src/auth/screen-icon.ts` says which page shows what. It reads an app's picture from the app's own host, and needs none of the pictures the waiting page collects.
-- **RM270, in [roadmap-backlog.md](roadmap-backlog.md)** is built here. A new app's host can answer once and then fail on the next connection, and a browser shows an error with no way past it. DI16 has the rule, and `HostWait` follows it too.
+- **RM270, in [roadmap-backlog.md](../roadmap-backlog.md)** is built here. A new app's host can answer once and then fail on the next connection, and a browser shows an error with no way past it. DI16 has the rule, and `HostWait` follows it too.
 - **RM269, in the same file,** is built here for both waits: one with no end says so (DI19).
 - **RM272, in the same file,** would ask during the wait what the app should do, and open Studio's chat with the answer. It stays open, and the waiting page is now its place.
 - **RM278, in the same file,** would let one person hold several emails. Until then a different email is a different person to us, with a Profile of its own, and Home shows the two as separate groups.
 - **RM199, in the same file,** holds where Home sends each kind of person. DI10 settles part of it, so its text is corrected when this is built.
-- **RM39, in [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md),** lets an adopter of Mesh serve its own pages at these addresses. It can start from DI14's list.
-- **RM300, in [roadmap-backlog.md](roadmap-backlog.md),** says a claim made without a token records nothing. This removes one of its two cases, `claim-universe`, and leaves `claim-star`.
+- **RM39, in [roadmap-mesh-1-alpha.md](../roadmap-mesh-1-alpha.md),** lets an adopter of Mesh serve its own pages at these addresses. It can start from DI14's list.
+- **RM300, in [roadmap-backlog.md](../roadmap-backlog.md),** says a claim made without a token records nothing. This removes one of its two cases, `claim-universe`, and leaves `claim-star`.
 - **RM13, in the same file,** says a founder always passes a card that asks for a nickname. That stops being true, and DI5 says what asks instead.
 - **RM273, in the same file,** is closed here. It is a wrong refusal from `#isUniverseAccepted`, which exists only to spot an account whose founder has not accepted. No such account can exist once `claim-universe` is gone.
 - **RM123, in the same file,** asks for a real browser to submit the signup form with its cookie. That form becomes the only way in, so the Chromium half is built here. The Safari half waits on RM121.
 - **RM419, in the same file,** lists dialogs that have no name for a screen reader. This changes two of them, `ConsentModal.vue` and `AppSettings.vue`, and moves both onto `Modal`.
 - **RM283, RM284 and RM307, in the same file,** are the defences against abuse of these forms. A few reports from DI23 are the trigger for them, and RM284 and RM307 gain that trigger when this is built.
-- **Text this makes stale,** corrected by the build that removes `claim-universe`: rows RM267, RM283 and RM303, `on-hold/turnstile-on-in-prod.md`, and the account of the first invites in [roadmap-pre-alpha.md](roadmap-pre-alpha.md). So are `docs/vision/auth.md`, ADR-016 § *In scope today*, `.claude/rules/raw-comm.md` and `website/docs/nebula/auth-flows.md`.
-- **RM4 and RM5, in [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md),** give a tenant's own copy of an app something to show. Until then a tenant's host always answers no to DI10's question, and once that build serves the app there, the answer becomes yes by itself.
+- **Text this makes stale,** corrected by the build that removes `claim-universe`: rows RM267, RM283 and RM303, `on-hold/turnstile-on-in-prod.md`, and the account of the first invites in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md). So are `docs/vision/auth.md`, ADR-016 § *In scope today*, `.claude/rules/raw-comm.md` and `website/docs/nebula/auth-flows.md`.
+- **RM4 and RM5, in [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](../rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md),** give a tenant's own copy of an app something to show. Until then a tenant's host always answers no to DI10's question, and once that build serves the app there, the answer becomes yes by itself.
 
 ## Current state
 
@@ -97,7 +103,7 @@ Each part that exists, and what becomes of it:
   - **Below it:** "You just need a good idea. No coding or tech experience required. Describe what you want, and Lumenize builds it with you, with security built in."
   - **Under the email field:** "Use an email you own."
 - **DI2. The proof is a signup ticket, and nothing else.** A ticket is a cookie that proves one email. It founds one new account (D25), and it never opens one that already exists. A person gets one:
-  - **From a signup link,** the one the signup page emails. It gives a ticket even when the email already has memberships, and it signs nobody in. Suppose larry@ and larry2@ both belong to `acme`. Signing larry2@ in would make larry@'s open tabs act as larry2@ (row RM301 of [roadmap-backlog.md](roadmap-backlog.md)).
+  - **From a signup link,** the one the signup page emails. It gives a ticket even when the email already has memberships, and it signs nobody in. Suppose larry@ and larry2@ both belong to `acme`. Signing larry2@ in would make larry@'s open tabs act as larry2@ (row RM301 of [roadmap-backlog.md](../roadmap-backlog.md)).
   - **From a session.** Someone already signed in trades that session for a ticket, through a route of its own. The request names the membership, as Home's Accept does. The answer names the email it proved. A membership not yet accepted will do, since its cookie also came from a link to that mailbox.
   - **From a sign-in link, when the email has no membership.** A new person may type their email on the login page. They press "Continue as robin@example.com" and land on the form. The press uses that link up.
 - **DI25. A link does only what its email said.** Each stored link says which kind it is, and "signup" becomes a kind of its own. The ticket route refuses every other kind, and the sign-in route refuses a signup link. So a forwarded signup email never opens an account someone already has. It does let its holder found an account in Robin's name. Signed in there, they see the list of Robin's places on Home, can edit Robin's public Profile, and can press "Log out everywhere". A forwarded sign-in email gives all of that and more.
@@ -237,11 +243,11 @@ Everything on the page is required, so nothing on it needs marking. Each address
 
 ## Beyond this task
 
-- ⚠️ Design consideration: an app's own signup for its tenants (row RM267 of [roadmap-backlog.md](roadmap-backlog.md)) can take the same shape, which is email first, then one page with a ticket.
-- ⚠️ Design consideration: an adopter of Mesh may set other labels than Account, App and Tenant ([roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md)). DI8's explanations then change with the labels, so they belong beside each other in the code.
+- ⚠️ Design consideration: an app's own signup for its tenants (row RM267 of [roadmap-backlog.md](../roadmap-backlog.md)) can take the same shape, which is email first, then one page with a ticket.
+- ⚠️ Design consideration: an adopter of Mesh may set other labels than Account, App and Tenant ([roadmap-mesh-1-alpha.md](../roadmap-mesh-1-alpha.md)). DI8's explanations then change with the labels, so they belong beside each other in the code.
 - ⚠️ Design consideration: a person in an enterprise will usually make an app inside their company's account, and no account of their own. Nothing today lets an account say "this person may make apps here" without making them its admin. The Registry may need a grant for that. DI24's line about emails says nothing that would be wrong for them.
 - ⚠️ Design consideration: someone who loses the email their account hangs on will need a way back in, by showing us that the account is theirs and not their employer's. That is a support matter, and nothing here builds it.
-- ⚠️ Design consideration: nobody can leave an app they were invited to, or be removed from one (row RM423 of [roadmap-backlog.md](roadmap-backlog.md)). Home would be where a person does it.
+- ⚠️ Design consideration: nobody can leave an app they were invited to, or be removed from one (row RM423 of [roadmap-backlog.md](../roadmap-backlog.md)). Home would be where a person does it.
 
 ## Open questions
 
@@ -252,7 +258,7 @@ None are open. The answered ones are in the Decisions table, each marked with th
 | ID | Decision | Rejected alternative — why |
 |---|---|---|
 | D1 | **Keep Account, App and Tenant in what a user reads, and explain each** (Larry, 2026-12-28). | "Organization" for an account: a Star has an orgTree, so the word would mean two things. Teaching Universe, Galaxy and Star: a second set of names for the same three things. |
-| D2 | **One page after the link collects the names and addresses together** (Larry, 2026-12-28). The optional parts are on the waiting page (D13). It replaces the choice made in [archive/nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md), its D9, D26 and D27. | Each name asked on its own scope's page: more forms before the chat. An address asked without its name beside it: seeing the two together is what shows how they differ. |
+| D2 | **One page after the link collects the names and addresses together** (Larry, 2026-12-28). The optional parts are on the waiting page (D13). It replaces the choice made in [archive/nebula-accounts-and-apps-have-names.md](nebula-accounts-and-apps-have-names.md), its D9, D26 and D27. | Each name asked on its own scope's page: more forms before the chat. An address asked without its name beside it: seeing the two together is what shows how they differ. |
 | D3 | **The name comes first and the address is generated from it, still editable** (Larry, 2026-12-28). | The address first, with the name later: a person cannot tell which of the two "name" means. |
 | D4 | **Signup asks for an email alone before the link, and `claim-universe` goes** (Claude, 2026-12-28, from Larry's yes to the one page). | Keeping it beside the ticket: two ways to sign up, and a stranger could still hold an address with an email that is not theirs. |
 | D5 | **The names are saved with the person's own token, and each mesh node holds its own name until then** (Claude, 2026-12-28). | The server writing them: no server code may write as a person, and a record naming the app itself would not say who typed the name. The browser carrying them in a URL: ADR-017 keeps unsaved work out of one. The account's mesh node holding both: Studio could not take the app's name from it, and would ask again. |
@@ -556,7 +562,7 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
 
 - **Offering "Build your own app" to people who came for someone else's.** RM425 has it (D24).
 - **Holding several emails as one person.** RM278 has it. Home shows them as separate groups until then.
-- **An app's own signup for its tenants.** Rows RM267 and RM347 of [roadmap-backlog.md](roadmap-backlog.md) have it, and `claim-star` stays as it is.
+- **An app's own signup for its tenants.** Rows RM267 and RM347 of [roadmap-backlog.md](../roadmap-backlog.md) have it, and `claim-star` stays as it is.
 - **Turning Turnstile on in production,** or choosing real numbers for the rate limit. RM283 and RM284 have them. The new open route carries the same guards as today's.
 - **Leaving an app, or removing someone from one.** RM423 has it.
 - **Billing, and any limit on an app built for one person** (D6).

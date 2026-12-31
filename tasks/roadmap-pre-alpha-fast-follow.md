@@ -28,7 +28,7 @@
 | | RM406 A Star's data is kept safe, and a person can take all of theirs. Recovery comes after RM5 and before real users sign up. The ZIP waits until someone asks | Needed |
 | Once RM5 serves a tenant Star | RM397 An app leans on its chat, and has fewer views | Needed |
 | | RM322 One wallet pays for what a person uses in any app. What it needs outside the code starts before RM5 | Goals written: [rm322-one-wallet-pays-for-any-app.md](rm322-one-wallet-pays-for-any-app.md) |
-| | RM425 People who came for someone else's app are offered their own, after RM422 | None: its section is the spec |
+| | RM425 People who came for someone else's app are offered their own | None: its section is the spec |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
 | When a large app is ready to build | RM374 Effort and coaching on a large app | None: its section is the spec, and its runs are an experiment |
 
@@ -335,7 +335,7 @@ What was passed over:
 - **Someone invited only to use an app** sees a small "Built with Lumenize" link. They came for that app, not for us.
 - **Someone who already has an account of their own** sees neither, since Home's "New account" is enough.
 
-All of them lead to the signup page, which says what Lumenize is for ([rm422-signup-sign-in-and-home-reworked.md](rm422-signup-sign-in-and-home-reworked.md)). Until this is built, Home shows everyone the same "New account" link.
+All of them lead to the signup page, which says what Lumenize is for ([rm422-signup-sign-in-and-home-reworked.md](archive/rm422-signup-sign-in-and-home-reworked.md)). Until this is built, Home shows everyone the same "New account" link.
 
 **Why it waits** (Larry, 2026-12-28): on the day they join, a person has come to help with someone else's app, and has not yet seen what Studio does.
 

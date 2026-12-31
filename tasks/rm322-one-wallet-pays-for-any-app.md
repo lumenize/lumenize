@@ -60,7 +60,7 @@ I saw only search summaries for the two we go up against. [Bubble](https://manua
 
 - **After RM5**, a tenant Star that serves the published app: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md).
 - **RM24**, [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md), keeps the author of each grant to `anyone`. That author pays for an anonymous visitor's read.
-- **RM422**, [rm422-signup-sign-in-and-home-reworked.md](rm422-signup-sign-in-and-home-reworked.md), leaves it to pricing to steer people who build only for themselves (its D6). It expects a solopreneur's wallet to have a minimum top-up. D1 gives that wallet something to pay for.
+- **RM422**, [rm422-signup-sign-in-and-home-reworked.md](archive/rm422-signup-sign-in-and-home-reworked.md), leaves it to pricing to steer people who build only for themselves (its D6). It expects a solopreneur's wallet to have a minimum top-up. D1 gives that wallet something to pay for.
 - **[on-hold/tenant-ai-billing.md](on-hold/tenant-ai-billing.md)** studied how to measure what each tenant costs us. Its findings on token counts, and on AI Gateway's cost being an estimate, carry over.
 - **RM3**, [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md), lists Stripe as something an app could call for itself. Strategy proposes the wallet as the only way to pay in an app, so that example goes if strategy is decided as written.
 
