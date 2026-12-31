@@ -18,7 +18,7 @@
  */
 import { ref, computed } from 'vue';
 import UserRound from '~icons/lucide/user-round';
-import { canAccept } from './home-logic';
+import { canAccept, nameOf } from './home-logic';
 import type { AcceptedAs, Consent } from './consent';
 import DataUseNotice from '../DataUseNotice.vue';
 
@@ -53,12 +53,12 @@ function submitAccept() {
       <span class="font-medium">{{ consent.invitedByName || 'Someone' }}</span>
       <span class="text-base-content/70"> (supplied by the sender)</span>
       invited <span class="font-medium">{{ consent.email }}</span> to collaborate in
-      <span class="font-mono">{{ consent.scope }}</span>.
+      <span class="font-mono">{{ nameOf(consent.scope) }}</span>.
     </p>
 
     <div v-else class="py-3 space-y-2">
       <p class="font-medium" data-testid="consent-signup">
-        Only accept if you initiated this signup, for {{ consent.email }} at <span class="font-mono">{{ consent.scope }}</span>.
+        Only accept if you initiated this signup, for {{ consent.email }} at <span class="font-mono">{{ nameOf(consent.scope) }}</span>.
       </p>
       <DataUseNotice />
     </div>

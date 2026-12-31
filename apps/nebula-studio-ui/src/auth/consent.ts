@@ -1,5 +1,5 @@
 /** A membership waiting to be accepted: what its consent card shows, and its acceptance. */
-import { answerTo } from './post';
+import { answerTo, type Refusal } from './post';
 
 export interface Consent {
   scope: string;
@@ -17,12 +17,16 @@ export interface Consent {
 /** What a consent card's Accept sends. */
 export interface AcceptedAs { nickname: string; name?: string }
 
-/** The card of the membership whose acceptance would open `scope`, read behind this browser's own
- *  sessions. It can be one above: an admin of the account opens every app in it. So the card names its
- *  own scope. There is none where no such membership waits. */
-export async function readConsent(scope: string): Promise<Consent | undefined> {
-  const { answer } = await answerTo<Omit<Consent, 'scope'> & { universeGalaxyStarId: string; accepted: boolean }>('/auth/pending-membership', { scope });
-  return answer && !answer.accepted ? { ...answer, scope: answer.universeGalaxyStarId } : undefined;
+/**
+ * What stands between the people signed in at this browser and `scope`'s page. `consent` is the card of
+ * the membership whose acceptance would open it. It can be one above: an admin of the account opens
+ * every app in it. So the card names its own scope. `noAccess` is everyone signed in here, by email,
+ * where none of them has a membership that opens it. There is neither where a fresh login opens it.
+ */
+export async function readConsent(scope: string): Promise<{ consent?: Consent; noAccess?: string[] }> {
+  const { answer, refused } = await answerTo<Omit<Consent, 'scope'> & { universeGalaxyStarId: string; accepted: boolean }>('/auth/pending-membership', { scope });
+  if (refused) return { noAccess: (refused as Refusal & { emails?: string[] }).emails };
+  return answer.accepted ? {} : { consent: { ...answer, scope: answer.universeGalaxyStarId } };
 }
 
 /** Accept it. The names ride the acceptance itself, in one request, so a person cannot end up enrolled

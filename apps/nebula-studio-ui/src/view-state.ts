@@ -213,6 +213,12 @@ export function hostOf(url: string): HostTarget | undefined {
   try { return parseHost(new URL(url).host, deployment) ?? undefined; } catch { return undefined; }
 }
 
+/** The scope whose host `url` is on, a persona's host there included. `undefined` for any other page. */
+export function scopeAt(url: string | undefined): string | undefined {
+  const target = url === undefined ? undefined : hostOf(url);
+  return target?.kind === 'scope' || target?.kind === 'persona' ? target.scope : undefined;
+}
+
 /** This page's whole URL, fragment included — what a login is asked to return to. */
 export function currentUrl(): string {
   return hasWindow ? location.href : '';

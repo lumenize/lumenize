@@ -39,7 +39,7 @@ import type {
   AcceptanceCredential, AcceptanceOutcome, ComingSoonTag, ConsumeMembership, ConsumePlan, LinkLookup,
   LinkRefusal, LinkReport, AuthClaims, CurrentSession, RefreshPut, RefreshTokenKV, ReportRefusal, ScopeLifecycleHooks, SessionCookie, SignupTicketView, TicketRefusal,
 } from './types';
-import { PLATFORM_PAGES } from './platform-pages';
+import { PLATFORM_PAGES, platformPageUrl } from './platform-pages';
 import type { AuthRegistry, StandingAcceptance, FoundingResult } from './auth-registry';
 import { checkedReturnTo, deploymentOrigin, hostOrigin, parseHost, personaAddress, personaMailDomain, personaSlugOfAddress, platformOrigin } from './hosts';
 import type { HostTarget } from './hosts';
@@ -49,7 +49,7 @@ import { rawRpcStub } from '../raw-rpc';
 // ── error helpers ──────────────────────────────────────────────────────────────────────────────
 
 /** `details` holds what a page needs beside the words, such as the account a refusal names. */
-function errorResponse(status: number, error: string, description: string, details: Record<string, string> = {}): Response {
+function errorResponse(status: number, error: string, description: string, details: Record<string, string | string[]> = {}): Response {
   return new Response(JSON.stringify({ error, error_description: description, ...details }), {
     status, headers: { 'Content-Type': 'application/json' },
   });
@@ -558,9 +558,10 @@ export async function handleMagicLinkConsume(
 
   // A proved address with nothing to enter is a new user: send them to sign up rather than to a Home
   // screen that would render empty. The ticket rides along so that the form there can spend the proof
-  // THIS click just established instead of mailing a second link; the link was spent with it.
+  // THIS click just established instead of mailing a second link; the link was spent with it. The page
+  // they came for goes too: they have no access to it, and the form says so.
   if (plan.ticketed) {
-    return new Response(JSON.stringify({ redirect: PLATFORM_PAGES.signup }), {
+    return new Response(JSON.stringify({ redirect: platformPageUrl('', 'signup', { no_access_to: plan.returnTo }) }), {
       status: 200,
       headers: new Headers({ 'Content-Type': 'application/json', 'Set-Cookie': signupTicketCookie(rawTicket) }),
     });
@@ -797,11 +798,11 @@ export async function handleAcceptMembership(
 }
 
 /**
- * Whether a membership at or above `scope` opens its host once accepted: the one at that very scope,
- * or an admin's above it. A plain member of an account opens none of its apps.
+ * Whether a membership opens the host of `scope` once accepted: the one at that very scope, or an
+ * admin's above it. A plain member of an account opens none of its apps.
  */
-const opensHost = (record: { universeGalaxyStarId: string; scopeAdmin: boolean }, scope: string): boolean =>
-  record.scopeAdmin || record.universeGalaxyStarId === scope;
+const opensHost = ({ universeGalaxyStarId: at, scopeAdmin }: { universeGalaxyStarId: string; scopeAdmin: boolean }, scope: string): boolean =>
+  at === scope || (scopeAdmin && isAtOrAbove(at, scope));
 
 /**
  * `POST /auth/pending-membership` — what a consent card shows: the membership's scope, the email it is
@@ -813,24 +814,34 @@ const opensHost = (record: { universeGalaxyStarId: string; scopeAdmin: boolean }
  * else the nearest one above it that would open it, and names its own scope: a superuser who follows a
  * link to `crm.acme` before accepting is asked about the platform. The refresh refuses for the same
  * memberships ({@link opensHost}), so nobody it stops is sent to log in again with nothing to accept.
+ *
+ * With nothing waiting, `403 no_access` says that signing in again would not help, and names the
+ * `emails` signed in here: nobody behind these cookies has a membership that opens the scope, on any
+ * email of theirs. It is the same for a scope that does not exist. Otherwise `401`, since a fresh
+ * login opens it.
  */
 export async function handlePendingMembership(request: Request, env: Env): Promise<Response> {
   const { scope } = await readJsonBody(request);
   if (typeof scope !== 'string') return errorResponse(400, 'invalid_request', 'Missing scope');
-  // They come broadest first, and the nearest wins. A browser holds one for each scope, so four at
-  // most; the bound is for a forged header.
-  const cookies = await Promise.all(refreshCookies(request.headers.get('Cookie') || '')
-    .filter((c) => isAtOrAbove(c.scope, scope))
-    .reverse()
+  // They come broadest first, and the nearest wins. The bound never costs one that covers the scope.
+  const held = refreshCookies(request.headers.get('Cookie') || '').reverse();
+  const covers = ({ scope: at }: { scope: string }) => isAtOrAbove(at, scope);
+  const cookies = await Promise.all([...held.filter(covers), ...held.filter((c) => !covers(c))]
     .slice(0, RESOLVE_BOUND)
     .map(async (c): Promise<SessionCookie> => ({ scope: c.scope, tokenHash: await hashString(c.token) })));
-  if (cookies.length === 0) return errorResponse(401, 'invalid_token', 'No refresh cookie covers that scope');
-  const sessions = (await registry(env).currentSessions(cookies) as Array<CurrentSession | null>)
-    .filter((s) => s !== null && opensHost(s.record, scope)) as CurrentSession[];
+  const sessions = cookies.length === 0 ? []
+    : (await registry(env).currentSessions(cookies) as Array<CurrentSession | null>).filter((s) => s !== null);
+  if (sessions.length === 0) return errorResponse(401, 'invalid_token', 'No live session');
+  const opening = sessions.filter((s) => opensHost(s.record, scope));
   // One accepted already is answered as that, at the scope named alone.
-  const session = sessions.find((s) => !s.record.accepted)
-    ?? sessions.find((s) => s.record.universeGalaxyStarId === scope);
-  if (!session) return errorResponse(401, 'invalid_token', 'No membership is waiting there');
+  const session = opening.find((s) => !s.record.accepted)
+    ?? opening.find((s) => s.record.universeGalaxyStarId === scope);
+  if (!session) {
+    const people = [...new Set(sessions.map((s) => s.record.profileId))];
+    const theirs = await registry(env).membershipsOf(people) as Array<{ universeGalaxyStarId: string; scopeAdmin: boolean }>;
+    if (theirs.some((m) => opensHost(m, scope))) return errorResponse(401, 'invalid_token', 'Sign in again to open that');
+    return errorResponse(403, 'no_access', 'Nobody signed in here has access to that', { emails: [...new Set(sessions.map((s) => s.email))] });
+  }
   const card = await registry(env).getMembershipCard(session.record.sub) as
     { universeGalaxyStarId: string; accepted: boolean; invited?: boolean; invitedByName?: string } | null;
   if (!card) return errorResponse(404, 'not_found', 'No such membership');

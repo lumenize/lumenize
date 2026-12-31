@@ -2,7 +2,8 @@
  * What the signup page draws for each answer the server can give (`SignupScreen.vue`), what Home draws
  * and does while a request of its own is under way (`HomeScreen.vue`), and what the waiting page does
  * with what was typed while something else is being saved (`SetupPage.vue`). And what the login page
- * offers someone sent there by a page that a waiting membership would open (`LoginScreen.vue`).
+ * offers someone sent there by a page that a waiting membership would open, or tells someone with no
+ * access to it (`LoginScreen.vue`).
  *
  * Component tests, since the answers are a table and a scenario would need an hour for the expired
  * ticket and twenty apps for the cap. The auth lane holds the words each refusal carries and when the
@@ -44,9 +45,15 @@ const OK_READ = ticketFor('robin@example.com', { nickname: 'Robin' });
  *  Robin's unless a test says otherwise, and nobody is signed in. */
 type Server = Partial<Record<'read' | 'from-link' | 'from-session' | 'drop' | 'home-summary' | 'email-signup-link' | 'signup', (body: any) => Answer>>;
 
+/** Put this page at `url`, as `view-state` reads it. */
+function openAt(url: string) {
+  history.replaceState(null, '', url);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
 /** The signup page over `server`, opened by a link carrying `token` when one is given. `asked` is every
  *  route it asked, in order, and `sent` each form it sent. */
-async function signupPage(server: Server = {}, token?: string) {
+async function signupPage(server: Server = {}, token?: string, noAccessTo?: string) {
   const answers: Required<Server> = {
     read: () => OK_READ, 'from-link': () => NO, 'from-session': () => NO, drop: () => ({ status: 204 }),
     'home-summary': () => NO, 'email-signup-link': () => ({ status: 200, body: {} }), signup: () => NO, ...server,
@@ -62,13 +69,13 @@ async function signupPage(server: Server = {}, token?: string) {
     if (answer === 'unreachable') throw new TypeError('Failed to fetch');
     return answer.body ? Response.json(answer.body, { status: answer.status }) : new Response(null, { status: answer.status });
   });
-  if (token) {
-    const url = new URL(location.href);
-    url.searchParams.set('token', token);
-    history.replaceState(null, '', url);
-    window.dispatchEvent(new PopStateEvent('popstate')); // `view-state` reads the URL again
-  }
+  const here = location.href;
+  const url = new URL(here);
+  if (token) url.searchParams.set('token', token);
+  if (noAccessTo) url.searchParams.set('no_access_to', noAccessTo);
+  openAt(url.href);
   const { host } = mountAsApp(SignupScreen);
+  if (noAccessTo) openAt(here);
   const at = <T extends HTMLElement = HTMLInputElement>(id: string) => host.querySelector<T>(`[data-testid="${id}"]`);
   await vi.waitFor(() => expect(host.querySelector('[aria-busy="true"]'), 'the page has its answer').toBeNull());
   const type = (id: string, text: string) => {
@@ -113,6 +120,20 @@ describe('SignupScreen.vue', () => {
     // The answer's names, since the server may answer with an app made by an earlier press.
     await vi.waitFor(() => expect(takeMoves()).toEqual([scopeUrl('northwind-traders', { page: 'setup', app: 'crm' })]));
     expect(page.at<HTMLButtonElement>('signup-submit')!.disabled, 'no second press while the page leaves').toBe(true);
+  });
+
+  it('tells someone who came for an app that they have no access to it, and as whom', async () => {
+    const page = await signupPage({}, undefined, 'https://crm.acme.lumenize.dev/orders');
+    expect(page.at('signup-no-access')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      `You don't have access to ${new URL(scopeUrl('acme.crm')).host} as robin@example.com. Ask whoever sent you the link to invite you.`);
+    expect(page.at('signup-submit'), 'they can still make an account of their own').not.toBeNull();
+    unmountAll();
+    // Someone who only wanted to sign up came for nothing, and neither did one after a page of ours.
+    for (const other of [undefined, 'https://platform.lumenize.dev/home', 'https://example.com/']) {
+      expect((await signupPage({}, undefined, other)).at('signup-no-access'), other).toBeNull();
+      unmountAll();
+      vi.restoreAllMocks();
+    }
   });
 
   it('asks for nothing it can send without: every field is required', async () => {
@@ -454,6 +475,16 @@ describe("HomeScreen.vue's rows", () => {
     expect([...card.querySelectorAll('button')].map((b) => [...b.children].map((c) => c.textContent))).toEqual([['acme', 'Invitation'], ['globex', 'Confirm']]);
   });
 
+  it('calls the platform root "All accounts", on its row and on its card, since it is no account', async () => {
+    const { host, button, at } = await home({
+      'home-summary': () => Response.json({ groups: [], pending: [{ scope: '_platform', email: ROBIN, invited: false }, { scope: 'globex', email: ROBIN, invited: true }], held: [] }),
+      'pending-membership': ({ scope }) => Response.json({ universeGalaxyStarId: scope, email: ROBIN, accepted: false }),
+    });
+    button('All accounts').click();
+    await vi.waitFor(() => expect(at('consent-signup')?.textContent).toContain(`for ${ROBIN} at All accounts.`));
+    expect(host.textContent).not.toContain('_platform');
+  });
+
   it('stays, with the row accepted, when the card is closed while its Accept is under way', async () => {
     let joined = false;
     let cardsRead = 0;
@@ -532,10 +563,6 @@ describe('LoginScreen.vue, for someone whose membership waits above the page tha
         ? { universeGalaxyStarId: 'acme', email: 'robin@example.com', invited: true, accepted: false, nickname: 'Robin' } : { accepted: true });
     });
     const here = location.href;
-    const openAt = (url: string) => {
-      history.replaceState(null, '', url);
-      window.dispatchEvent(new PopStateEvent('popstate')); // `view-state` reads the URL again
-    };
     openAt(`?return_to=${encodeURIComponent(page)}`);
     const { host } = mountAsApp(LoginScreen);
     openAt(here);
@@ -548,6 +575,37 @@ describe('LoginScreen.vue, for someone whose membership waits above the page tha
     const went: string[] = [];
     await vi.waitFor(() => { went.push(...takeMoves()); expect(went).toEqual([page]); }, { timeout: 5_000 });
     expect(asked).toEqual([{ 'pending-membership': scope }, { 'accept-membership': 'acme' }]);
+  });
+});
+
+describe('LoginScreen.vue, for someone signed in who has no access to the page that sent them', () => {
+  /** The login page, sent there by an app's page, where the server answers `status` and `body`. */
+  async function sentBy(status: number, body: object) {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(body, { status }));
+    const here = location.href;
+    openAt(`?return_to=${encodeURIComponent('https://crm.acme.lumenize.dev/')}`);
+    const { host } = mountAsApp(LoginScreen);
+    openAt(here);
+    await new Promise((resolve) => setTimeout(resolve, 50)); // the answer has been drawn
+    return (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  }
+
+  it('says so, as each email signed in, in place of the form that would send them round again', async () => {
+    const at = await sentBy(403, { error: 'no_access', error_description: 'No.', emails: ['robin@example.com', 'dana@example.com'] });
+    expect(at('login-screen')).toBeNull();
+    expect(at('no-access')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      `You don't have access to ${new URL(scopeUrl('acme.crm')).host} as robin@example.com or dana@example.com. Ask whoever sent you the link to invite you.`);
+    expect(at('login-to-home')!.getAttribute('href')).toBe(platformUrl('home'));
+    at('login-another-email')!.click(); // they may have been invited at another email
+    await nextTick();
+    expect(at('login-no-access')).toBeNull();
+    expect(at('login-screen')).not.toBeNull();
+  });
+
+  it('shows the form to anyone else a fresh login may help', async () => {
+    const at = await sentBy(401, { error: 'invalid_token', error_description: 'Sign in again to open that' });
+    expect(at('login-no-access')).toBeNull();
+    expect(at('login-screen')).not.toBeNull();
   });
 });
 

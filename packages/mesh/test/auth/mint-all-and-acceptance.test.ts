@@ -254,7 +254,7 @@ describe('the consent card can be rendered before any session exists', () => {
     // A plain member of the account opens none of its apps, so theirs is not offered there, and the
     // refresh blames no acceptance either.
     const memberCookie = refreshCookie(u, (await plainLogin(SELF, member)).tokenFor(u));
-    expect((await card(app, memberCookie)).status).toBe(401);
+    expect((await card(app, memberCookie)).status).toBe(403);
     expect(await (await refresh(SELF, app, memberCookie)).text()).toContain('invalid_token');
     expect((await card(u, memberCookie)).status).toBe(200); // positive control: it waits at the account
   });
@@ -271,6 +271,71 @@ describe('the consent card can be rendered before any session exists', () => {
     const cookies = `${refreshCookie(u, tokenFor(u))}; ${refreshCookie(app, tokenFor(app))}`;
     expect(await (await card(app, cookies)).json()).toMatchObject({ universeGalaxyStarId: app });
     expect(await (await card(u, cookies)).json()).toMatchObject({ universeGalaxyStarId: u });
+  });
+
+  /** What a browser holding `cookies` is told when it asks what waits at `scope`. */
+  const told = async (scope: string, cookies: string) => {
+    const resp = await card(scope, cookies);
+    const { error, emails } = await resp.json() as { error?: string; emails?: string[] };
+    return { status: resp.status, error, emails: emails?.sort() };
+  };
+
+  it('says there is no access, naming everyone signed in, when a fresh login would not help', async () => {
+    // Someone shares their app's link with people they never invited. Each has an account of their own,
+    // so signing in again gives them the cookies they hold already and the same refusal.
+    const u = uni();
+    const app = `${u}.app`;
+    await createGalaxy(app, (await foundUniverse(SELF, u, addr())).access_token);
+    const [robin, dana] = [addr(), addr()].sort();
+    const [robins, danas] = [uni(), uni()];
+    const cookies = `${refreshCookie(robins, (await foundUniverse(SELF, robins, robin)).refreshToken)}; ${
+      refreshCookie(danas, (await foundUniverse(SELF, danas, dana)).refreshToken)}`;
+    expect(await told(app, cookies)).toEqual({ status: 403, error: 'no_access', emails: [robin, dana] });
+    // The answer tells nobody whether an app exists.
+    expect(await told(`${u}.nothing-here`, cookies)).toEqual({ status: 403, error: 'no_access', emails: [robin, dana] });
+  });
+
+  it('asks for a fresh login instead when a membership they hold no cookie for would open it', async () => {
+    const u = uni();
+    const app = `${u}.app`;
+    const owner = await foundUniverse(SELF, u, addr());
+    await createGalaxy(app, owner.access_token);
+    /** Someone signed in with their own account before `invite` ran, so only a fresh login brings the rest. */
+    const signedInBefore = async (invite: (email: string) => Promise<unknown>) => {
+      const own = uni(); const email = addr();
+      const { refreshToken } = await foundUniverse(SELF, own, email);
+      await invite(email);
+      return refreshCookie(own, refreshToken);
+    };
+    const again = { status: 401, error: 'invalid_token', emails: undefined };
+    const invited = await signedInBefore((email) => issueInvitesAs(owner.access_token, app, [{ email }]));
+    expect(await told(app, invited), 'invited to the app').toEqual(again);
+    const admin = await signedInBefore((email) => issueInvitesAs(owner.access_token, u, [{ email, scopeAdmin: true }]));
+    expect(await told(app, admin), 'invited to administer the account').toEqual(again);
+    const elsewhere = await signedInBefore(async (email) => {
+      await issueInvitesAs(owner.access_token, app, [{ email }]);
+      const { tokenFor } = await plainLogin(SELF, email);
+      await acceptMembership(SELF, app, tokenFor(app));
+    });
+    expect(await told(app, elsewhere), 'accepted on another device').toEqual(again);
+    // A plain member of the account opens none of its apps, so signing in again would not help them.
+    const plain = await signedInBefore((email) => issueInvitesAs(owner.access_token, u, [{ email }]));
+    expect(await told(app, plain), 'a plain member of the account').toMatchObject({ status: 403 });
+  });
+
+  it('counts a membership on any email of the person signed in', async () => {
+    const u = uni();
+    const app = `${u}.app`;
+    const owner = await foundUniverse(SELF, u, addr());
+    await createGalaxy(app, owner.access_token);
+    const own = uni(); const [work, home] = [addr(), addr()];
+    const { refreshToken } = await foundUniverse(SELF, own, work);
+    await issueInvitesAs(owner.access_token, app, [{ email: home }]);
+    expect(await told(app, refreshCookie(own, refreshToken)), 'two people so far').toMatchObject({ status: 403 });
+    // No route puts a second email on a profile yet, so the row is written here.
+    await (runInDurableObject as any)(getRegistry(), (_i: any, c: any) => c.storage.sql.exec(
+      'UPDATE Emails SET profileId = (SELECT profileId FROM Emails WHERE email = ?) WHERE email = ?', work, home));
+    expect(await told(app, refreshCookie(own, refreshToken))).toMatchObject({ status: 401 });
   });
 });
 

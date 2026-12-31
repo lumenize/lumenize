@@ -44,8 +44,8 @@ import { mayGoStraightIn } from './routes';
 import { answerTo, drain, post, UNREACHABLE } from './post';
 import HostWait from '../HostWait.vue';
 import {
-  appsToAsk, homeFastForward, offersAccountActions, offersAppDelete, rendersExpanded, rowAction, rowNote,
-  sendsUnpressed, setupAppFor, signedInEmails, surfaceFor, unlistedPending,
+  appsToAsk, homeFastForward, nameOf, offersAccountActions, offersAppDelete, rendersExpanded, rowAction,
+  rowNote, sendsUnpressed, setupAppFor, signedInEmails, surfaceFor, unlistedPending,
   type AppAnswer, type HomeSummary, type Row, type ScopeNode,
 } from './home-logic';
 
@@ -100,7 +100,7 @@ let presses = 0;
 async function openConsent(scope: string) {
   if (accepting.value) return; // its card was closed, and this list is about to be read again
   const press = ++presses;
-  const read = await readConsent(scope);
+  const { consent: read } = await readConsent(scope);
   if (press !== presses) return;
   consent.value = read;
   if (!read) error.value = 'Could not open that one. Reload the page to try again.';
@@ -210,7 +210,7 @@ onMounted(async () => {
             <ul class="space-y-1">
               <li v-for="m in section.memberships" :key="m.scope">
                 <button class="btn btn-ghost btn-block justify-start" @click="press(m, section.email)">
-                  <span class="font-mono">{{ m.scope }}</span>
+                  <span class="font-mono">{{ nameOf(m.scope) }}</span>
                   <RowBadge :action="actionOf(m, section.email)" />
                 </button>
               </li>
@@ -235,7 +235,7 @@ onMounted(async () => {
                     :disabled="!actionOf(m, section.email)"
                     @click="press(m, section.email)"
                   >
-                    <span class="font-mono">{{ m.scope }}</span>
+                    <span class="font-mono">{{ nameOf(m.scope) }}</span>
                     <RowBadge :action="actionOf(m, section.email)" :count="m.childCount" />
                   </button>
                   <!-- An app's Studio deletes it; Home only links there. -->

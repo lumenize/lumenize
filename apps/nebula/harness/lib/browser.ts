@@ -300,7 +300,7 @@ export async function superuserInBrowser(
   const { page } = inst;
   await signUpInBrowser(inst, viteBaseUrl, who);
   await signInByLetter(page, viteBaseUrl, who);
-  const platform = page.getByRole('button', { name: /_platform/ });
+  const platform = page.getByRole('button', { name: /All accounts/ });
   await platform.waitFor({ state: 'visible', timeout: 30_000 });
   if (!await platform.isEnabled()) return;
   await platform.click();

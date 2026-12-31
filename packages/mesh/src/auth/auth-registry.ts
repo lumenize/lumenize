@@ -14,7 +14,7 @@
  *   executeScopeDeletion / issueInvites, each handed the call's verified claims, which it checks and
  *   records.
  * - **Worker token layer (raw RPC)**: requestMagicLink / lookupLink / consumeLink / recordSessions /
- *   acceptMembership / currentSessions / getScopeSummary / logoutSessions / setIdentityAdmin /
+ *   acceptMembership / currentSessions / membershipsOf / getScopeSummary / logoutSessions / setIdentityAdmin /
  *   getIdentityScope (the mint's authorization read, accepted-only) /
  *   getAcceptedSubAt (who holds a persona's address at its Star, accepted-only) /
  *   requestSignupLink / tradeLinkForTicket / tradeSessionForTicket / readSignupTicket /
@@ -566,6 +566,19 @@ export class AuthRegistry extends DurableObject {
       WHERE e.profileId = ${profileId} AND m.acceptedAt IS NOT NULL
     `;
     return rows.map(r => r.universeGalaxyStarId as string);
+  }
+
+  /**
+   * Every membership the people behind `profileIds` hold, on any of their emails, taken up or not. The
+   * login page tells by it a person with no access to a page from one who only has to sign in again.
+   * So it decides what a page says, and must never decide what anyone may do: an invitation nobody
+   * took up counts here, and confers nothing (ADR-012).
+   */
+  membershipsOf(profileIds: string[]): Array<{ universeGalaxyStarId: string; scopeAdmin: boolean }> {
+    return this.ctx.storage.sql.exec(
+      `SELECT m.universeGalaxyStarId AS universeGalaxyStarId, m.scopeAdmin AS scopeAdmin
+       FROM Emails e JOIN Memberships m ON m.emailId = e.emailId WHERE e.profileId ${IN_LIST}`, JSON.stringify(profileIds),
+    ).toArray().map((r) => ({ universeGalaxyStarId: r.universeGalaxyStarId as string, scopeAdmin: Boolean(r.scopeAdmin) }));
   }
 
   /** The normalized address behind a `sub`, or `null` — an indexed lookup, never a key. */

@@ -107,6 +107,12 @@ export function needsFreshLogin(row: Row, held: readonly HeldScope[]): boolean {
 
 export const PLATFORM_SCOPE = '_platform';
 
+/** What a page calls a scope: its own name, and "All accounts" for the platform root, which holds every
+ *  account and is none itself. */
+export function nameOf(scope: string): string {
+  return scope === PLATFORM_SCOPE ? 'All accounts' : scope;
+}
+
 /**
  * How many children render expanded before a level collapses behind a disclosure.
  *

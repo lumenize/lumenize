@@ -9,7 +9,8 @@
  * The cast: **O** owns the account. **M** is a member already, invited again. **P** was invited and
  * signed in through a plain link without accepting. **R** opens an invite whose query someone has
  * extended with a `return_to` of their own. **Q** was invited as an admin of the whole account, and
- * follows a link to one of its apps without accepting.
+ * follows a link to one of its apps without accepting. **S** is a plain member of
+ * the account and **N** is new to Lumenize, and each follows a link to its app that nobody invited them to.
  *
  * Limbs, each isolated (`live.md` — per limb):
  *
@@ -27,6 +28,14 @@
  *     in from the page that sends them to, and is shown the account's invitation there. Accepting it
  *     lands Q in the app's Studio. *Reds if the login page asks only about the app's own scope: it
  *     shows its form again, and Q goes round for as long as they keep signing in.*
+ *  5. **Someone signed in whom nobody invited is told so.** S opens the app's address and the login page
+ *     says that S's email has no access to it, with no form that would send them round. Once O invites
+ *     S, the same address offers the form again, and the invitation's link opens the app. *Reds if the
+ *     server answers S's session as it answers nobody's, or never looks for an invitation S's browser
+ *     holds no cookie for.*
+ *  6. **Someone new to Lumenize is told so too.** N signs in from the app's address and has nothing to
+ *     sign in to, so they arrive at the signup form, which says first that they have no access to the
+ *     app. *Reds if the consume drops the page they came for.*
  *
  * `needsContainer = false` — auth, the facade and Studio's shell only.
  */
@@ -153,6 +162,50 @@ export async function run(stack: DevStack): Promise<void> {
     await qPage.getByPlaceholder(COMPOSER).waitFor({ state: 'visible', timeout: 30_000 });
     await qPage.context().close();
     console.error("  ✓ limb 4 — the app's 401 led Q to the account's invitation, and accepting it to the app's Studio");
+
+    // ── LIMB 5: someone signed in whom nobody invited is told so ───────────────────────────────
+    const appHost = new URL(vite.scopeUrl(galaxy)).host;
+    const noAccess = (email: string) => `You don't have access to ${appHost} as ${email}. Ask whoever sent you the link to invite you.`;
+    const s = uniqueTestEmail();
+    const sPage = await (await browser.newContext()).newPage();
+    /** Open O's app, and arrive at the login page it sends a person without access to. */
+    const openApp = async (page: import('playwright').Page) => {
+      await page.goto(`${vite.scopeUrl(galaxy)}/`, { waitUntil: 'domcontentloaded' });
+      await page.waitForURL((u) => u.origin === origin && u.pathname === '/auth/login', { timeout: 30_000 });
+    };
+    // A plain member of the account opens none of its apps. An account of S's own would do as well, and
+    // founding one orders a certificate on a deployed target.
+    await invite(s, atAccount, universe);
+    await sPage.goto(await emailedLink(s, () => requestMagicLink({ baseUrl: origin, email: s })), { waitUntil: 'domcontentloaded' });
+    await sPage.getByTestId('link-continue').click();
+    await sPage.waitForURL((u) => u.pathname !== '/auth/magic-link', { timeout: 30_000 });
+    await openApp(sPage);
+    await shows(sPage, 'no-access', noAccess(s));
+    assert.equal(await sPage.getByPlaceholder('you@example.com').count(), 0, 'the form would send S round again');
+    const opensIt = await invite(s);
+    await openApp(sPage); // the invitation's cookie comes with a fresh login, so the form is right now
+    await sPage.getByPlaceholder('you@example.com').waitFor({ state: 'visible', timeout: 30_000 });
+    assert.equal(await sPage.getByTestId('no-access').count(), 0, 'an invited person must never be told they have no access');
+    await sPage.goto(opensIt, { waitUntil: 'domcontentloaded' });
+    await acceptOn(sPage);
+    await sPage.waitForURL((u) => u.origin === vite.scopeUrl(galaxy), { timeout: 30_000 });
+    await sPage.context().close();
+    console.error('  ✓ limb 5 — S was told they had no access, and got in once O invited them');
+
+    // ── LIMB 6: someone new to Lumenize is told so too ─────────────────────────────────────────
+    const n = uniqueTestEmail();
+    const nPage = await (await browser.newContext()).newPage();
+    await openApp(nPage);
+    await nPage.goto(await emailedLink(n, async () => {
+      await nPage.getByPlaceholder('you@example.com').fill(n);
+      await nPage.getByRole('button', { name: 'Email me a link' }).click();
+    }), { waitUntil: 'domcontentloaded' });
+    await nPage.getByTestId('link-continue').click();
+    await nPage.waitForURL((u) => u.origin === origin && u.pathname === '/auth/signup', { timeout: 30_000 });
+    await shows(nPage, 'no-access', noAccess(n));
+    await nPage.getByTestId('signup-submit').waitFor({ state: 'visible', timeout: 30_000 });
+    await nPage.context().close();
+    console.error('  ✓ limb 6 — N was told they had no access to the app, above the form for an account of their own');
   } finally {
     await vite.close();
     await browser.close();

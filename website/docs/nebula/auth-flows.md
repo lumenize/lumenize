@@ -40,7 +40,7 @@ Someone new types their email on the signup page, `https://platform.lumenize.dev
 
 - **From a signup link.** Opening the link does not use it up, and signs nobody in, so a mail system that opens links changes nothing. It works for half an hour, or until an account is founded with that email or its reader reports it.
 - **From a session.** "New account" on Home trades the browser's session for a ticket, so someone already signed in founds a second account with no letter.
-- **From a sign-in link,** when the email has nothing to sign in to. So someone new who starts on the login page also reaches the form, and also gets one letter.
+- **From a sign-in link,** when the email has nothing to sign in to. So someone new who starts on the login page also reaches the form, and also gets one letter. If an app's page sent them to log in, the form first says that they have no access to that app and should ask for an invitation.
 
 ```mermaid
 sequenceDiagram
@@ -186,7 +186,7 @@ sequenceDiagram
 
 :::note[When refresh fails]
 
-If no cookie in the browser covers the new host, the refresh answers 401 and the page goes to the platform host's login with `return_to` naming it. The emailed link's Continue returns the person there.
+If no cookie in the browser covers the new host, the refresh answers 401 and the page goes to the platform host's login with `return_to` naming it. That page asks the server what stands in the way before it shows anything. If accepting a membership would open the host, it shows that membership's consent card. If the person is signed in and none of their memberships opens the host, it says so and tells them to ask for an invitation. Anyone else gets the form, and the emailed link's Continue returns them to the host.
 
 :::
 

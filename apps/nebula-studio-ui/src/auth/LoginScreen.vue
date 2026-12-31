@@ -22,31 +22,38 @@
  * whole account, following a link to one app. A form shown to them would sign them in, send them back
  * to the same refusal and bring them here again. A membership that would not open that host is not
  * what they came for.
+ *
+ * **Someone signed in who has no access there is told so,** for the same reason: a link to an app gets
+ * passed to people nobody invited. The form is one press away, since they may have been invited at
+ * another email. Only their own emails are named, to someone who has proved them.
  */
 import { onMounted, ref } from 'vue';
-import { hostOf, pageQuery, platformUrl } from '../view-state';
+import { pageQuery, platformUrl, scopeAt } from '../view-state';
 import { afterAccepting } from './ask-app';
 import { acceptMembership, readConsent, type AcceptedAs, type Consent } from './consent';
 import ConsentCard from './ConsentCard.vue';
+import NoAccess from './NoAccess.vue';
 import HostWait from '../HostWait.vue';
 import { answerTo } from './post';
 
 const returnTo = pageQuery('login', 'return_to');
 
-/** The scope the page `return_to` names lives at, a persona's page included, if it is on a scope's host. */
-const returnScope = (() => {
-  const target = returnTo ? hostOf(returnTo) : undefined;
-  return target?.kind === 'scope' || target?.kind === 'persona' ? target.scope : undefined;
-})();
+/** The scope of the page `return_to` names, if it is on a scope's host. */
+const returnScope = scopeAt(returnTo);
 
 /** The pending membership to consent to instead of a login form. */
 const consent = ref<Consent | undefined>();
+/** Everyone signed in here, where none of them has access to that page. */
+const noAccess = ref<string[] | undefined>();
 const accepting = ref(false);
 /** Where an acceptance leads, entered once its host answers. */
 const waitingFor = ref<string | undefined>();
 
 onMounted(async () => {
-  if (returnScope) consent.value = await readConsent(returnScope);
+  if (!returnScope) return;
+  const read = await readConsent(returnScope);
+  consent.value = read.consent;
+  noAccess.value = read.noAccess;
 });
 
 async function acceptPending(names: AcceptedAs) {
@@ -75,6 +82,14 @@ async function submit() {
   <HostWait v-if="waitingFor" :url="waitingFor" :setup-url="undefined" />
   <ConsentCard v-if="consent" class="card card-body bg-base-200 w-full max-w-md mx-auto" :consent="consent" :busy="accepting"
     @accept="acceptPending" @decline="consent = undefined" />
+  <div v-else-if="noAccess" class="card bg-base-200 w-full max-w-md mx-auto" data-testid="login-no-access">
+    <div class="card-body">
+      <h1 class="card-title">You need an invitation</h1>
+      <NoAccess :scope="returnScope!" :emails="noAccess" />
+      <button type="button" class="btn w-full" data-testid="login-another-email" @click="noAccess = undefined">Use a different email</button>
+      <p class="text-sm text-center"><a class="link" :href="platformUrl('home')" data-testid="login-to-home">Go to Lumenize home</a></p>
+    </div>
+  </div>
   <div v-else class="card bg-base-200 w-full max-w-md mx-auto" data-testid="login-screen">
     <div class="card-body">
       <h1 class="card-title">Sign in to Lumenize</h1>

@@ -11,17 +11,24 @@
  * founding this one's account for the other email. `signup-logic.ts` decides what the page asks and
  * what it then shows.
  *
+ * **Someone who came for an app they have no access to is told that first.** They signed in from its
+ * page and had nothing to sign in to, so they arrive at this form, which is not what they asked for.
+ *
  * **A refusal leaves everything typed as it was.** It shows beside the field it is about, and else
  * above the button. The server words every refusal and names the field.
  */
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue';
-import { leaveTo, platformUrl, scopeUrl, takeToken } from '../view-state';
+import { leaveTo, pageQuery, platformUrl, scopeAt, scopeUrl, takeToken } from '../view-state';
 import { WORDS } from '../words';
 import DataUseNotice from '../DataUseNotice.vue';
 import NameAndAddress from '../NameAndAddress.vue';
 import AccountLinks from './AccountLinks.vue';
+import NoAccess from './NoAccess.vue';
 import { answerTo, type Refusal } from './post';
 import { signupStep, type SignupAnswers, type SignupTicket } from './signup-logic';
+
+/** The scope of the page this person was after and cannot open, if that is what brought them here. */
+const cameFor = scopeAt(pageQuery('signup', 'no_access_to'));
 
 const known = reactive<SignupAnswers>({ token: takeToken('signup') });
 const step = computed(() => signupStep(known));
@@ -133,6 +140,7 @@ async function submit() {
       <div v-else-if="'ask' in step" class="flex justify-center p-8" aria-busy="true"><span class="loading loading-spinner loading-md"></span></div>
 
       <template v-else>
+        <div v-if="cameFor && ticket" class="alert alert-warning text-left text-sm mb-2" data-testid="signup-no-access"><NoAccess :scope="cameFor" :emails="[ticket.email]" /></div>
         <h1 class="card-title" data-testid="signup-heading">{{ isNew ? 'Build the app you wish existed' : 'Create a new account' }}</h1>
         <p v-if="isNew" data-testid="signup-pitch">
           You just need a good idea. No coding or tech experience required. Describe what you want, and Lumenize builds it with you, with security built in.

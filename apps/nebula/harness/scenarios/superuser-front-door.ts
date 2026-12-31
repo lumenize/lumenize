@@ -182,7 +182,7 @@ export async function run(stack: DevStack): Promise<void> {
       }
       await page.getByTestId('link-continue').click();
       await atLogin();
-      await shows(page, 'consent-signup', `Only accept if you initiated this signup, for ${SECOND_SUPERUSER} at ${PLATFORM}.`);
+      await shows(page, 'consent-signup', `Only accept if you initiated this signup, for ${SECOND_SUPERUSER} at All accounts.`);
       await page.getByTestId('consent-checkbox').check();
       await page.getByTestId('consent-nickname').fill('Second');
       await page.getByTestId('consent-accept').click();

@@ -22,7 +22,7 @@ import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import {
   foundUniverse, expectNoSession, cookieValue, proveNewAddress as proveAddress, submitSignup, authUrl, consumeLink,
-  postAs, requestMagicLink, refresh, refreshCookie, plainLogin, ticketCookie, ticketFor,
+  postAs, requestMagicLink, refresh, refreshCookie, plainLogin, ticketCookie, ticketFor, scopeOrigin,
 } from './test-helpers';
 import { SIGNUP_TICKET_COOKIE, COMING_SOON_TAGS } from '../../src/auth/types';
 
@@ -72,6 +72,18 @@ describe('the signup ticket authorizes the signup form, and nothing else', () =>
     // The ticket's own cookie stays: a second press, after a lost answer, needs it.
     expect(cookieValue(resp, SIGNUP_TICKET_COOKIE)).toBeUndefined();
     expect(await founderOf(slug)).toBe(proved.email);
+  });
+
+  it('a new address that came for a page takes that page along, so the form can say they have no access to it', async () => {
+    const page = `${scopeOrigin('acme.crm')}/orders?open=7`;
+    const asked = await SELF.fetch(new Request(authUrl('email-magic-link'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: addr(), return_to: page }),
+    }));
+    const { magicLinkUrl } = await asked.json() as { magicLinkUrl: string };
+    const { redirect } = await (await consumeLink(SELF, magicLinkUrl)).json() as { redirect: string };
+    const to = new URL(redirect, page);
+    expect(to.pathname).toBe('/auth/signup');
+    expect(Object.fromEntries(to.searchParams)).toEqual({ no_access_to: page });
   });
 
   it('an UNRECOGNISED ticket is refused, by the form and by the read', async () => {

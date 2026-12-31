@@ -35,8 +35,11 @@ export type PlatformPage = keyof typeof PLATFORM_PAGES;
 export interface PlatformPageQuery {
   /** The whole URL a login sends the person back to. */
   login: { return_to?: string };
-  /** A signup link's token. Without one, the page asks for an email. */
-  signup: { token?: string };
+  /**
+   * A signup link's token. Without one, the page asks for an email. `no_access_to` is the whole URL of
+   * the page someone new was after when they signed in, which the form tells them they cannot open.
+   */
+  signup: { token?: string; no_access_to?: string };
   /** The emailed link's token. */
   magicLink: { token: string };
   /** The token of the link the person never asked for. */
