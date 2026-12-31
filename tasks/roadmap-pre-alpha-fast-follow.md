@@ -22,6 +22,7 @@
 | | RM421 The checks stop reporting known noise | None: its section is the spec |
 | | RM452 Studio's agent sees a picture of the page it built | Needed |
 | | RM453 A person adds someone to an app's chat by email | None: its section is the spec, once its open questions are answered |
+| | RM457 Larry sees what each app costs in AI | None: its section is the spec, once its open question is answered |
 | Jennifer needs them | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
 | | RM24 Anonymous visitors read what anyone may, after RM5 | Pass 1 written: [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) |
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
@@ -483,6 +484,30 @@ All of them lead to the signup page, which says what Lumenize is for ([rm422-sig
 - **Whether an address can join a chat that is already going.** A chat is known by the people in it, so today another person makes another chat, and the newcomer reads nothing of the old one.
 
 **Trigger:** the first invite. (Larry, 2026-12-30: *"Maybe we should have a way to add someone by email to the chat?"*)
+
+## RM457: Larry sees what each app costs in AI
+
+**Goal:** Larry opens a page and sees what each app has cost us in AI, without working it out from the logs (Larry, 2026-12-31). Only a superuser can open it.
+
+**What it shows:** every account with its apps, as Home's "All accounts" lists them. Each app has its spend over a period Larry picks, and its total so far. Building in Studio is counted apart from the app's own agent.
+
+**Nothing stores the cost today.** Each model call logs its app, its model and its token counts (`callModel` in `apps/nebula/src/model-call.ts`). Workers Logs keeps a line for seven days, and now and then loses one. So the counts have to be stored as the calls happen.
+
+- **RM322 needs the same record,** since a wallet is charged for what a call cost. One record serves both, and whichever item is built first builds it.
+- **It keeps the model and the token counts, and not only dollars.** A price we had wrong can then be corrected later. Cached input is counted apart, since it costs a fiftieth of the rest.
+- **It covers every call that costs money.** The small model that decides whether a post is for the agent logs no token counts today (`askOnce`, in the same file). A call that fails partway logs none either.
+
+**Open: where the record lives.** Each choice has a drawback:
+
+- **In each app's own Galaxy and Stars.** It grows with the app, and the page has to ask every one of them.
+- **In Workers Analytics Engine.** The page asks one question. It keeps three months and samples when it is busy, so a wallet could not be charged from it.
+- **In one Durable Object for all apps.** [ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md) rules out a write there for every call. Each app could send it a total once a turn or once a day.
+
+**Worked out by hand on 2026-12-31,** from a week of logs and Cloudflare's list prices: two real apps on the test site had cost $0.25 and $0.29. The largest single turn was the first build of each, at $0.17 and $0.11.
+
+**Trigger:** the first invite.
+
+**Done when:** one turn in an app's Studio and one by its agent each raise that app's figure by what their token counts cost, and the page is refused to anyone who is not a superuser.
 
 ## RM374: Effort and coaching on a large app
 

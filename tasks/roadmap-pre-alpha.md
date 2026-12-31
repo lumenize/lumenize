@@ -192,7 +192,7 @@ After pre-alpha ships (Larry, 2026-09-02). Reviewing is not ratifying, and no AD
 **What that leaves unproven:**
 
 - **Tenant isolation.** With every user a Universe admin, "pre-alpha worked" says codegen and in-app multi-user work. It says nothing about the boundary between Galaxies.
-- **Cost.** A ceiling is set and Larry watches the Cloudflare dashboard. A spend line in the digest would be nice to have.
+- **Cost.** A ceiling is set and Larry watches the Cloudflare dashboard. A page that shows what each app costs is RM457 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
 
 **A Durable Object class added, renamed or deleted is a migration forever.** That has been true since the first production deploy on 2026-06-26, and the wipe resets it only once.
 

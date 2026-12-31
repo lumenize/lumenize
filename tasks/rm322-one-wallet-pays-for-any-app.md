@@ -68,7 +68,7 @@ I saw only search summaries for the two we go up against. [Bubble](https://manua
 
 **Already there:** a call names both parties to a charge (Larry, 2026-12-09). The token's `sub` names the person who pays. The Star the call ran on names the app, and so who is paid.
 
-- **B1. Nothing records what an action cost.** Each model call logs its token counts and who it was for, and nothing stores them. AI Gateway's own cost figure is an estimate.
+- **B1. Nothing records what an action cost.** Each model call logs its token counts and who it was for, and nothing stores them. AI Gateway's own cost figure is an estimate. RM457 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), a page that shows Larry what each app costs, needs the same record.
 - **B2. An app has no way to state a price.** Nothing in its source says `$0.40 per report`, and nothing would read it.
 - **B3. The balance has no home.** Any Star a person uses can spend from their wallet, so it cannot live in one Star. A singleton cannot hold it either ([ADR-018](../docs/adr/018-singleton-is-the-scarce-resource.md)). One Durable Object per person adds a hop to each charge. A Star that settles its charges in batches avoids the hop, and lets a person overspend a little, which G7 would have to allow for.
 - **B4. Some of the agent's turns do not name who pays.** When an app's agent speaks first, the turn runs as the Star's own system principal, because no person asked for it. D2 says the user-developer pays, and nothing in the call names them.
