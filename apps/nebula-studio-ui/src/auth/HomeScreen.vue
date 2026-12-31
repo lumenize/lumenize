@@ -44,8 +44,8 @@ import { mayGoStraightIn } from './routes';
 import { answerTo, drain, post, UNREACHABLE } from './post';
 import HostWait from '../HostWait.vue';
 import {
-  appsToAsk, homeFastForward, nameOf, offersAccountActions, offersAppDelete, rendersExpanded, rowAction,
-  rowNote, sendsUnpressed, setupAppFor, signedInEmails, surfaceFor, unlistedPending,
+  appsToAsk, countOf, homeFastForward, nameOf, offersAccountActions, offersAppDelete, rendersExpanded, rowAction,
+  rowLists, rowNote, sendsUnpressed, setupAppFor, signedInEmails, surfaceFor, unlistedPending,
   type AppAnswer, type HomeSummary, type Row, type ScopeNode,
 } from './home-logic';
 
@@ -225,62 +225,45 @@ onMounted(async () => {
           <section v-for="section in g.summary.emails" :key="section.email" class="space-y-1">
             <h2 class="text-sm font-semibold text-base-content/70">{{ section.email }}</h2>
 
-            <p v-if="section.memberships.length === 0" class="text-base-content/70">Nothing here yet.</p>
+            <template v-for="list in rowLists(section)" :key="list.heading">
+              <h3 v-if="list.heading" class="pl-4 pt-2 font-semibold" data-testid="home-heading">{{ list.heading }}</h3>
 
-            <ul v-else class="space-y-1">
-              <li v-for="m in section.memberships" :key="m.scope" data-testid="home-row" :data-scope="m.scope">
-                <div class="flex items-center gap-1">
-                  <button
-                    class="btn btn-ghost flex-1 justify-start"
-                    :disabled="!actionOf(m, section.email)"
-                    @click="press(m, section.email)"
-                  >
-                    <span class="font-mono">{{ nameOf(m.scope) }}</span>
-                    <RowBadge :action="actionOf(m, section.email)" :count="m.childCount" />
-                  </button>
-                  <!-- An app's Studio deletes it; Home only links there. -->
-                  <button v-if="offersAppDelete(m)" class="btn btn-ghost btn-sm btn-square" title="Delete this app"
-                    data-testid="home-app-delete" @click="leaveTo(scopeUrl(m.scope, { dialog: 'app' }))">
-                    <Trash2 class="size-4" />
-                  </button>
-                  <!-- An account's own page does both; Home only links there. -->
-                  <template v-if="offersAccountActions(m)">
-                    <button class="btn btn-ghost btn-sm gap-1" title="Add an app" data-testid="home-add-app"
-                      @click="leaveTo(scopeUrl(m.scope, { dialog: 'create' }))">
-                      <Plus class="size-4" /> App
+              <p v-if="list.rows.length === 0" class="pl-4 text-base-content/70">Nothing here yet.</p>
+
+              <ul v-else class="space-y-1">
+                <li v-for="m in list.rows" :key="m.scope" data-testid="home-row" :data-scope="m.scope">
+                  <div class="flex items-center gap-1">
+                    <button
+                      class="btn btn-ghost flex-1 justify-start"
+                      :disabled="!actionOf(m, section.email)"
+                      @click="press(m, section.email)"
+                    >
+                      <span class="font-mono">{{ nameOf(m.scope) }}</span>
+                      <RowBadge :action="actionOf(m, section.email)" :count="countOf(m)" />
                     </button>
-                    <button class="btn btn-ghost btn-sm btn-square" title="Delete this account" data-testid="home-delete"
-                      @click="leaveTo(scopeUrl(m.scope))">
+                    <!-- An app's Studio deletes it; Home only links there. -->
+                    <button v-if="offersAppDelete(m)" class="btn btn-ghost btn-sm btn-square" title="Delete this app"
+                      data-testid="home-app-delete" @click="leaveTo(scopeUrl(m.scope, { dialog: 'app' }))">
                       <Trash2 class="size-4" />
                     </button>
-                  </template>
-                </div>
+                    <!-- An account's own page does both; Home only links there. -->
+                    <template v-if="offersAccountActions(m)">
+                      <button class="btn btn-ghost btn-sm gap-1" title="Add an app" data-testid="home-add-app"
+                        @click="leaveTo(scopeUrl(m.scope, { dialog: 'create' }))">
+                        <Plus class="size-4" /> App
+                      </button>
+                      <button class="btn btn-ghost btn-sm btn-square" title="Delete this account" data-testid="home-delete"
+                        @click="leaveTo(scopeUrl(m.scope))">
+                        <Trash2 class="size-4" />
+                      </button>
+                    </template>
+                  </div>
 
-                <p v-if="noteOf(m)" class="pl-4 text-sm text-base-content/70" data-testid="home-row-note">{{ noteOf(m) }}</p>
+                  <p v-if="noteOf(m)" class="pl-4 text-sm text-base-content/70" data-testid="home-row-note">{{ noteOf(m) }}</p>
 
-                <!-- Descendants, only for a membership that has been taken up (the server withholds
-                     them otherwise), and only expanded while the level is small enough to read. -->
-                <ul v-if="m.children && rendersExpanded(m.children)" class="pl-6 space-y-1">
-                  <li v-for="c in m.children" :key="c.scope" data-testid="home-row" :data-scope="c.scope" class="flex items-center gap-1">
-                    <button
-                      class="btn btn-ghost btn-sm flex-1 justify-start"
-                      :disabled="!actionOf(c, section.email)"
-                      @click="press(c, section.email)"
-                    >
-                      <span class="font-mono">{{ c.scope }}</span>
-                      <RowBadge :action="actionOf(c, section.email)" :count="c.childCount" small />
-                    </button>
-                    <button v-if="offersAppDelete(c, m)" class="btn btn-ghost btn-xs btn-square" title="Delete this app"
-                      data-testid="home-app-delete" @click="leaveTo(scopeUrl(c.scope, { dialog: 'app' }))">
-                      <Trash2 class="size-3" />
-                    </button>
-                  </li>
-                </ul>
-                <details v-else-if="m.children" class="pl-6">
-                  <summary class="cursor-pointer text-sm text-base-content/70">
-                    {{ m.children.length }} inside
-                  </summary>
-                  <ul class="space-y-1 pt-1">
+                  <!-- Descendants, only for a membership that has been taken up (the server withholds
+                       them otherwise), and only expanded while the level is small enough to read. -->
+                  <ul v-if="m.children && rendersExpanded(m.children)" class="pl-6 space-y-1">
                     <li v-for="c in m.children" :key="c.scope" data-testid="home-row" :data-scope="c.scope" class="flex items-center gap-1">
                       <button
                         class="btn btn-ghost btn-sm flex-1 justify-start"
@@ -288,7 +271,7 @@ onMounted(async () => {
                         @click="press(c, section.email)"
                       >
                         <span class="font-mono">{{ c.scope }}</span>
-                        <RowBadge :action="actionOf(c, section.email)" small />
+                        <RowBadge :action="actionOf(c, section.email)" :count="c.childCount" small />
                       </button>
                       <button v-if="offersAppDelete(c, m)" class="btn btn-ghost btn-xs btn-square" title="Delete this app"
                         data-testid="home-app-delete" @click="leaveTo(scopeUrl(c.scope, { dialog: 'app' }))">
@@ -296,9 +279,31 @@ onMounted(async () => {
                       </button>
                     </li>
                   </ul>
-                </details>
-              </li>
-            </ul>
+                  <details v-else-if="m.children" class="pl-6">
+                    <summary class="cursor-pointer text-sm text-base-content/70">
+                      {{ m.children.length }} inside
+                    </summary>
+                    <ul class="space-y-1 pt-1">
+                      <li v-for="c in m.children" :key="c.scope" data-testid="home-row" :data-scope="c.scope" class="flex items-center gap-1">
+                        <button
+                          class="btn btn-ghost btn-sm flex-1 justify-start"
+                          :disabled="!actionOf(c, section.email)"
+                          @click="press(c, section.email)"
+                        >
+                          <span class="font-mono">{{ c.scope }}</span>
+                          <RowBadge :action="actionOf(c, section.email)" small />
+                        </button>
+                        <button v-if="offersAppDelete(c, m)" class="btn btn-ghost btn-xs btn-square" title="Delete this app"
+                          data-testid="home-app-delete" @click="leaveTo(scopeUrl(c.scope, { dialog: 'app' }))">
+                          <Trash2 class="size-3" />
+                        </button>
+                      </li>
+                    </ul>
+                  </details>
+                </li>
+              </ul>
+              <p v-if="list.cutShort" class="pl-4 text-sm text-base-content/70" data-testid="home-cut-short">Only the first {{ list.rows.length }} are listed.</p>
+            </template>
           </section>
         </div>
       </div>

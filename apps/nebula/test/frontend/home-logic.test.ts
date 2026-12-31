@@ -22,7 +22,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   rowAction, unlistedPending, canAccept, surfaceFor, rendersExpanded, fastForwardTarget, homeFastForward,
-  needsFreshLogin, setupAppFor, offersAccountActions, offersAppDelete, mayBeEmpty, appsToAsk, sendsUnpressed, rowNote,
+  needsFreshLogin, rowLists, setupAppFor, offersAccountActions, offersAppDelete, mayBeEmpty, appsToAsk, sendsUnpressed, rowNote,
   RENDER_ALL_THRESHOLD, PLATFORM_SCOPE, type Row, type ScopeNode, type ScopeSummary, type HomeSummary,
 } from '../../../nebula-studio-ui/src/auth/home-logic';
 
@@ -135,6 +135,20 @@ describe('where a row goes', () => {
     // clickable into a host no scope spells. The input is reachable — the server always delivers
     // `_platform` as a one-segment universe — so this test can fail.
     expect(surfaceFor(PLATFORM_SCOPE)).toBeUndefined();
+  });
+});
+
+describe('the lists of rows on a card', () => {
+  const own = node({ scope: 'acme', tier: 'universe', scopeAdmin: true, accepted: true });
+
+  it('is the memberships as they are, for everyone but a superuser', () => {
+    expect(rowLists({ memberships: [own] })).toEqual([{ rows: [own] }]);
+    expect(rowLists({ memberships: [] })).toEqual([{ rows: [] }]); // drawn as "Nothing here yet."
+  });
+
+  it('keeps the platform root a row while it waits to be accepted, since the row is what accepts it', () => {
+    const root = node({ scope: PLATFORM_SCOPE, tier: 'universe', scopeAdmin: true, accepted: false });
+    expect(rowLists({ memberships: [root, own] })).toEqual([{ rows: [root, own] }]);
   });
 });
 

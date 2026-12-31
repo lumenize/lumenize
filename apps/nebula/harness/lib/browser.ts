@@ -292,7 +292,7 @@ export async function acceptConsent(page: Page, nickname: string): Promise<void>
  * for both again. Ends on Home.
  *
  * The membership waits to be accepted on every local boot. A deployed target keeps its superuser, so
- * after the first run it is accepted already and its row has nothing to open.
+ * after the first run it is accepted already, and Home heads the list of accounts with its name.
  */
 export async function superuserInBrowser(
   inst: InstrumentedPage, viteBaseUrl: string, who: { universe: string; appSlug: string; email: string; nickname: string; testToken: string },
@@ -301,11 +301,13 @@ export async function superuserInBrowser(
   await signUpInBrowser(inst, viteBaseUrl, who);
   await signInByLetter(page, viteBaseUrl, who);
   const platform = page.getByRole('button', { name: /All accounts/ });
-  await platform.waitFor({ state: 'visible', timeout: 30_000 });
-  if (!await platform.isEnabled()) return;
+  const accounts = page.getByTestId('home-heading');
+  await platform.or(accounts).waitFor({ state: 'visible', timeout: 30_000 });
+  if (await accounts.isVisible()) return;
   await platform.click();
   await acceptConsent(page, who.nickname);
   await page.getByTestId('consent-checkbox').waitFor({ state: 'detached', timeout: 30_000 });
+  await shows(page, 'home-heading', 'All accounts');
 }
 
 /**

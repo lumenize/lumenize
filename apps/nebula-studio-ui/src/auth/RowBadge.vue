@@ -2,7 +2,7 @@
 /** What stands beside a scope on Home: what pressing its row leads to, or how many it holds. */
 import type { RowAction } from './home-logic';
 
-defineProps<{ action: RowAction | undefined; count?: number; small?: boolean }>();
+defineProps<{ action: RowAction | undefined; count?: number | string; small?: boolean }>();
 </script>
 
 <template>

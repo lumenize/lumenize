@@ -34,6 +34,8 @@
  *     platform membership the sign-in made. *Reds if the login page asks only about the app's own
  *     scope: it shows its form again, and signing in once more leads back to it.* Local only, since a
  *     deployed target's superuser accepted long ago.
+ *  7. **Home lists that stranger's account and its app, and opens the account.** *Reds if the platform
+ *     root is drawn as a row of its own, whose press goes nowhere.* Local only, as limb 6 is.
  *
  * `bootVars` pins the bootstrap addresses for THIS boot only — the scenario's subject is server
  * configuration the identity path reads, and a `.dev.vars` mutation would leak across runs.
@@ -44,7 +46,7 @@ import assert from 'node:assert/strict';
 import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, superuserEmail } from '../lib/harness';
-import { bootStudioVite, launchChromium, shows } from '../lib/browser';
+import { bootStudioVite, homeRow, launchChromium, shows } from '../lib/browser';
 import { testSlug } from '../lib/test-scopes';
 import {
   provisionAndLogin, refreshTokenForScope, setCookieHeaders, acceptMembership, consumeLink, refreshCookie,
@@ -189,6 +191,15 @@ export async function run(stack: DevStack): Promise<void> {
       await page.waitForURL((u) => u.origin === app, { timeout: 30_000 });
       await page.getByPlaceholder('Describe a change…').waitFor({ state: 'visible', timeout: 30_000 });
       console.error(`  ✓ limb 6 — signing in from ${stranger}.app asked for the platform acceptance, and led back into its Studio`);
+
+      // ── LIMB 7: Home lists every account, and opens one ────────────────────────────────────────
+      await page.goto(`${vite.viteBaseUrl}/home`, { waitUntil: 'domcontentloaded' });
+      await shows(page, 'home-heading', 'All accounts');
+      await homeRow(page, `${stranger}.app`).waitFor({ state: 'visible', timeout: 30_000 });
+      await homeRow(page, stranger).getByRole('button').first().click();
+      await page.waitForURL((u) => u.origin === vite.scopeUrl(stranger), { timeout: 30_000 });
+      await page.getByTestId('universe-app').first().waitFor({ state: 'visible', timeout: 30_000 });
+      console.error(`  ✓ limb 7 — Home listed ${stranger} with its app under "All accounts", and opened it`);
     } finally {
       await vite.close();
       await browser.close();

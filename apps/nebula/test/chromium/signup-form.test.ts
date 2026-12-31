@@ -485,6 +485,42 @@ describe("HomeScreen.vue's rows", () => {
     expect(host.textContent).not.toContain('_platform');
   });
 
+  /** Home for a superuser who accepted, with the platform root's `more` and Robin's own memberships. */
+  const superuserHome = (more: object, ...own: object[]) => home({
+    'home-summary': () => Response.json({
+      groups: [cardOf(ROBIN, { scope: '_platform', tier: 'universe', scopeAdmin: true, accepted: true, ...more }, ...own)],
+      pending: [], held: heldBy(ROBIN, '_platform'),
+    }),
+  });
+  /** What each row says, top to bottom, its name and its badge. */
+  const rowsOf = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('[data-testid="home-row"]')]
+    .map((row) => [...row.querySelector('button')!.children].map((c) => c.textContent).join(' '));
+
+  it('lists every account under a heading for a superuser, with how many apps each has, and opens one', async () => {
+    const { host, button, at } = await superuserHome({ children: [
+      { scope: 'acme', tier: 'universe', children: [{ scope: 'acme.crm', tier: 'galaxy' }, { scope: 'acme.web', tier: 'galaxy' }] },
+      { scope: 'globex', tier: 'universe', childCount: 1 }, // past what the summary reads
+    ] }, accepted('robins'));
+    expect(rowsOf(host)).toEqual(['robins', 'acme 2 apps', 'acme.crm', 'acme.web', 'globex 1 app']);
+    expect(at('home-heading')!.textContent).toBe('All accounts');
+    expect(host.textContent, 'the root is no row of its own').not.toContain('_platform');
+    expect(at('home-cut-short')).toBeNull();
+    // Adding to a stranger's account or deleting it is one press further on, at its own page.
+    expect(host.querySelectorAll('[data-testid="home-delete"]').length, 'only on the account of their own').toBe(1);
+    button('acme').click();
+    const went: string[] = [];
+    await vi.waitFor(() => { went.push(...takeMoves()); expect(went).toEqual([scopeUrl('acme')]); }, { timeout: 5_000 });
+  });
+
+  it('says so when there are more accounts than it lists, and when there are none', async () => {
+    const some = await superuserHome({ children: [{ scope: 'acme', tier: 'universe' }, { scope: 'globex', tier: 'universe' }], childCount: 51 });
+    expect(some.at('home-cut-short')!.textContent).toBe('Only the first 2 are listed.');
+    unmountAll();
+    const none = await superuserHome({});
+    expect(none.host.textContent).toContain('Nothing here yet.');
+    expect(none.at('home-cut-short')).toBeNull();
+  });
+
   it('stays, with the row accepted, when the card is closed while its Accept is under way', async () => {
     let joined = false;
     let cardsRead = 0;

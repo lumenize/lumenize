@@ -113,6 +113,36 @@ export function nameOf(scope: string): string {
   return scope === PLATFORM_SCOPE ? 'All accounts' : scope;
 }
 
+/** What a row says it holds. An account's count names its apps, since the rows beneath may not show them. */
+export function countOf({ tier, childCount }: Pick<ScopeNode, 'tier' | 'childCount'>): string | number | undefined {
+  if (tier !== 'universe' || childCount === undefined) return childCount;
+  return `${childCount} ${childCount === 1 ? 'app' : 'apps'}`;
+}
+
+/** A run of rows on a person's card, under a heading when they hold no membership of their own in it. */
+export interface RowList {
+  heading?: string;
+  rows: ScopeNode[];
+  /** There are more than the rows here, since a summary reads only so many. */
+  cutShort?: boolean;
+}
+
+/**
+ * The rows one email's memberships make. Each membership is one, except a superuser's: the platform
+ * root is no place to open, so once it is accepted every account stands in a list of its own, as its
+ * founder sees it, with the number of apps it holds.
+ */
+export function rowLists({ memberships }: Pick<EmailScopes, 'memberships'>): RowList[] {
+  const root = memberships.find((m) => m.scope === PLATFORM_SCOPE && m.accepted === true);
+  if (!root) return [{ rows: memberships }];
+  const own = memberships.filter((m) => m !== root);
+  const accounts = (root.children ?? []).map((a) => ({ ...a, childCount: a.childCount ?? a.children?.length }));
+  return [
+    ...(own.length ? [{ rows: own }] : []),
+    { heading: nameOf(root.scope), rows: accounts, cutShort: root.childCount !== undefined },
+  ];
+}
+
 /**
  * How many children render expanded before a level collapses behind a disclosure.
  *
@@ -282,8 +312,8 @@ export function rendersExpanded(children: readonly unknown[] | undefined): boole
  *
  * ⚠️ **A surfaceless single membership stays on Home, and that is what keeps the superuser here.** A
  * lone `_platform` membership has no surface ({@link surfaceFor} returns `undefined`), so a
- * superuser lands on Home with an unclickable platform row rather than being sent to a Studio that
- * does not exist. This is why the fast-forward is expressed as "has a surface" rather than a tier
+ * superuser lands on Home, which lists every account ({@link rowLists}), rather than being sent to a
+ * Studio that does not exist. This is why the fast-forward is expressed as "has a surface" rather than a tier
  * check — the tier that lacks one drops out for the right reason.
  */
 export function fastForwardTarget(summary: ScopeSummary): string | undefined {
