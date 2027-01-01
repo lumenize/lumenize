@@ -130,14 +130,14 @@ Larry's steps, before the redeploy:
 1. Done 2026-12-29: the account is on the Workers Paid plan, with Advanced Certificate Manager on for `lumenize.dev`. The zone is on the Pro plan, for its extra protection and support.
 2. Done 2026-12-29: [the registration's move](https://developers.cloudflare.com/registrar/account-options/inter-account-transfer/). The domain is locked to the new account for 30 days.
 3. Done 2026-12-29: two new tokens for the account, in `.dev.vars` beside its ids, each named with the prefix `CLOUDFLARE_LUMENIZE_`. `…CERTIFICATE_API_TOKEN` is for `lumenize.dev`'s certificates, and `…NOTIFICATIONS_AND_OBSERVABILITY_TOKEN` reads the account's logs and Issues. Each was checked to read the new account and be refused on the old one. They are two tokens, since the first is a secret of the production Worker, which has no use for the logs.
-4. Run `npx wrangler login` again, and grant it both accounts. On 2026-12-29 this Mac's login listed today's account alone, so no command could create or deploy anything in the new one. Claude's steps 1 and 2 wait for it.
+4. Done by 2027-01-01: this Mac's `wrangler` login lists both accounts, so Claude's steps 1 and 2 wait for nothing.
 
 Claude's steps:
 
-1. Name the account in every config. One login then holds two, so wrangler can no longer tell which is meant. `wrangler.jsonc` names production's. `test-deploy-config.mjs` and `local-config.mjs` swap in today's, or a local run's model calls are billed to production.
+1. Name the account in every config. One login now holds two. With none named, wrangler does not ask: in `apps/nebula` it uses the one it remembers, which is today's (checked 2027-01-01), so a production deploy would go to the wrong account. `wrangler.jsonc` names production's. `test-deploy-config.mjs` and `local-config.mjs` swap in today's, or a local run's model calls are billed to production.
 2. Create production's `REFRESH_TOKEN_KV` namespace in the new account. `wrangler.jsonc` takes its new id, and the new zone's id as `CERTIFICATE_ZONE_ID`. `deploy.sh` creates the `nebula-blobs` bucket, and turns on Email Routing for the mail sent to personas.
 3. Done 2026-12-29: the new zone's proxied wildcard and its DMARC record.
-4. Let `scripts/issues.mjs`, `scripts/do-queries.mjs` and the turn-record tooling read either account. They read the test account's id and token from `.dev.vars` today, and production's are the `CLOUDFLARE_LUMENIZE_` ones. The switch waits for the wipe, since until then the production Worker's logs are in the old account.
+4. Done 2027-01-01: `scripts/issues.mjs`, `scripts/do-queries.mjs` and the harness's log reader take the account from the Worker's name (`scripts/cloudflare-account.mjs`). `nebula` is production's, and every other Worker is the test account's. The turn-record tooling needed no change, since it signs in to production as a user does.
 
 **At the wipe:**
 
@@ -147,6 +147,7 @@ Claude's steps:
 - **DNS and certificates.** Production's `CERTIFICATE_ZONE_ID` var takes the new zone's id. The proxied `*.lumenize.dev` record and a `p=reject` DMARC record are there already. The deploy adds the rest: the Worker's custom domain makes the apex record, and turning on Email Routing adds the MX and SPF records. So neither an apex record nor a null SPF is added by hand, since each would collide with the deploy's own.
 - **The Galaxy's container application is created here, under the `durable_object` scheduling policy.** Production has never had one: its last deploy predates the Galaxy.
 - **`wrangler containers delete` the retired `nebula-devcontainer` application**, still listed on today's account on 2026-10-08. A dashboard worker-delete removes Durable Object namespaces and leaves container applications.
+- **An email when production raises an error, which Larry turns on after the deploy.** It is the *Issue Detected* alert of § *RM47: Use the turn record*, made in the Lumenize account under Notifications. Neither account had one on 2027-01-01.
 - **Smoke test:** a login against real Workers KV, then a refresh from another colo. A KV miss falls back to the registry's `RefreshTokenIndex`, which is a live path on purpose.
 
 ## RM47: Use the turn record

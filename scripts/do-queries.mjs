@@ -14,21 +14,21 @@
 // --deploy keeps one deployed version, so two deploys of the same code can be compared.
 // --limit is how many queries to show (default 20, at most 200). --json prints one object per row.
 //
-// The data is the trace span Cloudflare records for every `ctx.storage.sql.exec`, which carries
+// ⚠️ It finds no SQL today. Cloudflare's docs say that a Durable Object's SQL and synchronous KV calls
+// emit no spans, and none has arrived since at least 2026-12-17. What follows is how it read them.
+//
+// The data is the trace span Cloudflare recorded for every `ctx.storage.sql.exec`, which carries
 // the query text, with `?` for each binding, and the final rows read and written. So it needs
 // `observability.traces` on in the Worker's wrangler.jsonc. What it cannot show, beside D1's
 // page: a duration (a DO's SQL runs synchronously inside the isolate, so every span reads 0 ms)
 // and rows returned. The second table covers the key-value API and alarms, whose spans carry a
 // key count but no rows; each key is one row in the hidden table that backs them.
 //
-// Reads CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN from the root
-// .dev.vars and never prints the token.
+// The Worker's name decides which Cloudflare account it reads, production's for `nebula`, and the
+// report says which (cloudflare-account.mjs). It never prints the token.
 
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { accountOf } from './cloudflare-account.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'https://api.cloudflare.com/client/v4';
 const READ_RATE = 0.001 / 1e6;
 const WRITE_RATE = 1.0 / 1e6;
@@ -43,13 +43,6 @@ const KV_ROWS = {
   durable_object_storage_kv_delete: 'written',
   durable_object_storage_setAlarm: 'alarm',
 };
-
-function devVar(name) {
-  const line = readFileSync(join(ROOT, '.dev.vars'), 'utf8').split('\n').find((l) => l.startsWith(`${name}=`));
-  const value = line?.slice(name.length + 1).trim().replace(/^["']|["']$/g, '');
-  if (!value) throw new Error(`${name} is missing from .dev.vars (see .dev.vars.example)`);
-  return value;
-}
 
 function parseArgs(argv) {
   const args = { since: '7d', by: 'cost', limit: '20', json: false };
@@ -76,12 +69,11 @@ function sinceMs(since) {
   return ms;
 }
 
-let args, since, account, token;
+let args, since, label, account, token;
 try {
   args = parseArgs(process.argv.slice(2));
   since = sinceMs(args.since);
-  account = devVar('CLOUDFLARE_ACCOUNT_ID');
-  token = devVar('CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN');
+  ({ label, account, token } = accountOf(args.worker));
 } catch (e) {
   console.error(`do-queries.mjs: ${e.message}`);
   process.exit(2);
@@ -177,10 +169,10 @@ if (args.json) {
     for (const line of [header, ...lines]) console.log(line.map((c, i) => (i < line.length - 1 ? c.padStart(widths[i]) : c)).join('  '));
   };
   const filter = [args.class && `class ${args.class}`, args.deploy && `deploy ${args.deploy}`].filter(Boolean).join(', ');
-  console.log(`${args.worker}: Durable Object storage since ${new Date(since).toISOString()}${filter ? ` (${filter})` : ''}, by ${args.by}`);
+  console.log(`${args.worker} (${label} account): Durable Object storage since ${new Date(since).toISOString()}${filter ? ` (${filter})` : ''}, by ${args.by}`);
   console.log('cost is at list price past the included allowance; a sampled row\'s totals are estimates\n');
 
-  if (queries.length === 0) console.log('no durable_object_storage_exec spans: are traces on for this Worker?');
+  if (queries.length === 0) console.log('no durable_object_storage_exec spans: Cloudflare has recorded none since at least 2026-12-17, with traces on');
   else {
     table(['cost', 'runs', 'read', 'written', 'avg read', 'max read', 'sample', 'class', 'query'], queries.map((row) => [
       usd(cost(row)), n(row.runs), n(row.rowsRead), n(row.rowsWritten), (row.rowsRead / row.runs).toFixed(1), n(row.maxRead),

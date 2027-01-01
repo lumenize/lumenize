@@ -6,11 +6,11 @@
  * about ten minutes. No line was lost by both, so `lib/deployed-logs.ts` reads the tail first and
  * adds what only this has.
  *
- * Reads `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN` from
- * `.dev.vars`. The target must have Workers Logs on, as `scripts/test-deploy-config.mjs` gives
- * `test-nebula`.
+ * The Worker's name decides which Cloudflare account it reads (`scripts/cloudflare-account.mjs`).
+ * The target must have Workers Logs on, as `scripts/test-deploy-config.mjs` gives `test-nebula`.
  */
-import { readDevVar } from './harness';
+// @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with scripts/issues.mjs.
+import { accountOf } from '../../../../scripts/cloudflare-account.mjs';
 
 /** One of our lines from Workers Logs: its {@link debugLineKey}, and the text the tail would print. */
 export interface LogsLine { key: string; text: string }
@@ -115,8 +115,7 @@ async function* pages(account: string, token: string, worker: string, from: numb
 export async function objectIdOf(
   worker: string, sinceMs: number, matches: (line: Record<string, any>) => boolean,
 ): Promise<string | undefined> {
-  const account = readDevVar('CLOUDFLARE_ACCOUNT_ID');
-  const token = readDevVar('CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN');
+  const { account, token } = accountOf(worker);
   for await (const events of pages(account, token, worker, sinceMs, Date.now())) {
     for (const event of events) {
       const id = event.$workers?.durableObjectId;
@@ -136,8 +135,7 @@ export async function objectIdOf(
 export async function startLogsBackfill(
   worker: string, sinceMs: number, onLine: (line: LogsLine) => void, onNote: (note: string) => void,
 ): Promise<LogsBackfill> {
-  const account = readDevVar('CLOUDFLARE_ACCOUNT_ID');
-  const token = readDevVar('CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN');
+  const { account, token } = accountOf(worker);
   const seen = new Set<string>();
   let polling = false;
   let stopped = false;

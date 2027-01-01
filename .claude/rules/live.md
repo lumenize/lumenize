@@ -124,9 +124,10 @@ because it was deliberately made false.** What is actually present:
   so auth / impersonation / profile / resource work needs no Docker at all.
 - **A scenario registry** in `apps/nebula/harness/drive.ts` — adding one is an import plus a line.
 - **What failed deployed, readable afterward.** `node scripts/issues.mjs --worker <name> --since <time>`
-  lists the Workers Issues a Worker raised, each with its latest Error and stack, using
-  `CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN` from `.dev.vars`. The same token queries Workers
-  Logs through `POST …/workers/observability/telemetry/query`.
+  lists the Workers Issues a Worker raised, each with its latest Error and stack. The
+  Worker's name decides which Cloudflare account it reads, and `scripts/cloudflare-account.mjs` hands over
+  that account's id and token. The same token queries Workers Logs through
+  `POST …/workers/observability/telemetry/query`.
 
 ⇒ Before writing *"this can't be tested live"*, run the check that would falsify it. Bit 2026-08-04
 three separate times in one session: the harness's default login path was already rung 1, `.dev.vars`

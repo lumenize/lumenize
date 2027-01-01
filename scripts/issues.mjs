@@ -12,9 +12,9 @@
 //   and `--types all` keeps it.
 // --json prints one object per issue instead of text.
 //
-// Reads CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN from the root
-// .dev.vars and never prints the token. Exits 0 whatever it finds: whether an issue is a finding
-// is the reader's judgment, and the rule says how to make it.
+// The Worker's name decides which Cloudflare account it reads, production's for `nebula`, and the
+// report says which (cloudflare-account.mjs). It never prints the token. Exits 0 whatever it finds:
+// whether an issue is a finding is the reader's judgment, and the rule says how to make it.
 //
 // A few issues are standing, and none of them is a finding on its own (2026-10-14):
 //   - `scope-deleted` is every teardown's ordered abort.
@@ -36,20 +36,10 @@
 // whose request names a host a run of the last two days created IS a finding, and so is any on
 // another Worker. `tasks/roadmap-backlog.md` § *Other Nebula backlog* has the row for the request path.
 
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { accountOf } from './cloudflare-account.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'https://api.cloudflare.com/client/v4';
 const PAGE_SIZE = 50;
-
-function devVar(name) {
-  const line = readFileSync(join(ROOT, '.dev.vars'), 'utf8').split('\n').find((l) => l.startsWith(`${name}=`));
-  const value = line?.slice(name.length + 1).trim().replace(/^["']|["']$/g, '');
-  if (!value) throw new Error(`${name} is missing from .dev.vars (see .dev.vars.example)`);
-  return value;
-}
 
 function parseArgs(argv) {
   const args = { since: '24h', types: 'log,exception', json: false };
@@ -83,12 +73,11 @@ async function get(token, path) {
 }
 
 // A bad argument or a missing key is the caller's to fix, so it gets one line, not a stack.
-let args, since, account, token;
+let args, since, label, account, token;
 try {
   args = parseArgs(process.argv.slice(2));
   since = sinceMs(args.since);
-  account = devVar('CLOUDFLARE_ACCOUNT_ID');
-  token = devVar('CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN');
+  ({ label, account, token } = accountOf(args.worker));
 } catch (e) {
   console.error(`issues.mjs: ${e.message}`);
   process.exit(2);
@@ -116,7 +105,7 @@ if (args.json) {
   for (const issue of issues) console.log(JSON.stringify(issue));
 } else {
   const iso = (ms) => new Date(ms).toISOString();
-  console.log(`${args.worker}: ${issues.length} issue(s) seen since ${iso(since)}`
+  console.log(`${args.worker} (${label} account): ${issues.length} issue(s) seen since ${iso(since)}`
     + (seen.length > issues.length ? `, ${seen.length - issues.length} more of other types hidden (--types all shows them)` : ''));
   for (const issue of issues) {
     const age = issue.firstObserved >= since ? 'NEW' : 'RECURRING';

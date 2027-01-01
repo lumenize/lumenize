@@ -22,8 +22,9 @@ TEST_ENDPOINTS_URL=https://test-endpoints.transformation.workers.dev
 CLOUDFLARE_LOG_QUERY_TOKEN=your-log-query-token-here
 
 # Cloudflare API token with Workers Observability (Edit), Notifications (Edit) and Account Settings
-# (Read). No code reads it: the coding agent lists Workers Issues and their occurrences, queries
-# Workers Logs, and talks to Cloudflare's API MCP server (mcp.cloudflare.com) with it.
+# (Read), for the test account. scripts/issues.mjs, scripts/do-queries.mjs and the deployed harness
+# read Workers Issues and Workers Logs with it, and the coding agent talks to Cloudflare's API MCP
+# server (mcp.cloudflare.com) with it.
 # Create at: Cloudflare Dashboard → My Profile → API Tokens → Create Token → Custom token
 CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN=your-observability-token-here
 
