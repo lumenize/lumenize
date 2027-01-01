@@ -34,21 +34,23 @@
 # (a DO schema change, say), it costs exactly one dashboard delete of this one worker.
 #
 # ⚠️ SECRETS ARE PER-WORKER. A fresh test worker has none, so login mints nothing and the
-# SPA bounces. Set them from the gitignored root `.dev.vars` — never echo a value:
+# SPA bounces. Set them from the gitignored root `.dev.vars` — never echo a value. Run these at the
+# repo root, never in apps/nebula, whose wrangler.jsonc names production's account:
+#   export CLOUDFLARE_ACCOUNT_ID=$(grep "^CLOUDFLARE_ACCOUNT_ID=" .dev.vars | sed 's/^[^=]*=//; s/"//g')
 #   for s in JWT_PRIVATE_KEY_BLUE JWT_PUBLIC_KEY_BLUE RESEND_API_KEY; do
 #     V=$(grep "^$s=" .dev.vars | sed 's/^[^=]*=//; s/^"//; s/"$//')
-#     printf '%b' "$V" | wrangler secret put "$s" --name test-nebula
+#     printf '%b' "$V" | npx wrangler secret put "$s" --name test-nebula
 #   done
 # AUTH_BOOTSTRAP_EMAIL must also list `claude@lumenize.io`, the harness's superuser on a deployed
 # target (`DEPLOYED_SUPERUSER` in harness/lib/harness.ts), or a deployed sweep's account sweep and
 # its superuser scenarios cannot sign in, and `.dev.vars` does not list it:
 #   V=$(grep "^AUTH_BOOTSTRAP_EMAIL=" .dev.vars | sed 's/^[^=]*=//; s/^"//; s/"$//')
-#   printf '%s' "$V, claude@lumenize.io" | wrangler secret put AUTH_BOOTSTRAP_EMAIL --name test-nebula
+#   printf '%s' "$V, claude@lumenize.io" | npx wrangler secret put AUTH_BOOTSTRAP_EMAIL --name test-nebula
 # (The `%b` + quote-strip is load-bearing for the multi-line PEM keys — see deploy.sh.)
 # CERTIFICATE_API_TOKEN too, from the token .dev.vars keeps as TEST_CERTIFICATE_API_TOKEN, scoped to
 # the test zone's SSL and Certificates, with which the test galaxies order and delete their packs:
 #   V=$(grep "^TEST_CERTIFICATE_API_TOKEN=" .dev.vars | sed 's/^[^=]*=//; s/^"//; s/"$//')
-#   printf '%s' "$V" | wrangler secret put CERTIFICATE_API_TOKEN --name test-nebula
+#   printf '%s' "$V" | npx wrangler secret put CERTIFICATE_API_TOKEN --name test-nebula
 # The 2026-08-28 deploy blockers are both FIXED (first successful deploy 2026-08-29):
 #   1. `kv_namespaces` carried a placeholder id (`code: 10042`) — a real namespace is
 #      provisioned and wrangler.jsonc names it.
@@ -96,8 +98,15 @@ echo "▸ Deploying TEST worker '${WORKER_NAME}' @ ${GIT_SHA} (${DIRTY} tree)"
 echo "▸ Preflight: migrations / DO-class consistency (one-way door — same gate as prod)"
 node "$SCRIPT_DIR/audit-migrations.mjs"
 
+# The test target's config (see the header): every value that would reach production, swapped. Each
+# wrangler command below names it, since one that does not reads wrangler.jsonc, whose account is
+# production's.
+TEST_CONFIG="$APP_DIR/.wrangler-deploy-test.jsonc"
+trap 'rm -f "$TEST_CONFIG"' EXIT
+node "$SCRIPT_DIR/test-deploy-config.mjs" "$WORKER_NAME" "$TEST_KV_ID" "$TEST_CONFIG" "$TEST_ZONE_ID"
+
 echo "▸ Preflight: required secrets on '${WORKER_NAME}'"
-SECRET_LIST="$(wrangler secret list --name "$WORKER_NAME" 2>/dev/null || echo '[]')"
+SECRET_LIST="$(wrangler secret list --config "$TEST_CONFIG" --name "$WORKER_NAME" 2>/dev/null || echo '[]')"
 # The list is scripts/required-secrets.mjs's, shared with deploy.sh: an https origin also needs
 # CERTIFICATE_API_TOKEN, for the test zone's certificate packs.
 TEST_ORIGIN="$(node -e "import('$SCRIPT_DIR/test-deploy-config.mjs').then((m) => console.log(m.TEST_ORIGIN))")"
@@ -112,13 +121,9 @@ echo "▸ Building the Studio SPA (vite build → ../nebula-studio-ui/dist)"
 echo "▸ Checking the SPA ships no virtual-DOM renderer"
 node scripts/check-vapor-dist.mjs ../nebula-studio-ui/dist
 
-# The test target's config (see the header): every value that would reach production, swapped.
-TEST_CONFIG="$APP_DIR/.wrangler-deploy-test.jsonc"
-node "$SCRIPT_DIR/test-deploy-config.mjs" "$WORKER_NAME" "$TEST_KV_ID" "$TEST_CONFIG" "$TEST_ZONE_ID"
-trap 'rm -f "$TEST_CONFIG"' EXIT
-
 echo "▸ R2: the test worker's blob bucket (create-if-missing)"
-wrangler r2 bucket list 2>/dev/null | grep -qE 'nebula-blobs-test(\s|$)' || wrangler r2 bucket create nebula-blobs-test
+wrangler r2 bucket list --config "$TEST_CONFIG" 2>/dev/null | grep -qE 'nebula-blobs-test(\s|$)' \
+  || wrangler r2 bucket create nebula-blobs-test --config "$TEST_CONFIG"
 echo "▸ wrangler deploy --config .wrangler-deploy-test.jsonc --name ${WORKER_NAME} (worker bundle + build-box image; lumenize-test.dev routes)"
 wrangler deploy --config "$TEST_CONFIG" --name "$WORKER_NAME" "${WRANGLER_DEFINE_ARGS[@]}" "$@"
 

@@ -34,6 +34,7 @@
  * 10. **`GALAXY_RESET`** — `on`. A `/live` run resets the kept apps it leases through
  *    `Galaxy.resetToClaimed`, so it reuses apps whose packs are already active rather than ordering
  *    one per scenario. Production keeps `off`, and refuses the reset.
+ * 11. **`account_id`** — {@link TEST_ACCOUNT_ID}. Production has a Cloudflare account of its own.
  *
  * Two additions are not swaps. **`DEBUG`** gains {@link TEST_DEBUG_ADDED}: a deployed run cannot
  * set a scenario's `bootVars`, and its harness reads the Worker's lines through `wrangler tail` and
@@ -63,6 +64,10 @@ export const TEST_DEBUG_ADDED = 'lmz.mesh';
  * a zone has one catch-all. `lumenize.io` routes no other mail but one literal address.
  */
 export const TEST_PERSONA_MAIL_DOMAIN = 'lumenize.io';
+
+/** The Cloudflare account that holds the test target, and that a local stack's model calls are billed
+ *  to. An id is not a secret. */
+export const TEST_ACCOUNT_ID = '6c2517e636c90da5abf4e8d2a8eab42f';
 
 /** The deployed test target's origin, which the harness also reads for a deployed run. */
 export const TEST_ORIGIN = 'https://lumenize-test.dev';
@@ -104,6 +109,9 @@ export function deriveTestDeployConfig({ workerName, kvNamespaceId, zoneId, sour
   }
   const cfg = parseJsonc(source ?? readFileSync(resolve(NEBULA_DIR, 'wrangler.jsonc'), 'utf8'));
   const testHost = new URL(TEST_ORIGIN).hostname;
+
+  if (typeof cfg.account_id !== 'string') throw new Error('test-deploy-config: wrangler.jsonc has no account_id to swap');
+  cfg.account_id = TEST_ACCOUNT_ID;
 
   cfg.routes = [
     { pattern: testHost, custom_domain: true },

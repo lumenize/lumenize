@@ -42,7 +42,6 @@
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { FileTicketsAnswer } from '@lumenize/resources';
@@ -56,6 +55,7 @@ import { scenarioApp, deleteAsOwner } from '../lib/kept-apps';
 import { acceptInviteInBrowser, letterLink, openConnected, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { servedOntologyVersion } from '../lib/own-app';
 import { waitForDebugLines } from '../lib/stdio';
+import { inAccountOf } from '../lib/tail';
 import { within } from '../lib/within';
 import { createGalaxyViaFacade, refreshAccessToken } from '../../test/lib/email-login';
 import type { EmailSession } from '../../test/lib/email-login';
@@ -161,7 +161,7 @@ export async function run(stack: DevStack): Promise<void> {
      *  (`scripts/test-deploy-config.mjs`). */
     const storedDeployed = (scope: string, id: string) => new Promise<boolean>((resolve, reject) => {
       execFile('npx', ['wrangler', 'r2', 'object', 'get', `nebula-blobs-test/files/${scope}/${id}`, '--remote', '--pipe'],
-        { cwd: fileURLToPath(new URL('../..', import.meta.url)), maxBuffer: 64 * 1024 * 1024 }, (error, _out, err) => {
+        { ...inAccountOf('test-nebula'), maxBuffer: 64 * 1024 * 1024 }, (error, _out, err) => {
           if (!error) resolve(true);
           else if (/The specified key does not exist/.test(err)) resolve(false);
           else reject(new Error(`wrangler r2 object get failed: ${err.slice(-400)}`));

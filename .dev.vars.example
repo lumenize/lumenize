@@ -35,7 +35,8 @@ CLOUDFLARE_R2_LOGPUSH_URL=https://YOUR-ACCOUNT-ID.r2.cloudflarestorage.com/YOUR-
 # R2 bucket name for Logpush (e.g., cloudflare-managed-03e4752d)
 CLOUDFLARE_R2_BUCKET_NAME=your-bucket-name
 
-# The test account's ID — an identifier, not a secret, and the ONE line that names it. Every other
+# The test account's ID — an identifier, not a secret, and the same one that
+# apps/nebula/scripts/test-deploy-config.mjs names. Every other
 # CLOUDFLARE_ name here belongs to that account too, except the CLOUDFLARE_LUMENIZE_ ones. Read by the
 # R2 scripts (same id as in the R2 URL), the Workers AI REST URL (`apps/nebula/src/model-call.ts`), the
 # harness's deployed `deleted-on-cloudflare` scenario, and the CI lanes.

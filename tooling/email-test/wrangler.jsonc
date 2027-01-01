@@ -1,5 +1,7 @@
 {
   "name": "email-test",
+  // The test Cloudflare account. `wrangler` would otherwise use whichever one it remembers.
+  "account_id": "6c2517e636c90da5abf4e8d2a8eab42f",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
   "observability": {

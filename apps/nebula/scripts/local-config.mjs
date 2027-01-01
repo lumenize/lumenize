@@ -20,6 +20,9 @@
  * against it. A local stack answers on `*.lumenize.localhost`, which Chromium treats as a secure
  * context and Node resolves to loopback, so its origin is {@link LOCAL_ORIGIN}.
  *
+ * Why `account_id` is rewritten: a local stack's `AI` binding is remote, so a model call over it is
+ * billed to the account the config names, which is production's. `TEST_ACCOUNT_ID` is the test account.
+ *
  * Why `PERSONA_MAIL_DOMAIN` is rewritten: {@link LOCAL_PERSONA_MAIL_DOMAIN} says.
  *
  * Why `assets.directory` is rewritten: a local stack serves no built pages. The browser reaches
@@ -48,6 +51,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TEST_ACCOUNT_ID } from './test-deploy-config.mjs';
 
 const NEBULA_DIR = dirname(dirname(fileURLToPath(import.meta.url))); // apps/nebula
 const SOURCE = 'wrangler.jsonc';
@@ -65,7 +69,7 @@ export const LOCAL_PERSONA_MAIL_DOMAIN = 'lumenize-test.dev';
 /** The directory a local stack's `assets` reads, relative to apps/nebula: created here, never filled. */
 const LOCAL_PAGES_DIR = '.wrangler/local-no-built-pages';
 
-/** Rewrite the one `"NAME": "…"` var line's value, in place. */
+/** Rewrite the one `"NAME": "…"` line's value, in place. */
 function setVar(lines, name, value) {
   const at = lines.findIndex((l) => new RegExp(`^\\s*"${name}"\\s*:\\s*"[^"]*",?\\s*$`).test(l));
   if (at === -1) {
@@ -119,6 +123,7 @@ export function deriveLocalConfig({ containers = true } = {}) {
   const lines = readFileSync(resolve(NEBULA_DIR, SOURCE), 'utf8').split('\n');
   commentOutArray(lines, 'routes', 'routes stripped so the Worker sees the real inbound Host');
   commentOutLine(lines, 'addresses', 'no mail is routed to a local Worker; the relay hands it its personas\' mail');
+  setVar(lines, 'account_id', TEST_ACCOUNT_ID);
   setVar(lines, 'LUMENIZE_ORIGIN', LOCAL_ORIGIN);
   setVar(lines, 'PERSONA_MAIL_DOMAIN', LOCAL_PERSONA_MAIL_DOMAIN);
   mkdirSync(resolve(NEBULA_DIR, LOCAL_PAGES_DIR), { recursive: true });

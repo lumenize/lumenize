@@ -1,6 +1,9 @@
 {
   // lumenize.com. The older docs and blog are on legacy.lumenize.com, from `legacy/`.
   "name": "lumenize-com",
+  // The Cloudflare account `lumenize.com` is in: the test one, until the zone moves to production's.
+  // `wrangler` would otherwise use whichever account it remembers.
+  "account_id": "6c2517e636c90da5abf4e8d2a8eab42f",
   "main": "src/worker.js",
   "compatibility_date": "2026-10-01",
   "routes": [{ "pattern": "lumenize.com", "custom_domain": true }],

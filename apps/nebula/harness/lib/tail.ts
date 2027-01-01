@@ -20,6 +20,8 @@
 import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with scripts/issues.mjs.
+import { accountOf } from '../../../../scripts/cloudflare-account.mjs';
 import { STDIO_KEEP } from './harness';
 
 /** The parts of a `wrangler tail --format json` event this module reads. */
@@ -64,9 +66,19 @@ export interface TailOptions {
   tee?: (text: string) => void;
 }
 
+/**
+ * Where to run a `wrangler` command about `worker`: in the account that Worker is in. It runs at the
+ * repo root, since in `apps/nebula` the config names production's account and wins over the variable.
+ */
+export function inAccountOf(worker: string): { cwd: string; env: NodeJS.ProcessEnv } {
+  return {
+    cwd: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..'),
+    env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: accountOf(worker).account },
+  };
+}
+
 export async function startTail(worker: string, ping: () => Promise<unknown>, { admit, tee }: TailOptions = {}): Promise<Tail> {
-  const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const child = spawn('npx', ['wrangler', 'tail', worker, '--format', 'json'], { cwd: appDir, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn('npx', ['wrangler', 'tail', worker, '--format', 'json'], { ...inAccountOf(worker), stdio: ['ignore', 'pipe', 'pipe'] });
   let captured = '';
   let pending = '';
   let stderr = '';

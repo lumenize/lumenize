@@ -1,5 +1,7 @@
 {
   "name": "nebula-browser-test",
+  // The test Cloudflare account. `wrangler` would otherwise use whichever one it remembers.
+  "account_id": "6c2517e636c90da5abf4e8d2a8eab42f",
   "main": "./index.ts",
   "compatibility_date": "2026-10-01",
   // nodejs_compat (NOT the legacy `nodejs_compat_v2` flag-name): this worker imports

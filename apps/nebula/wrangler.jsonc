@@ -1,5 +1,10 @@
 {
   "name": "nebula",
+  // Production's Cloudflare account, named Lumenize. An id is not a secret. A `wrangler` command run
+  // in this folder uses this account, whatever `CLOUDFLARE_ACCOUNT_ID` says. So one meant for the test
+  // target passes `--config`, or runs at the repo root with that variable set.
+  // `scripts/test-deploy-config.mjs` and `scripts/local-config.mjs` swap in the test account.
+  "account_id": "c15a94ca94fddefa570540e69c3b9d08",
   "main": "src/worker.ts",
   "compatibility_date": "2026-10-01",
   // nodejs_compat is REQUIRED: Galaxy transitively imports isomorphic-git +
@@ -104,7 +109,7 @@
   // namespace: `scripts/test-deploy-config.mjs` swaps in the test target's own, since the two sign
   // with different key pairs and a shared namespace would put the test target's sessions here.
   "kv_namespaces": [
-    { "binding": "REFRESH_TOKEN_KV", "id": "fab894998be745fe80d4f75c1c9a92a3" }
+    { "binding": "REFRESH_TOKEN_KV", "id": "ac5505de77dd4e569effb724e0ad28e7" }
   ],
   // The auth layer's rate limiter, keyed on `CF-Connecting-IP` for the routes that present no token
   // (forged-cookie / open-route faucets). Without it the guard silently no-ops (it allows when
@@ -192,7 +197,7 @@
     // `CERTIFICATE_API_TOKEN` secret scoped to its SSL and Certificates. Only an `https` origin
     // orders, so a local stack never reads it; `scripts/test-deploy-config.mjs` swaps in the test
     // zone's.
-    "CERTIFICATE_ZONE_ID": "a51d7f6e6e135c8edc9bb94466fc75c4",
+    "CERTIFICATE_ZONE_ID": "368a3fc6d2eb76e890c4d053291358d4",
     // The authority that zone's packs are ordered from; `scripts/test-deploy-config.mjs` swaps in
     // Let's Encrypt for the test target, whose sweeps once ran into Google's per-domain limit.
     "CERTIFICATE_AUTHORITY": "google",

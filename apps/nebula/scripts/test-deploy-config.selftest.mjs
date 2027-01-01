@@ -1,19 +1,29 @@
 #!/usr/bin/env node
 /**
  * The deployed test target never reaches production: every swap `test-deploy-config.mjs` makes is
- * checked against the real `wrangler.jsonc`. Run by the package `test` script.
+ * checked against the real `wrangler.jsonc`. A local stack's account is checked here too. Run by the package `test` script.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deriveTestDeployConfig, parseJsonc, TEST_DEBUG_ADDED, TEST_ORIGIN, TEST_PERSONA_MAIL_DOMAIN } from './test-deploy-config.mjs';
+import { deriveLocalConfig } from './local-config.mjs';
+import { deriveTestDeployConfig, parseJsonc, TEST_ACCOUNT_ID, TEST_DEBUG_ADDED, TEST_ORIGIN, TEST_PERSONA_MAIL_DOMAIN } from './test-deploy-config.mjs';
 
 const NEBULA_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
 const prod = parseJsonc(readFileSync(resolve(NEBULA_DIR, 'wrangler.jsonc'), 'utf8'));
 const KV_ID = 'test-kv-namespace-id';
 const ZONE_ID = 'test-zone-id';
 const cfg = deriveTestDeployConfig({ workerName: 'test-nebula', kvNamespaceId: KV_ID, zoneId: ZONE_ID });
+
+// Its own Cloudflare account, and a local stack's, never production's.
+assert.match(prod.account_id ?? '', /^[0-9a-f]{32}$/, 'production must name its account, or wrangler uses whichever one it remembers');
+assert.notEqual(TEST_ACCOUNT_ID, prod.account_id, "the test account must not be production's");
+assert.equal(cfg.account_id, TEST_ACCOUNT_ID, 'the test target must deploy to the test account');
+for (const containers of [true, false]) {
+  const local = parseJsonc(readFileSync(resolve(NEBULA_DIR, deriveLocalConfig({ containers })), 'utf8'));
+  assert.equal(local.account_id, TEST_ACCOUNT_ID, "a local stack's model calls must be billed to the test account");
+}
 
 // The refresh records: the test target's own namespace, by an explicit id, never production's.
 const prodKv = prod.kv_namespaces.find((b) => b.binding === 'REFRESH_TOKEN_KV');
