@@ -85,8 +85,10 @@ echo "▸ AUTH_EMAIL_FROM resolves to: ${EMAIL_FROM:-<UNSET — falls back to th
 #    NO `--dry-run` preflight — it HANGS on the full worker (0% CPU, >10 min; the heavy remote
 #    bindings stall on account resolution). The vite-build → deploy → /_version self-check below
 #    IS the validation path.
+# `--no-update-config`: in a terminal, wrangler otherwise stops to ask whether to add the bucket to
+# wrangler.jsonc, which names it already.
 echo "▸ R2: the platform blob bucket must exist before the binding does (create-if-missing)"
-wrangler r2 bucket list 2>/dev/null | grep -qE 'nebula-blobs(\s|$)' || wrangler r2 bucket create nebula-blobs
+wrangler r2 bucket list 2>/dev/null | grep -qE 'nebula-blobs(\s|$)' || wrangler r2 bucket create nebula-blobs --no-update-config
 # Persona mail: `addresses` in wrangler.jsonc has the deploy point the persona mail zone's catch-all
 # rule at this worker, which needs Email Routing on for that zone first. Turning it on adds MX and
 # SPF records at the zone's own name, and turning it on again changes nothing.

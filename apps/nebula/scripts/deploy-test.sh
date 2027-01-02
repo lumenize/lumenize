@@ -125,7 +125,7 @@ node scripts/check-vapor-dist.mjs ../nebula-studio-ui/dist
 
 echo "▸ R2: the test worker's blob bucket (create-if-missing)"
 wrangler r2 bucket list --config "$TEST_CONFIG" 2>/dev/null | grep -qE 'nebula-blobs-test(\s|$)' \
-  || wrangler r2 bucket create nebula-blobs-test --config "$TEST_CONFIG"
+  || wrangler r2 bucket create nebula-blobs-test --config "$TEST_CONFIG" --no-update-config
 echo "▸ wrangler deploy --config .wrangler-deploy-test.jsonc --name ${WORKER_NAME} (worker bundle + build-box image; lumenize-test.dev routes)"
 wrangler deploy --config "$TEST_CONFIG" --name "$WORKER_NAME" "${WRANGLER_DEFINE_ARGS[@]}" "$@"
 
