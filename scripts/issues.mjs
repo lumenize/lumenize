@@ -17,7 +17,8 @@
 // whether an issue is a finding is the reader's judgment, and the rule says how to make it.
 //
 // A few issues are standing, and none of them is a finding on its own (2026-10-14):
-//   - `scope-deleted` is every teardown's ordered abort.
+//   - `scope-deleted` is every teardown's ordered abort. Creating an app or account runs a teardown
+//     as well as deleting one does; the `reset as ordered` log line beside it says which.
 //   - `galaxy-reset`, on `test-nebula` alone, is the abort ending each reset of a kept app
 //     (`Galaxy.resetToClaimed`, 2026-12-10).
 //   - The vulnerability-scan issues are bots probing public hosts.
