@@ -1,12 +1,9 @@
 {
   "name": "lumenize-website",
-  "compatibility_date": "2025-08-31",
-  "routes": [
-    {
-      "pattern": "lumenize.com",
-      "custom_domain": true
-    }
-  ],
+  "compatibility_date": "2026-10-01",
+  // It has no address of its own. `lumenize-com/legacy/` serves these pages at legacy.lumenize.com,
+  // so naming that address here would take it back.
+  "workers_dev": false,
   "assets": {
     "directory": "./build"
   },

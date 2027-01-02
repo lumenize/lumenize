@@ -2,8 +2,7 @@
 set -e
 
 # Run coverage for all packages/* and apps/* that define a "coverage" script.
-# Deliberately skips tooling/* (no coverage scripts) and doc-test/*/* (those measure
-# coverage of the test code itself, not the package under test — useless signal).
+# Deliberately skips tooling/* (no coverage scripts).
 
 echo "📊 Running package coverage..."
 

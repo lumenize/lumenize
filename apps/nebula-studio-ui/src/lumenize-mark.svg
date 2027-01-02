@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <path id="a" d="m549 518c-14 125-114 205-231 178C192 667 76 541 95 267c19 305 152 359 220 370 85 13 131-39 137-136 4-74 104-64 95 15z"/>
+    <g id="d"><use href="#a"/><use href="#a" transform="rotate(180 500 500)"/></g>
+  </defs>
+  <circle cx="32" cy="32" r="30.500" fill="#fff" stroke="#F0B057" stroke-width="3"/>
+  <g transform="translate(8 8) scale(.048) scale(-1 1) translate(-1000 0)">
+    <use href="#d" fill="#F0B057"/>
+    <use href="#d" fill="#E7883B" transform="rotate(35 500 500)"/>
+    <use href="#d" fill="#B8610A" transform="rotate(70 500 500)"/>
+  </g>
+</svg>

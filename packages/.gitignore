@@ -12,6 +12,10 @@
 # and must ship, or the test fails in CI with ENOENT on './schema.d.ts'.
 !**/test/**/schema.d.ts
 
+# ...and a for-docs mini-app's own vitest.config.js, which its docs page shows as
+# the user's file (packages/testing/test/for-docs/usage). A config is never compiled output.
+!**/test/**/vitest.config.js
+
 # Coverage output
 **/coverage/
 

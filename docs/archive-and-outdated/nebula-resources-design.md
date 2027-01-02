@@ -533,7 +533,7 @@ Every resource test must use an object that includes a Map, a Date, and a Cycle 
 ### Still Open
 
 - **Q10**: DWL in vitest — can `@cloudflare/vitest-pool-workers` handle `worker_loaders` bindings? Untested, deferred.
-- **Q16 / Q17 / Q18 (migrations)**: per-resource-type vs global versioning, lazy-on-read vs eager-on-deploy, and failure handling are now owned by the migration files. The Star-local lazy-migration design (per-version `_index` chain, lazy read-time migration with eager write-back) is in `tasks/on-hold/nebula-lazy-schema-migrations.md` — **deferred for the demo (2026-06-15)**; the production-polish surface (version skew, cross-resource callback, migration-error UX) is in `tasks/on-hold/nebula-5.5-schema-evolution.md`. For the demo, dev-Star ontology changes are handled by parser default-fill (additive) + dev-Star reset (breaking) — see `tasks/dev-star.md`.
+- **Q16 / Q17 / Q18 (migrations)**: per-resource-type vs global versioning, lazy-on-read vs eager-on-deploy, and failure handling are now owned by the migration files. The Star-local lazy-migration design (per-version `_index` chain, lazy read-time migration with eager write-back) is in `tasks/on-hold/nebula-lazy-schema-migrations.md` — **deferred for the demo (2026-06-15)**; the production-polish surface (version skew, cross-resource callback, migration-error UX) is in `tasks/on-hold/5.5-schema-evolution.md`. For the demo, dev-Star ontology changes are handled by parser default-fill (additive) + dev-Star reset (breaking) — see `tasks/dev-star.md`.
 
 ### Resolved since this list was written
 
@@ -547,13 +547,13 @@ The original task-file phase breakdown (Phase 0–5 with success-criteria checkb
 **The authoritative phase breakdown and status is the master phase table in `tasks/nebula.md`.** Mapped against this design:
 
 - **Storage engine** → shipped as Phase 5.1 (`tasks/archive/nebula-5.1-storage-engine.md`).
-- **TypeScript validation & ontology** → shipped as Phase 5.2 (`tasks/archive/nebula-5.2-tsc-validation.md`); ORM-flavored follow-on (M:N, `query()`, JSDoc constraints) in `tasks/on-hold/nebula-orm-and-queries.md`.
+- **TypeScript validation & ontology** → shipped as Phase 5.2 (`tasks/archive/nebula-5.2-tsc-validation.md`); ORM-flavored follow-on (M:N, `query()`, JSDoc constraints) in `tasks/on-hold/orm-and-queries.md`.
 - **Transaction protocol + subscriptions/fanout** → shipped; consumed by the merged Nebula frontend (`tasks/nebula-frontend.md`, Phases 5.3 + 7 + 8).
 - **Star-local lazy migrations** → on-hold (deferred for the demo, 2026-06-15), `tasks/on-hold/nebula-lazy-schema-migrations.md`. Demo handling: parser default-fill + dev-Star reset (`tasks/dev-star.md`).
-- **Schema-evolution production polish** → on hold, `tasks/on-hold/nebula-5.5-schema-evolution.md`.
+- **Schema-evolution production polish** → on hold, `tasks/on-hold/5.5-schema-evolution.md`.
 - **HTTP transport** → on hold, `tasks/on-hold/http-transport.md`.
 - **Docs & coverage** → mostly shipped; remainder tracked in `tasks/on-hold/nebula-5.7-docs-coverage.md`.
-- **Resource history on R2** → on hold, `tasks/on-hold/nebula-resource-history-r2.md`.
+- **Resource history on R2** → on hold, `tasks/on-hold/resource-history-r2.md`.
 
 ## Notes
 

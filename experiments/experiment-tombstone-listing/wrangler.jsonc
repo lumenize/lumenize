@@ -1,0 +1,15 @@
+{
+  "name": "experiment-tombstone-listing",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "LISTING", "class_name": "ListingDO" }]
+  },
+  "exports": {
+    "ListingDO": { "type": "durable-object", "storage": "sqlite" }
+  },
+  // Workers Logs is the capture: each object invocation's record carries its cpuTimeMs, which the
+  // object's own clock cannot give (experiments/do-read-cache).
+  "observability": { "logs": { "enabled": true, "invocation_logs": true } }
+}

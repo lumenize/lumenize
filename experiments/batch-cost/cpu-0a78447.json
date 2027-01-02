@@ -1,0 +1,159 @@
+{
+  "commit": "0a78447",
+  "startedAt": "2026-12-19T11:13:05.505Z",
+  "target": "https://platform.lumenize-test.dev",
+  "phases": [
+    {
+      "name": "bare",
+      "rate": 1,
+      "tabs": 0,
+      "commits": 120,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-19T11:14:01.005Z",
+      "end": "2026-12-19T11:16:01.007Z",
+      "writeMs": {
+        "median": 31,
+        "p95": 39
+      },
+      "hostCpuMs": 315.7,
+      "cpuMsPerCommit": 2.63,
+      "minutes": 3
+    },
+    {
+      "name": "1list-1",
+      "rate": 1,
+      "tabs": 50,
+      "commits": 120,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-19T11:17:01.002Z",
+      "end": "2026-12-19T11:19:01.002Z",
+      "writeMs": {
+        "median": 44,
+        "p95": 60
+      },
+      "hostCpuMs": 3390.3,
+      "cpuMsPerCommit": 28.25,
+      "minutes": 3
+    },
+    {
+      "name": "1list-5",
+      "rate": 5,
+      "tabs": 50,
+      "commits": 600,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-19T11:20:01.001Z",
+      "end": "2026-12-19T11:22:01.002Z",
+      "writeMs": {
+        "median": 42,
+        "p95": 55
+      },
+      "hostCpuMs": 15086.1,
+      "cpuMsPerCommit": 25.14,
+      "minutes": 3
+    },
+    {
+      "name": "1list-20",
+      "rate": 20,
+      "tabs": 50,
+      "commits": 2400,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-19T11:23:01.000Z",
+      "end": "2026-12-19T11:25:01.017Z",
+      "writeMs": {
+        "median": 55,
+        "p95": 88
+      },
+      "hostCpuMs": 44118.3,
+      "cpuMsPerCommit": 18.38,
+      "minutes": 3
+    },
+    {
+      "name": "20lists-1",
+      "rate": 1,
+      "tabs": 50,
+      "commits": 120,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-19T11:26:01.001Z",
+      "end": "2026-12-19T11:28:01.001Z",
+      "writeMs": {
+        "median": 46,
+        "p95": 58
+      },
+      "hostCpuMs": 5188.4,
+      "cpuMsPerCommit": 43.24,
+      "minutes": 3
+    },
+    {
+      "name": "20lists-5",
+      "rate": 5,
+      "tabs": 50,
+      "commits": 600,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-19T11:29:01.000Z",
+      "end": "2026-12-19T11:31:01.002Z",
+      "writeMs": {
+        "median": 46,
+        "p95": 55
+      },
+      "hostCpuMs": 22939,
+      "cpuMsPerCommit": 38.23,
+      "minutes": 3
+    },
+    {
+      "name": "20lists-20",
+      "rate": 20,
+      "tabs": 50,
+      "commits": 2400,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-19T11:32:01.003Z",
+      "end": "2026-12-19T11:34:01.014Z",
+      "writeMs": {
+        "median": 62,
+        "p95": 103
+      },
+      "hostCpuMs": 55209.1,
+      "cpuMsPerCommit": 23,
+      "minutes": 3
+    },
+    {
+      "name": "idle-after",
+      "start": "2026-12-19T11:35:01.003Z"
+    }
+  ],
+  "galaxy": "kept-v5-0.app",
+  "host": {
+    "objectId": "8d6a5c00f968dbf0f828515e8c66ce68ef65a304f2acda7ef55071f1547642ec",
+    "minutes": {
+      "2026-12-19T11:14:00.000Z": 98994,
+      "2026-12-19T11:15:00.000Z": 92529,
+      "2026-12-19T11:16:00.000Z": 124217,
+      "2026-12-19T11:17:00.000Z": 1738614,
+      "2026-12-19T11:18:00.000Z": 1651683,
+      "2026-12-19T11:19:00.000Z": 0,
+      "2026-12-19T11:20:00.000Z": 7373106,
+      "2026-12-19T11:21:00.000Z": 7712963,
+      "2026-12-19T11:22:00.000Z": 0,
+      "2026-12-19T11:23:00.000Z": 22379723,
+      "2026-12-19T11:24:00.000Z": 21597683,
+      "2026-12-19T11:25:00.000Z": 140912,
+      "2026-12-19T11:26:00.000Z": 2619182,
+      "2026-12-19T11:27:00.000Z": 2569224,
+      "2026-12-19T11:28:00.000Z": 0,
+      "2026-12-19T11:29:00.000Z": 11072150,
+      "2026-12-19T11:30:00.000Z": 11866809,
+      "2026-12-19T11:31:00.000Z": 0,
+      "2026-12-19T11:32:00.000Z": 27547929,
+      "2026-12-19T11:33:00.000Z": 27661166,
+      "2026-12-19T11:34:00.000Z": 0,
+      "2026-12-19T11:35:00.000Z": 11968
+    }
+  },
+  "joinedAt": "2026-12-19T11:40:37.967Z"
+}

@@ -2,7 +2,7 @@
 // Reconstruct a CI `.dev.vars` from GitHub Actions secrets (read from env) plus
 // generated ephemeral JWT test keys and non-secret test config. Run this BEFORE
 // `npm ci` so the postinstall symlink step links it into every package/test dir
-// that has a `wrangler.jsonc`, where pool-workers and spawned `wrangler dev`
+// that has a `wrangler.jsonc`, where vitest-plugin and spawned `wrangler dev`
 // workers read it as worker bindings.
 //
 // Secret values arrive via env (RESEND_API_KEY / TEST_TOKEN), set from
@@ -11,7 +11,7 @@
 // stored): workers that read keys from vitest `miniflare.bindings` get their own
 // ephemeral pair from the vitest config; workers that read keys from `.dev.vars`
 // (e.g. mesh's spawned wrangler-dev browser-e2e worker) get these.
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 
 const need = (name) => {
@@ -42,25 +42,32 @@ const lines = [
   `JWT_PUBLIC_KEY_BLUE="${blue.pub}"`,
   `JWT_PRIVATE_KEY_GREEN="${green.priv}"`,
   `JWT_PUBLIC_KEY_GREEN="${green.pub}"`,
+  // Made up for this file, as the keys above are: `/live`'s `turnstile-canary` sends it to a local
+  // Worker that reads it from here too. It opens nothing deployed, where the secret is another.
+  `AUTH_TURNSTILE_BYPASS_TOKEN=${randomBytes(32).toString('hex')}`,
 ];
 
-// Optional: the apps/nebula ui-smoke lane's Workers-AI REST path. Passed through
-// only when present in the environment, so the package lane (ci.yml — neither var
-// set) is unaffected. The lane's gate (apps/nebula/test/ui-smoke/gates.ts) greps
-// .dev.vars for WORKERS_AI_TOKEN / CLOUDFLARE_*, and DevStudio.#callModelRest reads
-// BOTH off env (the token authenticates the request; the account id builds the REST
-// URL) — so a token without the account id would flip the gate true but then throw
-// at call time. Add them together. CLOUDFLARE_ACCOUNT_ID is a non-secret identifier;
-// WORKERS_AI_TOKEN is a scoped Workers-AI secret (never logged — security.md). The
-// GHA ui-smoke workflow appends CLOUDFLARE_ACCOUNT_ID in a separate step and relies
-// on the env.AI binding for auth; the hosted lane has no binding, so it needs the
-// token in .dev.vars too — which only this passthrough provides.
+// Optional: the Workers-AI REST path, for the hosted lane, which has no binding
+// credential. Each is passed through only when present in the environment.
+// `apps/nebula/src/model-call.ts` reads BOTH off env (the token authenticates the request; the
+// account id builds the REST URL), so a token without the account id throws at call
+// time: add them together. CLOUDFLARE_ACCOUNT_ID is a non-secret identifier, and
+// ci.yml's and ui-smoke.yml's job env set it, which changes nothing there: with no
+// token the Galaxy takes the env.AI binding, authenticated by the job-env
+// CLOUDFLARE_API_TOKEN. WORKERS_AI_TOKEN is a scoped Workers-AI secret (never logged
+// — critical.md).
 const optional = (name) => {
   const v = process.env[name];
   if (v) lines.push(`${name}=${v}`);
 };
 optional('WORKERS_AI_TOKEN');
 optional('CLOUDFLARE_ACCOUNT_ID');
+// Optional: an OpenAI lane, where one is wired. The Opus lane (STUDIO_ALT_MODEL) needs no key
+// of its own, since it goes through AI Gateway with WORKERS_AI_TOKEN above. A secret, passed
+// through only when present and never logged (critical.md).
+optional('OPENAI_API_KEY');
+// Optional: the fixture repo's token, which only `/live`'s `model-pulls-a-reference` uses.
+optional('GITHUB_FIXTURE_TOKEN');
 
 writeFileSync('.dev.vars', lines.join('\n') + '\n');
 console.log(`ci-write-dev-vars: wrote .dev.vars (${lines.length} entries; values not shown).`);

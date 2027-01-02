@@ -1,0 +1,1161 @@
+{
+ "run": "2026-11-29T19-55-02-653Z",
+ "mode": "reads",
+ "base": "https://experiment-tombstone-listing.transformation.workers.dev",
+ "startedAt": "2026-11-29T19:55:02.653Z",
+ "config": {
+  "TARGET_MS": 250,
+  "MAX_REPS": 3000,
+  "ROUNDS": 5
+ },
+ "noops": [
+  {
+   "seq": 1795982102653001,
+   "workerMs": 34,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 30,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653002,
+   "workerMs": 30,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 26,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653003,
+   "workerMs": 30,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653004,
+   "workerMs": 28,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653005,
+   "workerMs": 29,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653015,
+   "workerMs": 30,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 26,
+    "cpuMs": 1,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653017,
+   "workerMs": 30,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 27,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653019,
+   "workerMs": 35,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 27,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653021,
+   "workerMs": 29,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 25,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653023,
+   "workerMs": 32,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 25,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653025,
+   "workerMs": 32,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 27,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653027,
+   "workerMs": 30,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 25,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653029,
+   "workerMs": 30,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 25,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653031,
+   "workerMs": 29,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653033,
+   "workerMs": 30,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653035,
+   "workerMs": 31,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 28,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653037,
+   "workerMs": 28,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 25,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653039,
+   "workerMs": 30,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 27,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653041,
+   "workerMs": 29,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 25,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653043,
+   "workerMs": 28,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653045,
+   "workerMs": 30,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653047,
+   "workerMs": 29,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 25,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653049,
+   "workerMs": 32,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 27,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653051,
+   "workerMs": 27,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 23,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653053,
+   "workerMs": 29,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653055,
+   "workerMs": 28,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 25,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653057,
+   "workerMs": 27,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 23,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653059,
+   "workerMs": 28,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653061,
+   "workerMs": 28,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 29,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653063,
+   "workerMs": 28,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653065,
+   "workerMs": 27,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 23,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653067,
+   "workerMs": 39,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 35,
+    "cpuMs": 9,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653069,
+   "workerMs": 28,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653071,
+   "workerMs": 32,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 28,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653073,
+   "workerMs": 28,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653075,
+   "workerMs": 30,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 25,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653077,
+   "workerMs": 28,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 25,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653079,
+   "workerMs": 27,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 23,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653081,
+   "workerMs": 29,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  },
+  {
+   "seq": 1795982102653083,
+   "workerMs": 29,
+   "workerColo": "IAD",
+   "logs": {
+    "wallMs": 24,
+    "cpuMs": 0,
+    "outcome": "ok",
+    "via": "line"
+   }
+  }
+ ],
+ "records": [
+  {
+   "id": "written",
+   "arm": "through idx_written",
+   "op": {
+    "kind": "sql",
+    "sql": "SELECT t.resourceId, t.nodeId, t.validFrom, t.recordedClaims, t.value FROM S_T t INDEXED BY idx_S_T_written WHERE t.typeName = ? AND t.deleted = 1 AND NOT EXISTS (SELECT 1 FROM S_T n WHERE n.resourceId = t.resourceId AND n.validFrom > t.validFrom) ORDER BY t.resourceId",
+    "params": [
+     "Deal"
+    ]
+   },
+   "timed": [
+    {
+     "seq": 1795982102653018,
+     "round": 0,
+     "reps": 1,
+     "workerMs": 137,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 132,
+      "cpuMs": 107,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653028,
+     "round": 1,
+     "reps": 1,
+     "workerMs": 141,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 137,
+      "cpuMs": 108,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653050,
+     "round": 2,
+     "reps": 1,
+     "workerMs": 135,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 129,
+      "cpuMs": 99,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653056,
+     "round": 3,
+     "reps": 1,
+     "workerMs": 129,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 126,
+      "cpuMs": 102,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653072,
+     "round": 4,
+     "reps": 1,
+     "workerMs": 133,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 131,
+      "cpuMs": 104,
+      "outcome": "ok",
+      "via": "line"
+     }
+    }
+   ],
+   "isTimed": true,
+   "first": {
+    "seq": 1795982102653006,
+    "rows": 100,
+    "bytes": 26164,
+    "rowsRead": 20375,
+    "rowsWritten": 0,
+    "check": 1119787712,
+    "plan": [
+     "SEARCH t USING INDEX idx_S_T_written (typeName=?)",
+     "CORRELATED SCALAR SUBQUERY 1",
+     "  SEARCH n USING PRIMARY KEY (resourceId=? AND validFrom>?)",
+     "USE TEMP B-TREE FOR ORDER BY"
+    ],
+    "reps": 1,
+    "workerMs": 182,
+    "workerColo": "IAD"
+   },
+   "reps": 1
+  },
+  {
+   "id": "tombstones",
+   "arm": "through the tombstone index",
+   "op": {
+    "kind": "sql",
+    "sql": "SELECT t.resourceId, t.nodeId, t.validFrom, t.recordedClaims, t.value FROM S_T t INDEXED BY idx_S_T_tombstones WHERE t.typeName = ? AND t.deleted = 1 AND NOT EXISTS (SELECT 1 FROM S_T n WHERE n.resourceId = t.resourceId AND n.validFrom > t.validFrom) ORDER BY t.resourceId",
+    "params": [
+     "Deal"
+    ]
+   },
+   "timed": [
+    {
+     "seq": 1795982102653014,
+     "round": 0,
+     "reps": 82,
+     "workerMs": 75,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 68,
+      "cpuMs": 42,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653030,
+     "round": 1,
+     "reps": 82,
+     "workerMs": 63,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 56,
+      "cpuMs": 30,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653048,
+     "round": 2,
+     "reps": 82,
+     "workerMs": 62,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 59,
+      "cpuMs": 33,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653064,
+     "round": 3,
+     "reps": 82,
+     "workerMs": 58,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 56,
+      "cpuMs": 29,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653080,
+     "round": 4,
+     "reps": 82,
+     "workerMs": 62,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 57,
+      "cpuMs": 34,
+      "outcome": "ok",
+      "via": "line"
+     }
+    }
+   ],
+   "isTimed": true,
+   "first": {
+    "seq": 1795982102653007,
+    "rows": 100,
+    "bytes": 26164,
+    "rowsRead": 250,
+    "rowsWritten": 0,
+    "check": 1119787712,
+    "plan": [
+     "SEARCH t USING INDEX idx_S_T_tombstones (typeName=?)",
+     "CORRELATED SCALAR SUBQUERY 1",
+     "  SEARCH n USING PRIMARY KEY (resourceId=? AND validFrom>?)"
+    ],
+    "reps": 1,
+    "workerMs": 33,
+    "workerColo": "IAD"
+   },
+   "reps": 82
+  },
+  {
+   "id": "pick.S_Z",
+   "arm": "no index named, no tombstone index",
+   "op": {
+    "kind": "sql",
+    "sql": "SELECT t.resourceId, t.nodeId, t.validFrom, t.recordedClaims, t.value FROM S_Z t WHERE t.typeName = ? AND t.deleted = 1 AND NOT EXISTS (SELECT 1 FROM S_Z n WHERE n.resourceId = t.resourceId AND n.validFrom > t.validFrom) ORDER BY t.resourceId",
+    "params": [
+     "Deal"
+    ]
+   },
+   "timed": [
+    {
+     "seq": 1795982102653026,
+     "round": 0,
+     "reps": 1,
+     "workerMs": 143,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 138,
+      "cpuMs": 111,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653040,
+     "round": 1,
+     "reps": 1,
+     "workerMs": 140,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 133,
+      "cpuMs": 109,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653054,
+     "round": 2,
+     "reps": 1,
+     "workerMs": 130,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 127,
+      "cpuMs": 99,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653068,
+     "round": 3,
+     "reps": 1,
+     "workerMs": 133,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 127,
+      "cpuMs": 102,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653074,
+     "round": 4,
+     "reps": 1,
+     "workerMs": 140,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 136,
+      "cpuMs": 108,
+      "outcome": "ok",
+      "via": "line"
+     }
+    }
+   ],
+   "isTimed": true,
+   "first": {
+    "seq": 1795982102653008,
+    "rows": 100,
+    "bytes": 26164,
+    "rowsRead": 20375,
+    "rowsWritten": 0,
+    "check": 1119787712,
+    "plan": [
+     "SEARCH t USING INDEX idx_S_Z_written (typeName=?)",
+     "CORRELATED SCALAR SUBQUERY 1",
+     "  SEARCH n USING PRIMARY KEY (resourceId=? AND validFrom>?)",
+     "USE TEMP B-TREE FOR ORDER BY"
+    ],
+    "reps": 1,
+    "workerMs": 141,
+    "workerColo": "IAD"
+   },
+   "reps": 1
+  },
+  {
+   "id": "pick.S_T",
+   "arm": "no index named, tombstone index there",
+   "op": {
+    "kind": "sql",
+    "sql": "SELECT t.resourceId, t.nodeId, t.validFrom, t.recordedClaims, t.value FROM S_T t WHERE t.typeName = ? AND t.deleted = 1 AND NOT EXISTS (SELECT 1 FROM S_T n WHERE n.resourceId = t.resourceId AND n.validFrom > t.validFrom) ORDER BY t.resourceId",
+    "params": [
+     "Deal"
+    ]
+   },
+   "timed": [],
+   "isTimed": false,
+   "first": {
+    "seq": 1795982102653009,
+    "rows": 100,
+    "bytes": 26164,
+    "rowsRead": 250,
+    "rowsWritten": 0,
+    "check": 1119787712,
+    "plan": [
+     "SEARCH t USING INDEX idx_S_T_tombstones (typeName=?)",
+     "CORRELATED SCALAR SUBQUERY 1",
+     "  SEARCH n USING PRIMARY KEY (resourceId=? AND validFrom>?)"
+    ],
+    "reps": 1,
+    "workerMs": 35,
+    "workerColo": "IAD"
+   },
+   "reps": 82
+  },
+  {
+   "id": "tombstones.all",
+   "arm": "tombstone index, every tombstone",
+   "op": {
+    "kind": "sql",
+    "sql": "SELECT t.resourceId, t.nodeId, t.validFrom, t.recordedClaims, t.value FROM S_T t INDEXED BY idx_S_T_tombstones WHERE t.typeName = ? AND t.deleted = 1 ORDER BY t.resourceId",
+    "params": [
+     "Deal"
+    ]
+   },
+   "timed": [
+    {
+     "seq": 1795982102653024,
+     "round": 0,
+     "reps": 161,
+     "workerMs": 83,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 80,
+      "cpuMs": 55,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653038,
+     "round": 1,
+     "reps": 161,
+     "workerMs": 90,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 87,
+      "cpuMs": 61,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653044,
+     "round": 2,
+     "reps": 161,
+     "workerMs": 78,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 74,
+      "cpuMs": 47,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653060,
+     "round": 3,
+     "reps": 161,
+     "workerMs": 93,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 87,
+      "cpuMs": 61,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653082,
+     "round": 4,
+     "reps": 161,
+     "workerMs": 99,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 97,
+      "cpuMs": 71,
+      "outcome": "ok",
+      "via": "line"
+     }
+    }
+   ],
+   "isTimed": true,
+   "first": {
+    "seq": 1795982102653010,
+    "rows": 125,
+    "bytes": 32335,
+    "rowsRead": 125,
+    "rowsWritten": 0,
+    "check": 957705315,
+    "plan": [
+     "SEARCH t USING INDEX idx_S_T_tombstones (typeName=?)"
+    ],
+    "reps": 1,
+    "workerMs": 36,
+    "workerColo": "IAD"
+   },
+   "reps": 161
+  },
+  {
+   "id": "tombstones.page",
+   "arm": "tombstone index, a page of 50 after a cursor",
+   "op": {
+    "kind": "sql",
+    "sql": "SELECT t.resourceId, t.nodeId, t.validFrom, t.recordedClaims, t.value FROM S_T t INDEXED BY idx_S_T_tombstones WHERE t.typeName = ? AND t.deleted = 1 AND NOT EXISTS (SELECT 1 FROM S_T n WHERE n.resourceId = t.resourceId AND n.validFrom > t.validFrom) AND t.resourceId > ? ORDER BY t.resourceId LIMIT 50",
+    "params": [
+     "Deal",
+     "80000000-0000-4000-a000-000000000000"
+    ]
+   },
+   "timed": [
+    {
+     "seq": 1795982102653022,
+     "round": 0,
+     "reps": 173,
+     "workerMs": 68,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 66,
+      "cpuMs": 40,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653034,
+     "round": 1,
+     "reps": 173,
+     "workerMs": 66,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 64,
+      "cpuMs": 38,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653046,
+     "round": 2,
+     "reps": 173,
+     "workerMs": 66,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 62,
+      "cpuMs": 38,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653062,
+     "round": 3,
+     "reps": 173,
+     "workerMs": 76,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 73,
+      "cpuMs": 46,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653076,
+     "round": 4,
+     "reps": 173,
+     "workerMs": 107,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 101,
+      "cpuMs": 75,
+      "outcome": "ok",
+      "via": "line"
+     }
+    }
+   ],
+   "isTimed": true,
+   "first": {
+    "seq": 1795982102653011,
+    "rows": 50,
+    "bytes": 13114,
+    "rowsRead": 116,
+    "rowsWritten": 0,
+    "check": 3904412102,
+    "plan": [
+     "SEARCH t USING INDEX idx_S_T_tombstones (typeName=? AND resourceId>?)",
+     "CORRELATED SCALAR SUBQUERY 1",
+     "  SEARCH n USING PRIMARY KEY (resourceId=? AND validFrom>?)"
+    ],
+    "reps": 1,
+    "workerMs": 27,
+    "workerColo": "IAD"
+   },
+   "reps": 173
+  },
+  {
+   "id": "written.none",
+   "arm": "through idx_written, a type with none deleted",
+   "op": {
+    "kind": "sql",
+    "sql": "SELECT t.resourceId, t.nodeId, t.validFrom, t.recordedClaims, t.value FROM S_T t INDEXED BY idx_S_T_written WHERE t.typeName = ? AND t.deleted = 1 AND NOT EXISTS (SELECT 1 FROM S_T n WHERE n.resourceId = t.resourceId AND n.validFrom > t.validFrom) ORDER BY t.resourceId",
+    "params": [
+     "Contact"
+    ]
+   },
+   "timed": [
+    {
+     "seq": 1795982102653016,
+     "round": 0,
+     "reps": 1,
+     "workerMs": 138,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 132,
+      "cpuMs": 104,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653036,
+     "round": 1,
+     "reps": 1,
+     "workerMs": 153,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 148,
+      "cpuMs": 122,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653042,
+     "round": 2,
+     "reps": 1,
+     "workerMs": 139,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 136,
+      "cpuMs": 109,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653058,
+     "round": 3,
+     "reps": 1,
+     "workerMs": 134,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 131,
+      "cpuMs": 106,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653070,
+     "round": 4,
+     "reps": 1,
+     "workerMs": 134,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 130,
+      "cpuMs": 104,
+      "outcome": "ok",
+      "via": "line"
+     }
+    }
+   ],
+   "isTimed": true,
+   "first": {
+    "seq": 1795982102653012,
+    "rows": 0,
+    "bytes": 0,
+    "rowsRead": 20002,
+    "rowsWritten": 0,
+    "check": 0,
+    "plan": [
+     "SEARCH t USING INDEX idx_S_T_written (typeName=?)",
+     "CORRELATED SCALAR SUBQUERY 1",
+     "  SEARCH n USING PRIMARY KEY (resourceId=? AND validFrom>?)",
+     "USE TEMP B-TREE FOR ORDER BY"
+    ],
+    "reps": 1,
+    "workerMs": 130,
+    "workerColo": "IAD"
+   },
+   "reps": 1
+  },
+  {
+   "id": "tombstones.none",
+   "arm": "through the tombstone index, a type with none deleted",
+   "op": {
+    "kind": "sql",
+    "sql": "SELECT t.resourceId, t.nodeId, t.validFrom, t.recordedClaims, t.value FROM S_T t INDEXED BY idx_S_T_tombstones WHERE t.typeName = ? AND t.deleted = 1 AND NOT EXISTS (SELECT 1 FROM S_T n WHERE n.resourceId = t.resourceId AND n.validFrom > t.validFrom) ORDER BY t.resourceId",
+    "params": [
+     "Contact"
+    ]
+   },
+   "timed": [
+    {
+     "seq": 1795982102653020,
+     "round": 0,
+     "reps": 3000,
+     "workerMs": 113,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 108,
+      "cpuMs": 81,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653032,
+     "round": 1,
+     "reps": 3000,
+     "workerMs": 114,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 111,
+      "cpuMs": 85,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653052,
+     "round": 2,
+     "reps": 3000,
+     "workerMs": 114,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 110,
+      "cpuMs": 84,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653066,
+     "round": 3,
+     "reps": 3000,
+     "workerMs": 118,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 114,
+      "cpuMs": 89,
+      "outcome": "ok",
+      "via": "line"
+     }
+    },
+    {
+     "seq": 1795982102653078,
+     "round": 4,
+     "reps": 3000,
+     "workerMs": 185,
+     "workerColo": "IAD",
+     "logs": {
+      "wallMs": 181,
+      "cpuMs": 155,
+      "outcome": "ok",
+      "via": "line"
+     }
+    }
+   ],
+   "isTimed": true,
+   "first": {
+    "seq": 1795982102653013,
+    "rows": 0,
+    "bytes": 0,
+    "rowsRead": 0,
+    "rowsWritten": 0,
+    "check": 0,
+    "plan": [
+     "SEARCH t USING INDEX idx_S_T_tombstones (typeName=?)",
+     "CORRELATED SCALAR SUBQUERY 1",
+     "  SEARCH n USING PRIMARY KEY (resourceId=? AND validFrom>?)"
+    ],
+    "reps": 1,
+    "workerMs": 30,
+    "workerColo": "IAD"
+   },
+   "reps": 3000
+  }
+ ],
+ "finishedAt": "2026-11-29T19:55:12.893Z",
+ "logsJoinedAt": "2026-11-29T19:56:22.804Z"
+}

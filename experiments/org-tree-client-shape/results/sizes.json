@@ -1,0 +1,548 @@
+{
+  "100": {
+    "counts": {
+      "nodes": 100,
+      "edges": 104,
+      "grants": 31
+    },
+    "initial": {
+      "T": {
+        "raw": 20550,
+        "deflate": 3972
+      },
+      "Q3": {
+        "raw": 107128,
+        "deflate": 13628
+      },
+      "Q1": {
+        "raw": 50547,
+        "deflate": 5238
+      }
+    },
+    "perChange": {
+      "createNode": {
+        "T": {
+          "raw": 20724,
+          "deflate": 4019
+        },
+        "Tdiff": {
+          "raw": 231,
+          "deflate": 146
+        },
+        "Q3": {
+          "raw": 1141,
+          "deflate": 425
+        },
+        "Q1": {
+          "raw": 645,
+          "deflate": 382
+        }
+      },
+      "relabelNode": {
+        "T": {
+          "raw": 20559,
+          "deflate": 3989
+        },
+        "Tdiff": {
+          "raw": 104,
+          "deflate": 94
+        },
+        "Q3": {
+          "raw": 354,
+          "deflate": 209
+        },
+        "Q1": {
+          "raw": 354,
+          "deflate": 208
+        }
+      },
+      "setPermission (new)": {
+        "T": {
+          "raw": 20662,
+          "deflate": 3978
+        },
+        "Tdiff": {
+          "raw": 155,
+          "deflate": 124
+        },
+        "Q3": {
+          "raw": 634,
+          "deflate": 379
+        },
+        "Q1": {
+          "raw": 384,
+          "deflate": 223
+        }
+      },
+      "setPermission (tier)": {
+        "T": {
+          "raw": 20549,
+          "deflate": 3974
+        },
+        "Tdiff": {
+          "raw": 140,
+          "deflate": 112
+        },
+        "Q3": {
+          "raw": 457,
+          "deflate": 273
+        },
+        "Q1": {
+          "raw": 499,
+          "deflate": 297
+        }
+      },
+      "revokePermission": {
+        "T": {
+          "raw": 20437,
+          "deflate": 3965
+        },
+        "Tdiff": {
+          "raw": 98,
+          "deflate": 92
+        },
+        "Q3": {
+          "raw": 218,
+          "deflate": 164
+        },
+        "Q1": {
+          "raw": 394,
+          "deflate": 233
+        }
+      },
+      "addEdge (second parent)": {
+        "T": {
+          "raw": 20628,
+          "deflate": 3976
+        },
+        "Tdiff": {
+          "raw": 114,
+          "deflate": 97
+        },
+        "Q3": {
+          "raw": 622,
+          "deflate": 375
+        },
+        "Q1": {
+          "raw": 417,
+          "deflate": 245
+        }
+      },
+      "reparentNode": {
+        "T": {
+          "raw": 20550,
+          "deflate": 3971
+        },
+        "Tdiff": {
+          "raw": 207,
+          "deflate": 137
+        },
+        "Q3": {
+          "raw": 678,
+          "deflate": 408
+        },
+        "Q1": {
+          "raw": 493,
+          "deflate": 293
+        }
+      },
+      "deleteNode": {
+        "T": {
+          "raw": 20549,
+          "deflate": 3977
+        },
+        "Tdiff": {
+          "raw": 92,
+          "deflate": 83
+        },
+        "Q3": {
+          "raw": 342,
+          "deflate": 198
+        },
+        "Q1": {
+          "raw": 342,
+          "deflate": 198
+        }
+      }
+    },
+    "buildMs": {
+      "T": 0.18545800000001122,
+      "Q3": 0.7006250000000023,
+      "Q1": 0.499416999999994
+    },
+    "applyMs": {
+      "createNode": 0.02095800000000736,
+      "relabelNode": 0.009084000000001424,
+      "setPermission (new)": 0.009084000000001424,
+      "setPermission (tier)": 0.010457999999999856,
+      "revokePermission": 0.01345800000001418,
+      "addEdge (second parent)": 0.010333000000002812,
+      "reparentNode": 0.008707999999984395,
+      "deleteNode": 0.0070419999999842275
+    }
+  },
+  "1000": {
+    "counts": {
+      "nodes": 1000,
+      "edges": 1052,
+      "grants": 380
+    },
+    "initial": {
+      "T": {
+        "raw": 215221,
+        "deflate": 66062
+      },
+      "Q3": {
+        "raw": 1111584,
+        "deflate": 186621
+      },
+      "Q1": {
+        "raw": 510663,
+        "deflate": 83343
+      }
+    },
+    "perChange": {
+      "createNode": {
+        "T": {
+          "raw": 215395,
+          "deflate": 66137
+        },
+        "Tdiff": {
+          "raw": 231,
+          "deflate": 145
+        },
+        "Q3": {
+          "raw": 1141,
+          "deflate": 426
+        },
+        "Q1": {
+          "raw": 645,
+          "deflate": 383
+        }
+      },
+      "relabelNode": {
+        "T": {
+          "raw": 215229,
+          "deflate": 66088
+        },
+        "Tdiff": {
+          "raw": 104,
+          "deflate": 96
+        },
+        "Q3": {
+          "raw": 469,
+          "deflate": 285
+        },
+        "Q1": {
+          "raw": 469,
+          "deflate": 285
+        }
+      },
+      "setPermission (new)": {
+        "T": {
+          "raw": 215333,
+          "deflate": 66101
+        },
+        "Tdiff": {
+          "raw": 155,
+          "deflate": 123
+        },
+        "Q3": {
+          "raw": 634,
+          "deflate": 379
+        },
+        "Q1": {
+          "raw": 499,
+          "deflate": 299
+        }
+      },
+      "setPermission (tier)": {
+        "T": {
+          "raw": 215220,
+          "deflate": 66063
+        },
+        "Tdiff": {
+          "raw": 140,
+          "deflate": 111
+        },
+        "Q3": {
+          "raw": 457,
+          "deflate": 274
+        },
+        "Q1": {
+          "raw": 499,
+          "deflate": 301
+        }
+      },
+      "revokePermission": {
+        "T": {
+          "raw": 215108,
+          "deflate": 66037
+        },
+        "Tdiff": {
+          "raw": 98,
+          "deflate": 92
+        },
+        "Q3": {
+          "raw": 218,
+          "deflate": 165
+        },
+        "Q1": {
+          "raw": 394,
+          "deflate": 233
+        }
+      },
+      "addEdge (second parent)": {
+        "T": {
+          "raw": 215299,
+          "deflate": 66101
+        },
+        "Tdiff": {
+          "raw": 114,
+          "deflate": 97
+        },
+        "Q3": {
+          "raw": 622,
+          "deflate": 375
+        },
+        "Q1": {
+          "raw": 532,
+          "deflate": 322
+        }
+      },
+      "reparentNode": {
+        "T": {
+          "raw": 215221,
+          "deflate": 66045
+        },
+        "Tdiff": {
+          "raw": 207,
+          "deflate": 136
+        },
+        "Q3": {
+          "raw": 678,
+          "deflate": 410
+        },
+        "Q1": {
+          "raw": 493,
+          "deflate": 296
+        }
+      },
+      "deleteNode": {
+        "T": {
+          "raw": 215220,
+          "deflate": 66070
+        },
+        "Tdiff": {
+          "raw": 92,
+          "deflate": 83
+        },
+        "Q3": {
+          "raw": 457,
+          "deflate": 273
+        },
+        "Q1": {
+          "raw": 457,
+          "deflate": 273
+        }
+      }
+    },
+    "buildMs": {
+      "T": 1.7671659999999747,
+      "Q3": 4.274042000000009,
+      "Q1": 2.336416999999983
+    },
+    "applyMs": {
+      "createNode": 0.004250000000013188,
+      "relabelNode": 0.008708000000012817,
+      "setPermission (new)": 0.007625000000018645,
+      "setPermission (tier)": 0.00983400000001211,
+      "revokePermission": 0.007208999999988919,
+      "addEdge (second parent)": 0.007916000000022905,
+      "reparentNode": 0.008874999999989086,
+      "deleteNode": 0.008457999999905041
+    }
+  },
+  "10000": {
+    "counts": {
+      "nodes": 10000,
+      "edges": 10429,
+      "grants": 3784
+    },
+    "initial": {
+      "T": {
+        "raw": 2162224,
+        "deflate": 757718
+      },
+      "Q3": {
+        "raw": 11083571,
+        "deflate": 2287805
+      },
+      "Q1": {
+        "raw": 5121895,
+        "deflate": 1055615
+      }
+    },
+    "perChange": {
+      "createNode": {
+        "T": {
+          "raw": 2162398,
+          "deflate": 757809
+        },
+        "Tdiff": {
+          "raw": 231,
+          "deflate": 146
+        },
+        "Q3": {
+          "raw": 1141,
+          "deflate": 423
+        },
+        "Q1": {
+          "raw": 645,
+          "deflate": 383
+        }
+      },
+      "relabelNode": {
+        "T": {
+          "raw": 2162231,
+          "deflate": 757748
+        },
+        "Tdiff": {
+          "raw": 104,
+          "deflate": 96
+        },
+        "Q3": {
+          "raw": 469,
+          "deflate": 286
+        },
+        "Q1": {
+          "raw": 469,
+          "deflate": 286
+        }
+      },
+      "setPermission (new)": {
+        "T": {
+          "raw": 2162336,
+          "deflate": 757761
+        },
+        "Tdiff": {
+          "raw": 155,
+          "deflate": 123
+        },
+        "Q3": {
+          "raw": 634,
+          "deflate": 379
+        },
+        "Q1": {
+          "raw": 499,
+          "deflate": 296
+        }
+      },
+      "setPermission (tier)": {
+        "T": {
+          "raw": 2162223,
+          "deflate": 757719
+        },
+        "Tdiff": {
+          "raw": 140,
+          "deflate": 111
+        },
+        "Q3": {
+          "raw": 457,
+          "deflate": 274
+        },
+        "Q1": {
+          "raw": 499,
+          "deflate": 301
+        }
+      },
+      "revokePermission": {
+        "T": {
+          "raw": 2162111,
+          "deflate": 757659
+        },
+        "Tdiff": {
+          "raw": 98,
+          "deflate": 92
+        },
+        "Q3": {
+          "raw": 218,
+          "deflate": 164
+        },
+        "Q1": {
+          "raw": 394,
+          "deflate": 232
+        }
+      },
+      "addEdge (second parent)": {
+        "T": {
+          "raw": 2162302,
+          "deflate": 757741
+        },
+        "Tdiff": {
+          "raw": 114,
+          "deflate": 97
+        },
+        "Q3": {
+          "raw": 622,
+          "deflate": 372
+        },
+        "Q1": {
+          "raw": 532,
+          "deflate": 322
+        }
+      },
+      "reparentNode": {
+        "T": {
+          "raw": 2162224,
+          "deflate": 757715
+        },
+        "Tdiff": {
+          "raw": 207,
+          "deflate": 137
+        },
+        "Q3": {
+          "raw": 678,
+          "deflate": 409
+        },
+        "Q1": {
+          "raw": 493,
+          "deflate": 296
+        }
+      },
+      "deleteNode": {
+        "T": {
+          "raw": 2162223,
+          "deflate": 757725
+        },
+        "Tdiff": {
+          "raw": 92,
+          "deflate": 83
+        },
+        "Q3": {
+          "raw": 457,
+          "deflate": 273
+        },
+        "Q1": {
+          "raw": 457,
+          "deflate": 273
+        }
+      }
+    },
+    "buildMs": {
+      "T": 19.762125000001106,
+      "Q3": 41.749541000001045,
+      "Q1": 26.043541999999434
+    },
+    "applyMs": {
+      "createNode": 0.002666000000317581,
+      "relabelNode": 0.006541999999171821,
+      "setPermission (new)": 0.009083000000828179,
+      "setPermission (tier)": 0.007458000000042375,
+      "revokePermission": 0.006707999997161096,
+      "addEdge (second parent)": 0.007834000000002561,
+      "reparentNode": 0.0071250000000873115,
+      "deleteNode": 0.005417000000306871
+    }
+  }
+}

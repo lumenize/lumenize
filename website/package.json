@@ -31,11 +31,9 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20251001.0",
     "@docusaurus/module-type-aliases": "^3.9.1",
     "@docusaurus/tsconfig": "^3.9.1",
     "@docusaurus/types": "^3.9.1",
-    "@lumenize/doc-testing": "file:../tooling/doc-testing",
     "@resvg/resvg-js": "^2.6.2",
     "docusaurus-plugin-typedoc": "^1.4.2",
     "tsx": "^4.20.5",
@@ -56,6 +54,6 @@
     ]
   },
   "engines": {
-    "node": ">=18.0"
+    "node": ">=24"
   }
 }

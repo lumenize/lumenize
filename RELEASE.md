@@ -20,11 +20,10 @@ npm run release:dry-run
 
 This will:
 1. Run all package tests (rpc, testing, utils)
-2. Run all doc-tests
-3. Build all packages
-4. Simulate version bump (shows what would happen)
-5. Simulate npm publish (no actual publish)
-6. Restore dev mode
+2. Build all packages
+3. Simulate version bump (shows what would happen)
+4. Simulate npm publish (no actual publish)
+5. Restore dev mode
 
 ### Full Release
 
@@ -37,14 +36,13 @@ npm run release
 This will:
 1. ✅ Check for clean git state (fails if uncommitted changes)
 2. 🧪 Run all package tests (blocks if any fail)
-3. 📝 Run all doc-tests (blocks if any fail)
-4. 🔨 Build all packages to `dist/`
-5. 📦 Update package.json to point to `dist/` (temporary)
-6. 🏷️  **Interactive**: Prompt for version bump type (patch/minor/major/custom)
-7. 📤 Publish to npm via Lerna
-8. 🔄 Restore package.json to point to `src/` (back to dev mode)
-9. 💾 Commit restored package.json files
-10. 🚀 Push changes to git
+3. 🔨 Build all packages to `dist/`
+4. 📦 Update package.json to point to `dist/` (temporary)
+5. 🏷️  **Interactive**: Prompt for version bump type (patch/minor/major/custom)
+6. 📤 Publish to npm via Lerna
+7. 🔄 Restore package.json to point to `src/` (back to dev mode)
+8. 💾 Commit restored package.json files
+9. 🚀 Push changes to git
 
 ## Version Bump Types
 
@@ -63,7 +61,6 @@ The following packages are published to npm:
 
 **Not published** (private or excluded):
 - `@lumenize/testing-outdated` - Deprecated package
-- `@lumenize/doc-testing` - Internal tooling
 - `@lumenize/check-examples` - Internal tooling
 - `@lumenize/website` - Documentation website
 
@@ -87,7 +84,6 @@ npm run deploy
 
 This:
 - Builds the Docusaurus site
-- Extracts doc-tests into `.mdx` files
 - Deploys to Cloudflare Assets via `wrangler deploy`
 
 **Note**: Website updates are independent of npm package releases.
@@ -117,13 +113,6 @@ To test a single package:
 
 ```bash
 cd packages/rpc
-npm run test
-```
-
-To test a single doc-test:
-
-```bash
-cd doc-test/rpc/quick-start
 npm run test
 ```
 

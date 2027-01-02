@@ -1,0 +1,81 @@
+@import "../base.css";
+
+/* The look of the platform host's pages: login, signup, Home, email addresses and logout. A finished
+ * app's own users meet these beside a look its user-developer chose, so they stay plain: a warm
+ * greyish beige, and buttons in the orange of our mark with nearly all of its color taken out. Each
+ * page is light or dark as the visitor's computer is set.
+ *
+ * Change color HERE, never in markup — `ui-theming.md`. `npm run audit:contrast` checks both themes. */
+@plugin "daisyui/theme" {
+  name: "nebula";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(97% 0.006 85);
+  --color-base-200: oklch(94% 0.008 85);
+  --color-base-300: oklch(89% 0.010 85);
+  --color-base-content: oklch(26% 0.012 85);
+  --color-primary: oklch(45% 0.042 58);
+  --color-primary-content: oklch(97% 0.006 85);
+  --color-secondary: oklch(88% 0.022 70);
+  --color-secondary-content: oklch(33% 0.030 58);
+  --color-accent: oklch(47% 0.070 55);
+  --color-accent-content: oklch(98% 0.006 85);
+  --color-neutral: oklch(33% 0.018 60);
+  --color-neutral-content: oklch(96% 0.006 85);
+  --color-info: oklch(46% 0.070 240);
+  --color-info-content: oklch(98% 0.010 240);
+  --color-success: oklch(45% 0.085 155);
+  --color-success-content: oklch(98% 0.010 155);
+  --color-warning: oklch(83% 0.110 80);
+  --color-warning-content: oklch(32% 0.060 60);
+  --color-error: oklch(49% 0.170 27);
+  --color-error-content: oklch(98% 0.010 27);
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.25rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "nebula-dark";
+  default: false;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: oklch(21% 0.007 70);
+  --color-base-200: oklch(26% 0.008 70);
+  --color-base-300: oklch(36% 0.010 70);
+  --color-base-content: oklch(92% 0.008 85);
+  --color-primary: oklch(79% 0.045 68);
+  --color-primary-content: oklch(24% 0.020 58);
+  --color-secondary: oklch(38% 0.022 65);
+  --color-secondary-content: oklch(93% 0.012 80);
+  --color-accent: oklch(79% 0.075 68);
+  --color-accent-content: oklch(24% 0.030 58);
+  --color-neutral: oklch(42% 0.018 65);
+  --color-neutral-content: oklch(97% 0.006 85);
+  --color-info: oklch(79% 0.075 235);
+  --color-info-content: oklch(24% 0.040 240);
+  --color-success: oklch(79% 0.100 155);
+  --color-success-content: oklch(24% 0.040 155);
+  --color-warning: oklch(83% 0.110 80);
+  --color-warning-content: oklch(28% 0.050 60);
+  --color-error: oklch(76% 0.120 25);
+  --color-error-content: oklch(24% 0.060 25);
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.25rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}

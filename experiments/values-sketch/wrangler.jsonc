@@ -1,0 +1,10 @@
+{
+  "name": "experiment-values-sketch",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "limits": { "cpu_ms": 120000 },
+  // Workers Logs is the capture: each invocation's record carries its cpuTimeMs, which the
+  // Worker's own clock cannot give (experiments/do-read-cache). KEY arrives by `--var` at deploy.
+  "observability": { "logs": { "enabled": true, "invocation_logs": true } }
+}

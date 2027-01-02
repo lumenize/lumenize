@@ -1,0 +1,1 @@
+{"arm":"none","rep":0,"startLife":"5f00846c-6aa9-4322-bef8-8ef63079a391","lives":0,"lifeChanged":false,"pings":0,"errors":0,"maxPingMs":null,"slowPings":[],"settled":null}

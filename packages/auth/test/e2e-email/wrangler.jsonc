@@ -1,7 +1,9 @@
 {
   "name": "auth-e2e-email-test",
+  // The test Cloudflare account. `wrangler` would otherwise use whichever one it remembers.
+  "account_id": "6c2517e636c90da5abf4e8d2a8eab42f",
   "main": "./test-harness.ts",
-  "compatibility_date": "2026-03-12",
+  "compatibility_date": "2026-10-01",
   "durable_objects": {
     "bindings": [
       {
@@ -28,12 +30,9 @@
       "remote": true
     }
   ],
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": ["LumenizeAuth"]
-    }
-  ],
+  "exports": {
+    "LumenizeAuth": { "type": "durable-object", "storage": "sqlite" }
+  },
   "ratelimits": [
     {
       "name": "LUMENIZE_AUTH_RATE_LIMITER",

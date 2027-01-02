@@ -1,2 +1,71 @@
-@import "tailwindcss";
-@plugin "daisyui";
+@import "./base.css";
+
+/* Studio's look, picked from mock-ups by Larry on 2026-12-28: practical and quiet. The app being
+ * built sits on white, and everything around it on a warm off-white. Thin lines part the regions.
+ * Orange marks only what is active and the main button.
+ *
+ * `secondary` is the pale orange behind a person's own posts and behind the control that is on.
+ *
+ * Change color HERE, never in markup — `ui-theming.md`. */
+@plugin "daisyui/theme" {
+  name: "studio";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(100% 0 0);
+  --color-base-200: oklch(97.1% 0.007 81);
+  --color-base-300: oklch(89.6% 0.019 83);
+  --color-base-content: oklch(25.1% 0.013 72);
+  --color-primary: oklch(80% 0.129 73);
+  --color-primary-content: oklch(22% 0.049 58);
+  --color-secondary: oklch(93.3% 0.050 80);
+  --color-secondary-content: oklch(46.5% 0.116 53);
+  --color-accent: oklch(46.5% 0.116 53);
+  --color-accent-content: oklch(100% 0 0);
+  --color-neutral: oklch(22% 0.049 58);
+  --color-neutral-content: oklch(97.1% 0.007 81);
+  --color-info: oklch(48% 0.09 240);
+  --color-info-content: oklch(98% 0.01 240);
+  --color-success: oklch(47% 0.1 155);
+  --color-success-content: oklch(98% 0.01 155);
+  --color-warning: oklch(82% 0.189 84.429);
+  --color-warning-content: oklch(41% 0.112 45.904);
+  --color-error: oklch(50% 0.180 25);
+  --color-error-content: oklch(98% 0.010 25);
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* Loaded in `index.html` from Google Fonts. The system font shows until it arrives. */
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Dense enough for a page of controls, and still easy to read in a long reply. */
+@layer base {
+  body {
+    font-size: 0.9375rem;
+    line-height: 1.55;
+  }
+}
+
+/* A dialog already stands out against the dimmed page, so it takes a line in place of a shadow. */
+@layer utilities {
+  .modal-box {
+    border: 1px solid var(--color-base-300);
+    box-shadow: none;
+  }
+
+  /* The orange is too pale to read as text on white. */
+  .btn-link {
+    color: var(--color-accent);
+  }
+}

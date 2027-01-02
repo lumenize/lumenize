@@ -24,7 +24,7 @@
  * log.debug('processing request', { url, method });
  * log.info('milestone reached', { step: 3 });
  * log.warn('retry limit reached', { retryCount: 5 });
- * log.error('unexpected failure', { error: e.message }); // ALWAYS outputs
+ * log.error('unexpected failure', { error: e }); // ALWAYS outputs; e's stack becomes `stack`
  * ```
  *
  * Configuration:
@@ -94,3 +94,7 @@ export type { DebugLogger, DebugLevel, DebugOptions, DebugLogOutput } from './ty
 // Test-only sink — not part of the documented public API. See ./sink.ts.
 export { setDebugSink, clearDebugSink } from './sink';
 export type { DebugSink } from './sink';
+
+// A listener added to console output, filtered by DEBUG — see ./listener.ts.
+export { setDebugListener } from './listener';
+export type { DebugListener } from './listener';

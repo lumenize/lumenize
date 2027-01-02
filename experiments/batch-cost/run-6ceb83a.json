@@ -1,0 +1,117 @@
+{
+  "commit": "6ceb83a",
+  "startedAt": "2026-12-18T09:42:28.580Z",
+  "target": "https://platform.lumenize-test.dev",
+  "galaxy": "kept-v3-0.app",
+  "commitToView": {
+    "fromSend": {
+      "n": 2940,
+      "median": 63,
+      "p95": 76,
+      "max": 136
+    },
+    "fromAnswer": {
+      "n": 2940,
+      "median": 0,
+      "p95": 1,
+      "max": 75
+    },
+    "missed": 0
+  },
+  "framesPerSecond": {
+    "transaction": 1
+  },
+  "window": {
+    "start": "2026-12-18T09:42:49.091Z",
+    "end": "2026-12-18T09:43:49.209Z"
+  },
+  "smallBesideLarge": {
+    "sameTick": {
+      "smallMs": 181,
+      "largeMs": 181
+    },
+    "whileLargeArrives": {
+      "smallMs": 142,
+      "largeMs": 165,
+      "smallAskedAfterMs": 23
+    }
+  },
+  "secondSave": {
+    "first": {
+      "n": 20,
+      "median": 61,
+      "p95": 66,
+      "max": 66
+    },
+    "second": {
+      "n": 20,
+      "median": 61,
+      "p95": 85,
+      "max": 85
+    }
+  },
+  "blip": {
+    "saveDuringBlip": {
+      "n": 10,
+      "median": 975,
+      "p95": 1297,
+      "max": 1297
+    },
+    "callsPerBlip": [
+      {
+        "transaction": 1
+      },
+      {
+        "transaction": 1
+      },
+      {
+        "transaction": 1
+      },
+      {
+        "transaction": 1
+      },
+      {
+        "transaction": 1
+      },
+      {
+        "transaction": 1
+      },
+      {
+        "transaction": 1
+      },
+      {
+        "transaction": 1
+      },
+      {
+        "transaction": 1
+      },
+      {
+        "transaction": 1
+      }
+    ]
+  },
+  "allDrop": {
+    "firstCallAnswered": {
+      "n": 0,
+      "median": null,
+      "p95": null,
+      "max": null
+    },
+    "firstCallMethods": {},
+    "tabs": 50
+  },
+  "hostLines": {
+    "eventsInWindow": 6258,
+    "perSecond": {
+      "lmz.mesh.lmzApi.dispatchEnvelope delivered in place": 49.07,
+      "nebula.Resources.query read checked": 49.07,
+      "lmz.mesh.lmzApi.fireResponse answered in place": 0.98,
+      "nebula.Resources.push push sent": 0.98,
+      "nebula.Resources.query query tested": 0.98,
+      "nebula.Resources.query queries selected": 0.98,
+      "lmz.mesh.ClientGateway.route frame": 0.98,
+      "lmz.mesh.ScopedMeshDO.passage entry": 0.98,
+      "lmz.mesh.ClientGateway.expireGracePeriod Grace period expired": 0.02
+    }
+  }
+}

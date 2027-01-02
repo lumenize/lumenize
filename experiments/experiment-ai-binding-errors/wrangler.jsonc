@@ -1,0 +1,8 @@
+{
+  "name": "experiment-ai-binding-errors",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "ai": { "binding": "AI" }
+  // PROBE_KEY is passed at deploy with --var, a random value nothing keeps. Without it every request answers 404.
+}

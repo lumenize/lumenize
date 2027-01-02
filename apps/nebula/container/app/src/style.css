@@ -1,2 +1,2 @@
-@import "tailwindcss";
-@plugin "daisyui";
+/* The app's look: its theme, its typefaces and any CSS of its own. The build loads Tailwind and
+   daisyUI ahead of this file, so nothing here needs to import them. */

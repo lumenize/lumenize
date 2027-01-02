@@ -1,0 +1,5503 @@
+{
+ "run": "2026-11-27T15-36-28-546Z",
+ "base": "https://experiment-org-tree-server-view.transformation.workers.dev",
+ "startedAt": "2026-11-27T15:36:28.547Z",
+ "config": {
+  "NS": [
+   10000
+  ],
+  "OBJECTS": 2,
+  "ROUNDS": 5,
+  "COLD": 5,
+  "TARGET_MS": 150
+ },
+ "objects": [
+  {
+   "instance": "2026-11-27T15-36-28-546Z-10000-0",
+   "n": 10000,
+   "object": 0,
+   "colo": "ORD",
+   "tree": {
+    "seq": 1795793788547001,
+    "nodes": 10000,
+    "edges": 10441,
+    "grants": 3708,
+    "workerMs": 3577,
+    "workerColo": "IAD"
+   },
+   "history": {
+    "seq": 1795793788547006,
+    "s3Rows": 54149,
+    "s1Rows": 40000,
+    "s3TreeVersions": 34149,
+    "s1TreeVersions": 20000,
+    "dbBytes": 84303872,
+    "workerMs": 3648,
+    "workerColo": "IAD"
+   },
+   "verify": {
+    "seq": 1795793788547007,
+    "rebuild/tables": true,
+    "rebuild/s3written": true,
+    "rebuild/s3cur": true,
+    "rebuild/s1written": true,
+    "rebuild/s1cur": true,
+    "perm/s3sql": true,
+    "perm/s1sql": true,
+    "perm/granted": 32,
+    "subtree/root": true,
+    "subtree/mid": true,
+    "rootSize": 9999,
+    "midSize": 69,
+    "workerMs": 1081,
+    "workerColo": "IAD"
+   },
+   "writes": {
+    "seq": 1795793788547332,
+    "tables": {
+     "createNode": 3,
+     "setPermission (new)": 2,
+     "setPermission (tier)": 1,
+     "relabelNode": 1,
+     "reparentNode": 3,
+     "revokePermission": 1
+    },
+    "S3": {
+     "createNode": 9,
+     "setPermission (new)": 4,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 11,
+     "revokePermission": 5
+    },
+    "S1": {
+     "createNode": 4,
+     "setPermission (new)": 5,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 5,
+     "revokePermission": 5
+    },
+    "workerMs": 393,
+    "workerColo": "IAD"
+   }
+  },
+  {
+   "instance": "2026-11-27T15-36-28-546Z-10000-1",
+   "n": 10000,
+   "object": 1,
+   "colo": "EWR",
+   "tree": {
+    "seq": 1795793788547334,
+    "nodes": 10000,
+    "edges": 10441,
+    "grants": 3708,
+    "workerMs": 3320,
+    "workerColo": "IAD"
+   },
+   "history": {
+    "seq": 1795793788547339,
+    "s3Rows": 54149,
+    "s1Rows": 40000,
+    "s3TreeVersions": 34149,
+    "s1TreeVersions": 20000,
+    "dbBytes": 84303872,
+    "workerMs": 3388,
+    "workerColo": "IAD"
+   },
+   "verify": {
+    "seq": 1795793788547340,
+    "rebuild/tables": true,
+    "rebuild/s3written": true,
+    "rebuild/s3cur": true,
+    "rebuild/s1written": true,
+    "rebuild/s1cur": true,
+    "perm/s3sql": true,
+    "perm/s1sql": true,
+    "perm/granted": 32,
+    "subtree/root": true,
+    "subtree/mid": true,
+    "rootSize": 9999,
+    "midSize": 69,
+    "workerMs": 1294,
+    "workerColo": "IAD"
+   },
+   "writes": {
+    "seq": 1795793788547665,
+    "tables": {
+     "createNode": 3,
+     "setPermission (new)": 2,
+     "setPermission (tier)": 1,
+     "relabelNode": 1,
+     "reparentNode": 3,
+     "revokePermission": 1
+    },
+    "S3": {
+     "createNode": 9,
+     "setPermission (new)": 4,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 11,
+     "revokePermission": 5
+    },
+    "S1": {
+     "createNode": 4,
+     "setPermission (new)": 5,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 5,
+     "revokePermission": 5
+    },
+    "workerMs": 257,
+    "workerColo": "IAD"
+   }
+  }
+ ],
+ "skipped": [],
+ "records": [
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "rebuild",
+   "arm": "tables",
+   "reps": 3,
+   "ping": {
+    "seq": 1795793788547078,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547079,
+    "workerMs": 141,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 29997,
+    "logs": {
+     "wallMs": 138,
+     "cpuMs": 109,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "rebuild",
+   "arm": "s3cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547081,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547082,
+    "workerMs": 162,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 159,
+     "cpuMs": 131,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "rebuild",
+   "arm": "s1written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547084,
+    "workerMs": 33,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547085,
+    "workerMs": 200,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 196,
+     "cpuMs": 167,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "perm",
+   "arm": "s3sql",
+   "reps": 835,
+   "ping": {
+    "seq": 1795793788547087,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547088,
+    "workerMs": 187,
+    "workerColo": "IAD",
+    "reps": 835,
+    "check": 418,
+    "logs": {
+     "wallMs": 182,
+     "cpuMs": 157,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "subtree",
+   "arm": "view-mid",
+   "reps": 22547,
+   "ping": {
+    "seq": 1795793788547090,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547091,
+    "workerMs": 194,
+    "workerColo": "IAD",
+    "reps": 22547,
+    "check": 1555743,
+    "logs": {
+     "wallMs": 192,
+     "cpuMs": 165,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "subtree",
+   "arm": "view-root",
+   "reps": 100,
+   "ping": {
+    "seq": 1795793788547093,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547094,
+    "workerMs": 187,
+    "workerColo": "IAD",
+    "reps": 100,
+    "check": 999900,
+    "logs": {
+     "wallMs": 178,
+     "cpuMs": 154,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "perm",
+   "arm": "view",
+   "reps": 117378,
+   "ping": {
+    "seq": 1795793788547096,
+    "workerMs": 33,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547097,
+    "workerMs": 124,
+    "workerColo": "IAD",
+    "reps": 117378,
+    "check": 58689,
+    "logs": {
+     "wallMs": 118,
+     "cpuMs": 94,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "subtree",
+   "arm": "s3sql-mid",
+   "reps": 800,
+   "ping": {
+    "seq": 1795793788547099,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547100,
+    "workerMs": 146,
+    "workerColo": "IAD",
+    "reps": 800,
+    "check": 55200,
+    "logs": {
+     "wallMs": 138,
+     "cpuMs": 114,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "subtree",
+   "arm": "s3sql-root",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547102,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547103,
+    "workerMs": 131,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 128,
+     "cpuMs": 103,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "perm",
+   "arm": "s1sql",
+   "reps": 925,
+   "ping": {
+    "seq": 1795793788547105,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547106,
+    "workerMs": 164,
+    "workerColo": "IAD",
+    "reps": 925,
+    "check": 463,
+    "logs": {
+     "wallMs": 162,
+     "cpuMs": 133,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "rebuild",
+   "arm": "s3written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547108,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547109,
+    "workerMs": 338,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 334,
+     "cpuMs": 305,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "rebuild",
+   "arm": "s1cur",
+   "reps": 2,
+   "ping": {
+    "seq": 1795793788547111,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547112,
+    "workerMs": 156,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 19998,
+    "logs": {
+     "wallMs": 153,
+     "cpuMs": 124,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "subtree",
+   "arm": "s3sql-mid",
+   "reps": 800,
+   "ping": {
+    "seq": 1795793788547114,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547115,
+    "workerMs": 160,
+    "workerColo": "IAD",
+    "reps": 800,
+    "check": 55200,
+    "logs": {
+     "wallMs": 156,
+     "cpuMs": 132,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "subtree",
+   "arm": "s3sql-root",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547117,
+    "workerMs": 31,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547118,
+    "workerMs": 134,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 131,
+     "cpuMs": 106,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "rebuild",
+   "arm": "s1written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547120,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547121,
+    "workerMs": 186,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 182,
+     "cpuMs": 157,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "perm",
+   "arm": "s1sql",
+   "reps": 925,
+   "ping": {
+    "seq": 1795793788547123,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547124,
+    "workerMs": 176,
+    "workerColo": "IAD",
+    "reps": 925,
+    "check": 463,
+    "logs": {
+     "wallMs": 172,
+     "cpuMs": 147,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "rebuild",
+   "arm": "tables",
+   "reps": 3,
+   "ping": {
+    "seq": 1795793788547126,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547127,
+    "workerMs": 149,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 29997,
+    "logs": {
+     "wallMs": 146,
+     "cpuMs": 116,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "rebuild",
+   "arm": "s3cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547129,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547130,
+    "workerMs": 164,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 159,
+     "cpuMs": 133,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "subtree",
+   "arm": "view-mid",
+   "reps": 22547,
+   "ping": {
+    "seq": 1795793788547132,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547133,
+    "workerMs": 139,
+    "workerColo": "IAD",
+    "reps": 22547,
+    "check": 1555743,
+    "logs": {
+     "wallMs": 136,
+     "cpuMs": 110,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "perm",
+   "arm": "s3sql",
+   "reps": 835,
+   "ping": {
+    "seq": 1795793788547135,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547136,
+    "workerMs": 187,
+    "workerColo": "IAD",
+    "reps": 835,
+    "check": 418,
+    "logs": {
+     "wallMs": 183,
+     "cpuMs": 159,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "rebuild",
+   "arm": "s1cur",
+   "reps": 2,
+   "ping": {
+    "seq": 1795793788547138,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 32,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547139,
+    "workerMs": 174,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 19998,
+    "logs": {
+     "wallMs": 171,
+     "cpuMs": 142,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "rebuild",
+   "arm": "s3written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547141,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547142,
+    "workerMs": 269,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 266,
+     "cpuMs": 235,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "perm",
+   "arm": "view",
+   "reps": 117378,
+   "ping": {
+    "seq": 1795793788547144,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547145,
+    "workerMs": 84,
+    "workerColo": "IAD",
+    "reps": 117378,
+    "check": 58689,
+    "logs": {
+     "wallMs": 80,
+     "cpuMs": 56,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "subtree",
+   "arm": "view-root",
+   "reps": 100,
+   "ping": {
+    "seq": 1795793788547147,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547148,
+    "workerMs": 141,
+    "workerColo": "IAD",
+    "reps": 100,
+    "check": 999900,
+    "logs": {
+     "wallMs": 139,
+     "cpuMs": 112,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "rebuild",
+   "arm": "s3cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547150,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547151,
+    "workerMs": 220,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 212,
+     "cpuMs": 181,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "rebuild",
+   "arm": "s1cur",
+   "reps": 2,
+   "ping": {
+    "seq": 1795793788547153,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547154,
+    "workerMs": 168,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 19998,
+    "logs": {
+     "wallMs": 166,
+     "cpuMs": 142,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "subtree",
+   "arm": "s3sql-root",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547156,
+    "workerMs": 26,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547157,
+    "workerMs": 163,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 159,
+     "cpuMs": 133,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "perm",
+   "arm": "s1sql",
+   "reps": 925,
+   "ping": {
+    "seq": 1795793788547159,
+    "workerMs": 34,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547160,
+    "workerMs": 167,
+    "workerColo": "IAD",
+    "reps": 925,
+    "check": 463,
+    "logs": {
+     "wallMs": 164,
+     "cpuMs": 138,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "subtree",
+   "arm": "view-root",
+   "reps": 100,
+   "ping": {
+    "seq": 1795793788547162,
+    "workerMs": 31,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547163,
+    "workerMs": 146,
+    "workerColo": "IAD",
+    "reps": 100,
+    "check": 999900,
+    "logs": {
+     "wallMs": 143,
+     "cpuMs": 118,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "rebuild",
+   "arm": "s1written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547165,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547166,
+    "workerMs": 197,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 190,
+     "cpuMs": 164,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "subtree",
+   "arm": "s3sql-mid",
+   "reps": 800,
+   "ping": {
+    "seq": 1795793788547168,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547169,
+    "workerMs": 150,
+    "workerColo": "IAD",
+    "reps": 800,
+    "check": 55200,
+    "logs": {
+     "wallMs": 147,
+     "cpuMs": 124,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "perm",
+   "arm": "view",
+   "reps": 117378,
+   "ping": {
+    "seq": 1795793788547171,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547172,
+    "workerMs": 98,
+    "workerColo": "IAD",
+    "reps": 117378,
+    "check": 58689,
+    "logs": {
+     "wallMs": 96,
+     "cpuMs": 70,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "rebuild",
+   "arm": "tables",
+   "reps": 3,
+   "ping": {
+    "seq": 1795793788547174,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547175,
+    "workerMs": 171,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 29997,
+    "logs": {
+     "wallMs": 169,
+     "cpuMs": 138,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "rebuild",
+   "arm": "s3written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547177,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547178,
+    "workerMs": 291,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 288,
+     "cpuMs": 262,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "subtree",
+   "arm": "view-mid",
+   "reps": 22547,
+   "ping": {
+    "seq": 1795793788547180,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547181,
+    "workerMs": 148,
+    "workerColo": "IAD",
+    "reps": 22547,
+    "check": 1555743,
+    "logs": {
+     "wallMs": 146,
+     "cpuMs": 121,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "perm",
+   "arm": "s3sql",
+   "reps": 835,
+   "ping": {
+    "seq": 1795793788547183,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547184,
+    "workerMs": 181,
+    "workerColo": "IAD",
+    "reps": 835,
+    "check": 418,
+    "logs": {
+     "wallMs": 177,
+     "cpuMs": 153,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "rebuild",
+   "arm": "s3written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547186,
+    "workerMs": 34,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 28,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547187,
+    "workerMs": 276,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 273,
+     "cpuMs": 247,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "perm",
+   "arm": "view",
+   "reps": 117378,
+   "ping": {
+    "seq": 1795793788547189,
+    "workerMs": 37,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547190,
+    "workerMs": 85,
+    "workerColo": "IAD",
+    "reps": 117378,
+    "check": 58689,
+    "logs": {
+     "wallMs": 83,
+     "cpuMs": 56,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "subtree",
+   "arm": "s3sql-mid",
+   "reps": 800,
+   "ping": {
+    "seq": 1795793788547192,
+    "workerMs": 31,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547193,
+    "workerMs": 141,
+    "workerColo": "IAD",
+    "reps": 800,
+    "check": 55200,
+    "logs": {
+     "wallMs": 138,
+     "cpuMs": 113,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "rebuild",
+   "arm": "s1written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547195,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547196,
+    "workerMs": 184,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 181,
+     "cpuMs": 150,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "subtree",
+   "arm": "view-mid",
+   "reps": 22547,
+   "ping": {
+    "seq": 1795793788547198,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547199,
+    "workerMs": 137,
+    "workerColo": "IAD",
+    "reps": 22547,
+    "check": 1555743,
+    "logs": {
+     "wallMs": 133,
+     "cpuMs": 107,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "rebuild",
+   "arm": "s1cur",
+   "reps": 2,
+   "ping": {
+    "seq": 1795793788547201,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547202,
+    "workerMs": 197,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 19998,
+    "logs": {
+     "wallMs": 194,
+     "cpuMs": 163,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "perm",
+   "arm": "s1sql",
+   "reps": 925,
+   "ping": {
+    "seq": 1795793788547204,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547205,
+    "workerMs": 143,
+    "workerColo": "IAD",
+    "reps": 925,
+    "check": 463,
+    "logs": {
+     "wallMs": 141,
+     "cpuMs": 113,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "rebuild",
+   "arm": "s3cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547207,
+    "workerMs": 26,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547208,
+    "workerMs": 169,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 164,
+     "cpuMs": 134,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "rebuild",
+   "arm": "tables",
+   "reps": 3,
+   "ping": {
+    "seq": 1795793788547210,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547211,
+    "workerMs": 145,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 29997,
+    "logs": {
+     "wallMs": 142,
+     "cpuMs": 112,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "subtree",
+   "arm": "s3sql-root",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547213,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547214,
+    "workerMs": 171,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 167,
+     "cpuMs": 141,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "perm",
+   "arm": "s3sql",
+   "reps": 835,
+   "ping": {
+    "seq": 1795793788547216,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547217,
+    "workerMs": 177,
+    "workerColo": "IAD",
+    "reps": 835,
+    "check": 418,
+    "logs": {
+     "wallMs": 175,
+     "cpuMs": 151,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "subtree",
+   "arm": "view-root",
+   "reps": 100,
+   "ping": {
+    "seq": 1795793788547219,
+    "workerMs": 32,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 29,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547220,
+    "workerMs": 163,
+    "workerColo": "IAD",
+    "reps": 100,
+    "check": 999900,
+    "logs": {
+     "wallMs": 160,
+     "cpuMs": 132,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "rebuild",
+   "arm": "s3cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547222,
+    "workerMs": 35,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547223,
+    "workerMs": 167,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 168,
+     "cpuMs": 136,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "perm",
+   "arm": "s3sql",
+   "reps": 835,
+   "ping": {
+    "seq": 1795793788547225,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547226,
+    "workerMs": 195,
+    "workerColo": "IAD",
+    "reps": 835,
+    "check": 418,
+    "logs": {
+     "wallMs": 192,
+     "cpuMs": 167,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "subtree",
+   "arm": "view-mid",
+   "reps": 22547,
+   "ping": {
+    "seq": 1795793788547228,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547229,
+    "workerMs": 123,
+    "workerColo": "IAD",
+    "reps": 22547,
+    "check": 1555743,
+    "logs": {
+     "wallMs": 120,
+     "cpuMs": 93,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "subtree",
+   "arm": "view-root",
+   "reps": 100,
+   "ping": {
+    "seq": 1795793788547231,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547232,
+    "workerMs": 140,
+    "workerColo": "IAD",
+    "reps": 100,
+    "check": 999900,
+    "logs": {
+     "wallMs": 136,
+     "cpuMs": 110,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "perm",
+   "arm": "s1sql",
+   "reps": 925,
+   "ping": {
+    "seq": 1795793788547234,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547235,
+    "workerMs": 143,
+    "workerColo": "IAD",
+    "reps": 925,
+    "check": 463,
+    "logs": {
+     "wallMs": 140,
+     "cpuMs": 116,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "rebuild",
+   "arm": "s1written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547237,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 30,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547238,
+    "workerMs": 198,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 196,
+     "cpuMs": 165,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "rebuild",
+   "arm": "tables",
+   "reps": 3,
+   "ping": {
+    "seq": 1795793788547240,
+    "workerMs": 35,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547241,
+    "workerMs": 149,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 29997,
+    "logs": {
+     "wallMs": 146,
+     "cpuMs": 117,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "subtree",
+   "arm": "s3sql-root",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547243,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547244,
+    "workerMs": 131,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 126,
+     "cpuMs": 96,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "perm",
+   "arm": "view",
+   "reps": 117378,
+   "ping": {
+    "seq": 1795793788547246,
+    "workerMs": 31,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547247,
+    "workerMs": 104,
+    "workerColo": "IAD",
+    "reps": 117378,
+    "check": 58689,
+    "logs": {
+     "wallMs": 101,
+     "cpuMs": 76,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "rebuild",
+   "arm": "s1cur",
+   "reps": 2,
+   "ping": {
+    "seq": 1795793788547249,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547250,
+    "workerMs": 252,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 19998,
+    "logs": {
+     "wallMs": 247,
+     "cpuMs": 210,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "subtree",
+   "arm": "s3sql-mid",
+   "reps": 800,
+   "ping": {
+    "seq": 1795793788547252,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547253,
+    "workerMs": 145,
+    "workerColo": "IAD",
+    "reps": 800,
+    "check": 55200,
+    "logs": {
+     "wallMs": 141,
+     "cpuMs": 117,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "rebuild",
+   "arm": "s3written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547255,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547256,
+    "workerMs": 304,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 301,
+     "cpuMs": 271,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "rebuild",
+   "arm": "s3written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547411,
+    "workerMs": 20,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547412,
+    "workerMs": 302,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 295,
+     "cpuMs": 282,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "subtree",
+   "arm": "s3sql-mid",
+   "reps": 853,
+   "ping": {
+    "seq": 1795793788547414,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547415,
+    "workerMs": 144,
+    "workerColo": "IAD",
+    "reps": 853,
+    "check": 58857,
+    "logs": {
+     "wallMs": 139,
+     "cpuMs": 127,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "subtree",
+   "arm": "view-mid",
+   "reps": 37521,
+   "ping": {
+    "seq": 1795793788547417,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547418,
+    "workerMs": 140,
+    "workerColo": "IAD",
+    "reps": 37521,
+    "check": 2588949,
+    "logs": {
+     "wallMs": 135,
+     "cpuMs": 126,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "perm",
+   "arm": "s1sql",
+   "reps": 1024,
+   "ping": {
+    "seq": 1795793788547420,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547421,
+    "workerMs": 167,
+    "workerColo": "IAD",
+    "reps": 1024,
+    "check": 512,
+    "logs": {
+     "wallMs": 170,
+     "cpuMs": 152,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "perm",
+   "arm": "view",
+   "reps": 267494,
+   "ping": {
+    "seq": 1795793788547423,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547424,
+    "workerMs": 159,
+    "workerColo": "IAD",
+    "reps": 267494,
+    "check": 133747,
+    "logs": {
+     "wallMs": 155,
+     "cpuMs": 144,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "perm",
+   "arm": "s3sql",
+   "reps": 651,
+   "ping": {
+    "seq": 1795793788547426,
+    "workerMs": 16,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547427,
+    "workerMs": 149,
+    "workerColo": "IAD",
+    "reps": 651,
+    "check": 326,
+    "logs": {
+     "wallMs": 151,
+     "cpuMs": 126,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "subtree",
+   "arm": "view-root",
+   "reps": 105,
+   "ping": {
+    "seq": 1795793788547429,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547430,
+    "workerMs": 189,
+    "workerColo": "IAD",
+    "reps": 105,
+    "check": 1049895,
+    "logs": {
+     "wallMs": 185,
+     "cpuMs": 175,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "rebuild",
+   "arm": "tables",
+   "reps": 3,
+   "ping": {
+    "seq": 1795793788547432,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547433,
+    "workerMs": 132,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 29997,
+    "logs": {
+     "wallMs": 127,
+     "cpuMs": 112,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "subtree",
+   "arm": "s3sql-root",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547435,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547436,
+    "workerMs": 116,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 111,
+     "cpuMs": 103,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "rebuild",
+   "arm": "s3cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547438,
+    "workerMs": 16,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547439,
+    "workerMs": 212,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 207,
+     "cpuMs": 191,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "rebuild",
+   "arm": "s1cur",
+   "reps": 2,
+   "ping": {
+    "seq": 1795793788547441,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547442,
+    "workerMs": 216,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 19998,
+    "logs": {
+     "wallMs": 212,
+     "cpuMs": 197,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "rebuild",
+   "arm": "s1written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547444,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547445,
+    "workerMs": 184,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 181,
+     "cpuMs": 160,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "perm",
+   "arm": "s1sql",
+   "reps": 1024,
+   "ping": {
+    "seq": 1795793788547447,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547448,
+    "workerMs": 165,
+    "workerColo": "IAD",
+    "reps": 1024,
+    "check": 512,
+    "logs": {
+     "wallMs": 173,
+     "cpuMs": 148,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "perm",
+   "arm": "view",
+   "reps": 267494,
+   "ping": {
+    "seq": 1795793788547450,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547451,
+    "workerMs": 222,
+    "workerColo": "IAD",
+    "reps": 267494,
+    "check": 133747,
+    "logs": {
+     "wallMs": 218,
+     "cpuMs": 205,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "subtree",
+   "arm": "view-root",
+   "reps": 105,
+   "ping": {
+    "seq": 1795793788547453,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 12,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547454,
+    "workerMs": 269,
+    "workerColo": "IAD",
+    "reps": 105,
+    "check": 1049895,
+    "logs": {
+     "wallMs": 266,
+     "cpuMs": 254,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "rebuild",
+   "arm": "s3written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547456,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547457,
+    "workerMs": 276,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 272,
+     "cpuMs": 257,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "rebuild",
+   "arm": "s1written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547459,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547460,
+    "workerMs": 189,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 183,
+     "cpuMs": 171,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "subtree",
+   "arm": "s3sql-root",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547462,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547463,
+    "workerMs": 128,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 124,
+     "cpuMs": 112,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "rebuild",
+   "arm": "s3cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547465,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547466,
+    "workerMs": 165,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 160,
+     "cpuMs": 147,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "subtree",
+   "arm": "view-mid",
+   "reps": 37521,
+   "ping": {
+    "seq": 1795793788547468,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547469,
+    "workerMs": 166,
+    "workerColo": "IAD",
+    "reps": 37521,
+    "check": 2588949,
+    "logs": {
+     "wallMs": 159,
+     "cpuMs": 147,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "subtree",
+   "arm": "s3sql-mid",
+   "reps": 853,
+   "ping": {
+    "seq": 1795793788547471,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547472,
+    "workerMs": 167,
+    "workerColo": "IAD",
+    "reps": 853,
+    "check": 58857,
+    "logs": {
+     "wallMs": 162,
+     "cpuMs": 145,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "rebuild",
+   "arm": "s1cur",
+   "reps": 2,
+   "ping": {
+    "seq": 1795793788547474,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547475,
+    "workerMs": 173,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 19998,
+    "logs": {
+     "wallMs": 168,
+     "cpuMs": 147,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "rebuild",
+   "arm": "tables",
+   "reps": 3,
+   "ping": {
+    "seq": 1795793788547477,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547478,
+    "workerMs": 142,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 29997,
+    "logs": {
+     "wallMs": 138,
+     "cpuMs": 127,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "perm",
+   "arm": "s3sql",
+   "reps": 651,
+   "ping": {
+    "seq": 1795793788547480,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547481,
+    "workerMs": 194,
+    "workerColo": "IAD",
+    "reps": 651,
+    "check": 326,
+    "logs": {
+     "wallMs": 195,
+     "cpuMs": 172,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "subtree",
+   "arm": "view-mid",
+   "reps": 37521,
+   "ping": {
+    "seq": 1795793788547483,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547484,
+    "workerMs": 153,
+    "workerColo": "IAD",
+    "reps": 37521,
+    "check": 2588949,
+    "logs": {
+     "wallMs": 150,
+     "cpuMs": 140,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "rebuild",
+   "arm": "s1written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547486,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547487,
+    "workerMs": 192,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 188,
+     "cpuMs": 173,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "rebuild",
+   "arm": "s3written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547489,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547490,
+    "workerMs": 272,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 270,
+     "cpuMs": 256,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "perm",
+   "arm": "s1sql",
+   "reps": 1024,
+   "ping": {
+    "seq": 1795793788547492,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547493,
+    "workerMs": 191,
+    "workerColo": "IAD",
+    "reps": 1024,
+    "check": 512,
+    "logs": {
+     "wallMs": 202,
+     "cpuMs": 174,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "perm",
+   "arm": "view",
+   "reps": 267494,
+   "ping": {
+    "seq": 1795793788547495,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547496,
+    "workerMs": 154,
+    "workerColo": "IAD",
+    "reps": 267494,
+    "check": 133747,
+    "logs": {
+     "wallMs": 150,
+     "cpuMs": 140,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "subtree",
+   "arm": "s3sql-root",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547498,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547499,
+    "workerMs": 140,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 132,
+     "cpuMs": 122,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "subtree",
+   "arm": "view-root",
+   "reps": 105,
+   "ping": {
+    "seq": 1795793788547501,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547502,
+    "workerMs": 132,
+    "workerColo": "IAD",
+    "reps": 105,
+    "check": 1049895,
+    "logs": {
+     "wallMs": 128,
+     "cpuMs": 118,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "rebuild",
+   "arm": "tables",
+   "reps": 3,
+   "ping": {
+    "seq": 1795793788547504,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547505,
+    "workerMs": 147,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 29997,
+    "logs": {
+     "wallMs": 142,
+     "cpuMs": 121,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "rebuild",
+   "arm": "s1cur",
+   "reps": 2,
+   "ping": {
+    "seq": 1795793788547507,
+    "workerMs": 16,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 13,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547508,
+    "workerMs": 192,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 19998,
+    "logs": {
+     "wallMs": 189,
+     "cpuMs": 178,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "subtree",
+   "arm": "s3sql-mid",
+   "reps": 853,
+   "ping": {
+    "seq": 1795793788547510,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547511,
+    "workerMs": 213,
+    "workerColo": "IAD",
+    "reps": 853,
+    "check": 58857,
+    "logs": {
+     "wallMs": 209,
+     "cpuMs": 197,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "perm",
+   "arm": "s3sql",
+   "reps": 651,
+   "ping": {
+    "seq": 1795793788547513,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547514,
+    "workerMs": 134,
+    "workerColo": "IAD",
+    "reps": 651,
+    "check": 326,
+    "logs": {
+     "wallMs": 137,
+     "cpuMs": 118,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "rebuild",
+   "arm": "s3cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547516,
+    "workerMs": 16,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547517,
+    "workerMs": 159,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 158,
+     "cpuMs": 138,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "subtree",
+   "arm": "s3sql-root",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547519,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547520,
+    "workerMs": 130,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 125,
+     "cpuMs": 110,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "rebuild",
+   "arm": "s3written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547522,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547523,
+    "workerMs": 268,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 263,
+     "cpuMs": 251,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "rebuild",
+   "arm": "tables",
+   "reps": 3,
+   "ping": {
+    "seq": 1795793788547525,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547526,
+    "workerMs": 255,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 29997,
+    "logs": {
+     "wallMs": 248,
+     "cpuMs": 229,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "rebuild",
+   "arm": "s1written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547528,
+    "workerMs": 18,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547529,
+    "workerMs": 187,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 179,
+     "cpuMs": 167,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "subtree",
+   "arm": "view-root",
+   "reps": 105,
+   "ping": {
+    "seq": 1795793788547531,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547532,
+    "workerMs": 137,
+    "workerColo": "IAD",
+    "reps": 105,
+    "check": 1049895,
+    "logs": {
+     "wallMs": 131,
+     "cpuMs": 122,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "perm",
+   "arm": "s3sql",
+   "reps": 651,
+   "ping": {
+    "seq": 1795793788547534,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 13,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547535,
+    "workerMs": 162,
+    "workerColo": "IAD",
+    "reps": 651,
+    "check": 326,
+    "logs": {
+     "wallMs": 165,
+     "cpuMs": 148,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "subtree",
+   "arm": "view-mid",
+   "reps": 37521,
+   "ping": {
+    "seq": 1795793788547537,
+    "workerMs": 19,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 12,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547538,
+    "workerMs": 185,
+    "workerColo": "IAD",
+    "reps": 37521,
+    "check": 2588949,
+    "logs": {
+     "wallMs": 181,
+     "cpuMs": 170,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "perm",
+   "arm": "s1sql",
+   "reps": 1024,
+   "ping": {
+    "seq": 1795793788547540,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547541,
+    "workerMs": 163,
+    "workerColo": "IAD",
+    "reps": 1024,
+    "check": 512,
+    "logs": {
+     "wallMs": 167,
+     "cpuMs": 148,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "rebuild",
+   "arm": "s1cur",
+   "reps": 2,
+   "ping": {
+    "seq": 1795793788547543,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 17,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547544,
+    "workerMs": 189,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 19998,
+    "logs": {
+     "wallMs": 183,
+     "cpuMs": 166,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "perm",
+   "arm": "view",
+   "reps": 267494,
+   "ping": {
+    "seq": 1795793788547546,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547547,
+    "workerMs": 231,
+    "workerColo": "IAD",
+    "reps": 267494,
+    "check": 133747,
+    "logs": {
+     "wallMs": 226,
+     "cpuMs": 213,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "subtree",
+   "arm": "s3sql-mid",
+   "reps": 853,
+   "ping": {
+    "seq": 1795793788547549,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 12,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547550,
+    "workerMs": 151,
+    "workerColo": "IAD",
+    "reps": 853,
+    "check": 58857,
+    "logs": {
+     "wallMs": 147,
+     "cpuMs": 136,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "rebuild",
+   "arm": "s3cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547552,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547553,
+    "workerMs": 153,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 149,
+     "cpuMs": 136,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "subtree",
+   "arm": "view-mid",
+   "reps": 37521,
+   "ping": {
+    "seq": 1795793788547555,
+    "workerMs": 19,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547556,
+    "workerMs": 242,
+    "workerColo": "IAD",
+    "reps": 37521,
+    "check": 2588949,
+    "logs": {
+     "wallMs": 243,
+     "cpuMs": 224,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "perm",
+   "arm": "view",
+   "reps": 267494,
+   "ping": {
+    "seq": 1795793788547558,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547559,
+    "workerMs": 142,
+    "workerColo": "IAD",
+    "reps": 267494,
+    "check": 133747,
+    "logs": {
+     "wallMs": 139,
+     "cpuMs": 130,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "perm",
+   "arm": "s3sql",
+   "reps": 651,
+   "ping": {
+    "seq": 1795793788547561,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547562,
+    "workerMs": 193,
+    "workerColo": "IAD",
+    "reps": 651,
+    "check": 326,
+    "logs": {
+     "wallMs": 198,
+     "cpuMs": 179,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "subtree",
+   "arm": "view-root",
+   "reps": 105,
+   "ping": {
+    "seq": 1795793788547564,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 12,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547565,
+    "workerMs": 277,
+    "workerColo": "IAD",
+    "reps": 105,
+    "check": 1049895,
+    "logs": {
+     "wallMs": 274,
+     "cpuMs": 264,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "rebuild",
+   "arm": "s3written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547567,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547568,
+    "workerMs": 310,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 305,
+     "cpuMs": 290,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "subtree",
+   "arm": "s3sql-root",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547570,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547571,
+    "workerMs": 179,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 171,
+     "cpuMs": 161,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "rebuild",
+   "arm": "s3cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547573,
+    "workerMs": 16,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547574,
+    "workerMs": 222,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 218,
+     "cpuMs": 201,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "rebuild",
+   "arm": "s1written",
+   "reps": 1,
+   "ping": {
+    "seq": 1795793788547576,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547577,
+    "workerMs": 190,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 186,
+     "cpuMs": 172,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "subtree",
+   "arm": "s3sql-mid",
+   "reps": 853,
+   "ping": {
+    "seq": 1795793788547579,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547580,
+    "workerMs": 219,
+    "workerColo": "IAD",
+    "reps": 853,
+    "check": 58857,
+    "logs": {
+     "wallMs": 214,
+     "cpuMs": 202,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "perm",
+   "arm": "s1sql",
+   "reps": 1024,
+   "ping": {
+    "seq": 1795793788547582,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547583,
+    "workerMs": 190,
+    "workerColo": "IAD",
+    "reps": 1024,
+    "check": 512,
+    "logs": {
+     "wallMs": 192,
+     "cpuMs": 171,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "rebuild",
+   "arm": "tables",
+   "reps": 3,
+   "ping": {
+    "seq": 1795793788547585,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547586,
+    "workerMs": 144,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 29997,
+    "logs": {
+     "wallMs": 140,
+     "cpuMs": 118,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "rebuild",
+   "arm": "s1cur",
+   "reps": 2,
+   "ping": {
+    "seq": 1795793788547588,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 15,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795793788547589,
+    "workerMs": 162,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 19998,
+    "logs": {
+     "wallMs": 157,
+     "cpuMs": 139,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  }
+ ],
+ "cold": [
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 0,
+   "arm": "s3written",
+   "run": {
+    "seq": 1795793788547258,
+    "workerMs": 340,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 337,
+     "cpuMs": 240,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547259,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 0,
+   "arm": "s1written",
+   "run": {
+    "seq": 1795793788547261,
+    "workerMs": 273,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 267,
+     "cpuMs": 167,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547262,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 0,
+   "arm": "s3cur",
+   "run": {
+    "seq": 1795793788547264,
+    "workerMs": 253,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 251,
+     "cpuMs": 137,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547265,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 0,
+   "arm": "tables",
+   "run": {
+    "seq": 1795793788547267,
+    "workerMs": 152,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 147,
+     "cpuMs": 50,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547268,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 0,
+   "arm": "s1cur",
+   "run": {
+    "seq": 1795793788547270,
+    "workerMs": 172,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 169,
+     "cpuMs": 68,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547271,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 1,
+   "arm": "s3written",
+   "run": {
+    "seq": 1795793788547273,
+    "workerMs": 379,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 373,
+     "cpuMs": 261,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547274,
+    "workerMs": 31,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 1,
+   "arm": "s3cur",
+   "run": {
+    "seq": 1795793788547276,
+    "workerMs": 238,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 232,
+     "cpuMs": 126,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547277,
+    "workerMs": 25,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 1,
+   "arm": "s1written",
+   "run": {
+    "seq": 1795793788547279,
+    "workerMs": 267,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 263,
+     "cpuMs": 157,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547280,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 1,
+   "arm": "s1cur",
+   "run": {
+    "seq": 1795793788547282,
+    "workerMs": 179,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 175,
+     "cpuMs": 70,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547283,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 1,
+   "arm": "tables",
+   "run": {
+    "seq": 1795793788547285,
+    "workerMs": 156,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 150,
+     "cpuMs": 43,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547286,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 2,
+   "arm": "s3cur",
+   "run": {
+    "seq": 1795793788547288,
+    "workerMs": 231,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 228,
+     "cpuMs": 129,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547289,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 2,
+   "arm": "s1cur",
+   "run": {
+    "seq": 1795793788547291,
+    "workerMs": 177,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 173,
+     "cpuMs": 72,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547292,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 2,
+   "arm": "s1written",
+   "run": {
+    "seq": 1795793788547294,
+    "workerMs": 271,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 268,
+     "cpuMs": 169,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547295,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 2,
+   "arm": "tables",
+   "run": {
+    "seq": 1795793788547297,
+    "workerMs": 160,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 153,
+     "cpuMs": 45,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547298,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 2,
+   "arm": "s3written",
+   "run": {
+    "seq": 1795793788547300,
+    "workerMs": 452,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 379,
+     "cpuMs": 242,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547301,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 3,
+   "arm": "s1written",
+   "run": {
+    "seq": 1795793788547303,
+    "workerMs": 390,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 386,
+     "cpuMs": 265,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547304,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 3,
+   "arm": "tables",
+   "run": {
+    "seq": 1795793788547306,
+    "workerMs": 166,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 159,
+     "cpuMs": 46,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547307,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 3,
+   "arm": "s3written",
+   "run": {
+    "seq": 1795793788547309,
+    "workerMs": 374,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 369,
+     "cpuMs": 263,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547310,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 3,
+   "arm": "s1cur",
+   "run": {
+    "seq": 1795793788547312,
+    "workerMs": 188,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 186,
+     "cpuMs": 88,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547313,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 3,
+   "arm": "s3cur",
+   "run": {
+    "seq": 1795793788547315,
+    "workerMs": 241,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 234,
+     "cpuMs": 131,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547316,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 4,
+   "arm": "s3written",
+   "run": {
+    "seq": 1795793788547318,
+    "workerMs": 358,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 352,
+     "cpuMs": 246,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547319,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 4,
+   "arm": "s1cur",
+   "run": {
+    "seq": 1795793788547321,
+    "workerMs": 163,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 159,
+     "cpuMs": 64,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547322,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 4,
+   "arm": "s3cur",
+   "run": {
+    "seq": 1795793788547324,
+    "workerMs": 222,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 219,
+     "cpuMs": 123,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547325,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 4,
+   "arm": "tables",
+   "run": {
+    "seq": 1795793788547327,
+    "workerMs": 142,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 134,
+     "cpuMs": 37,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547328,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "k": 4,
+   "arm": "s1written",
+   "run": {
+    "seq": 1795793788547330,
+    "workerMs": 272,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 268,
+     "cpuMs": 167,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547331,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 0,
+   "arm": "tables",
+   "run": {
+    "seq": 1795793788547591,
+    "workerMs": 147,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 141,
+     "cpuMs": 45,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547592,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 0,
+   "arm": "s1cur",
+   "run": {
+    "seq": 1795793788547594,
+    "workerMs": 166,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 160,
+     "cpuMs": 71,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547595,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 0,
+   "arm": "s3cur",
+   "run": {
+    "seq": 1795793788547597,
+    "workerMs": 241,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 237,
+     "cpuMs": 137,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547598,
+    "workerMs": 18,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 0,
+   "arm": "s1written",
+   "run": {
+    "seq": 1795793788547600,
+    "workerMs": 344,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 337,
+     "cpuMs": 256,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547601,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 0,
+   "arm": "s3written",
+   "run": {
+    "seq": 1795793788547603,
+    "workerMs": 534,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 527,
+     "cpuMs": 429,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547604,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 1,
+   "arm": "s1cur",
+   "run": {
+    "seq": 1795793788547606,
+    "workerMs": 161,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 156,
+     "cpuMs": 70,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547607,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 18,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 1,
+   "arm": "s1written",
+   "run": {
+    "seq": 1795793788547609,
+    "workerMs": 331,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 323,
+     "cpuMs": 236,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547610,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 1,
+   "arm": "s3cur",
+   "run": {
+    "seq": 1795793788547612,
+    "workerMs": 232,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 226,
+     "cpuMs": 139,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547613,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 1,
+   "arm": "tables",
+   "run": {
+    "seq": 1795793788547615,
+    "workerMs": 139,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 133,
+     "cpuMs": 46,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547616,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 1,
+   "arm": "s3written",
+   "run": {
+    "seq": 1795793788547618,
+    "workerMs": 492,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 487,
+     "cpuMs": 404,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547619,
+    "workerMs": 22,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 17,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 2,
+   "arm": "s3written",
+   "run": {
+    "seq": 1795793788547621,
+    "workerMs": 409,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 403,
+     "cpuMs": 318,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547622,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 2,
+   "arm": "s1cur",
+   "run": {
+    "seq": 1795793788547624,
+    "workerMs": 166,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 161,
+     "cpuMs": 77,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547625,
+    "workerMs": 16,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 2,
+   "arm": "tables",
+   "run": {
+    "seq": 1795793788547627,
+    "workerMs": 163,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 157,
+     "cpuMs": 73,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547628,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 2,
+   "arm": "s1written",
+   "run": {
+    "seq": 1795793788547630,
+    "workerMs": 335,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 328,
+     "cpuMs": 228,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547631,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 2,
+   "arm": "s3cur",
+   "run": {
+    "seq": 1795793788547633,
+    "workerMs": 228,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 220,
+     "cpuMs": 138,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547634,
+    "workerMs": 20,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 3,
+   "arm": "s1written",
+   "run": {
+    "seq": 1795793788547636,
+    "workerMs": 233,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 226,
+     "cpuMs": 139,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547637,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 3,
+   "arm": "s3cur",
+   "run": {
+    "seq": 1795793788547639,
+    "workerMs": 302,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 298,
+     "cpuMs": 202,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547640,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 3,
+   "arm": "s1cur",
+   "run": {
+    "seq": 1795793788547642,
+    "workerMs": 176,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 166,
+     "cpuMs": 81,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547643,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 3,
+   "arm": "s3written",
+   "run": {
+    "seq": 1795793788547645,
+    "workerMs": 346,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 341,
+     "cpuMs": 258,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547646,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 3,
+   "arm": "tables",
+   "run": {
+    "seq": 1795793788547648,
+    "workerMs": 129,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 124,
+     "cpuMs": 40,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547649,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 4,
+   "arm": "s1written",
+   "run": {
+    "seq": 1795793788547651,
+    "workerMs": 284,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 279,
+     "cpuMs": 196,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547652,
+    "workerMs": 19,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 4,
+   "arm": "tables",
+   "run": {
+    "seq": 1795793788547654,
+    "workerMs": 140,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 134,
+     "cpuMs": 50,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547655,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 4,
+   "arm": "s1cur",
+   "run": {
+    "seq": 1795793788547657,
+    "workerMs": 161,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 156,
+     "cpuMs": 73,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547658,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 4,
+   "arm": "s3cur",
+   "run": {
+    "seq": 1795793788547660,
+    "workerMs": 227,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 223,
+     "cpuMs": 134,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547661,
+    "workerMs": 19,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "k": 4,
+   "arm": "s3written",
+   "run": {
+    "seq": 1795793788547663,
+    "workerMs": 723,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 9999,
+    "logs": {
+     "wallMs": 738,
+     "cpuMs": 613,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "ping": {
+    "seq": 1795793788547664,
+    "workerMs": 23,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 16,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  }
+ ],
+ "finishedAt": "2026-11-27T15:38:15.405Z",
+ "logsJoinedAt": "2026-11-27T15:38:50.993Z"
+}

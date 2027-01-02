@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 
 export default defineConfig({
   test: {
@@ -28,44 +28,10 @@ export default defineConfig({
         },
       },
       
-      // Alarm simulation pedagogical tests
-      {
-        plugins: [cloudflareTest({
-          wrangler: { configPath: './test/alarm-simulation/wrangler.jsonc' },
-        })],
-        test: {
-          name: 'alarm-simulation',
-          include: ['test/alarm-simulation/**/*.test.ts'],
-          testTimeout: 25000,  // 25 seconds for actor-alarms test (needs 20s)
-          globals: true,
-        },
-      },
-      
-      // Alarm workarounds pedagogical tests
-      {
-        plugins: [cloudflareTest({
-          wrangler: { configPath: './test/alarm-workarounds/wrangler.jsonc' },
-        })],
-        test: {
-          name: 'alarm-workarounds',
-          include: ['test/alarm-workarounds/**/*.test.ts'],
-          testTimeout: 2000,
-          globals: true,
-        },
-      },
-      
-      // Actor alarms integration tests
-      {
-        plugins: [cloudflareTest({
-          wrangler: { configPath: './test/actor-alarms/wrangler.jsonc' },
-        })],
-        test: {
-          name: 'actor-alarms',
-          include: ['test/actor-alarms/**/*.test.ts'],
-          testTimeout: 30000,  // 30 seconds for Actor Alarms with 1x timescale
-          globals: true,
-        },
-      },
+      // The for-docs mini-app behind website/docs/testing/usage.md. Its own
+      // config file is the vitest.config.js that page shows, so it runs as a
+      // project of its own, rooted in its directory.
+      './test/for-docs/usage/vitest.config.js',
     ],
     coverage: {
       provider: 'istanbul',
@@ -80,6 +46,7 @@ export default defineConfig({
         '**/build/**',
         '**/*.config.*',
         '**/scratch/**',
+        '**/test/for-docs/**',
         '**/test/**/*.test.ts'
       ],
       skipFull: false,

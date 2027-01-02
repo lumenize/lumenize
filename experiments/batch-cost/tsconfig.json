@@ -1,0 +1,9 @@
+{
+  "//": "Type-checks the driver as the harness's tsconfig checks the harness, whose files it imports: `npx tsc --noEmit -p experiments/batch-cost/tsconfig.json` from the repo root.",
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["*.ts", "../../apps/nebula/worker-configuration.d.ts", "../../apps/nebula/cloudflare-test-env.d.ts"]
+}

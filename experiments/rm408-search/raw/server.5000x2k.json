@@ -1,0 +1,796 @@
+{
+ "set": "5000x2k",
+ "searches": 20,
+ "saves": 500,
+ "arms": {
+  "scan": {
+   "rowsPerCreate": 3,
+   "fillMs": 787,
+   "sizeMB": 24.4,
+   "save": {
+    "ms": {
+     "middle": 2.6,
+     "slowest": 36.6
+    },
+    "rowsMean": 4,
+    "rowsMost": 4
+   },
+   "sizeAfterSavesMB": 26.7
+  },
+  "copy": {
+   "rowsPerCreate": 4,
+   "fillMs": 1169,
+   "sizeMB": 47.8,
+   "save": {
+    "ms": {
+     "middle": 2.6,
+     "slowest": 40
+    },
+    "rowsMean": 5,
+    "rowsMost": 5
+   },
+   "sizeAfterSavesMB": 50.2
+  },
+  "words": {
+   "rowsPerCreate": 6,
+   "fillMs": 1875,
+   "sizeMB": 30,
+   "save": {
+    "ms": {
+     "middle": 2.8,
+     "slowest": 18.7
+    },
+    "rowsMean": 5,
+    "rowsMost": 5
+   },
+   "sizeAfterSavesMB": 33,
+   "indexRowsChanged": {
+    "mean": 37.9,
+    "middle": 6,
+    "slowest": 1320
+   }
+  },
+  "wordsLean": {
+   "rowsPerCreate": 6,
+   "fillMs": 1762,
+   "sizeMB": 26.3,
+   "save": {
+    "ms": {
+     "middle": 2.8,
+     "slowest": 13.4
+    },
+    "rowsMean": 5,
+    "rowsMost": 5
+   },
+   "sizeAfterSavesMB": 28.9,
+   "indexRowsChanged": {
+    "mean": 16.1,
+    "middle": 6,
+    "slowest": 1018
+   }
+  },
+  "inside": {
+   "rowsPerCreate": 6,
+   "fillMs": 4000,
+   "sizeMB": 54.3,
+   "save": {
+    "ms": {
+     "middle": 3.2,
+     "slowest": 22.8
+    },
+    "rowsMean": 5,
+    "rowsMost": 5
+   },
+   "sizeAfterSavesMB": 59.8,
+   "indexRowsChanged": {
+    "mean": 98.9,
+    "middle": 11,
+    "slowest": 2735
+   }
+  },
+  "index1": {
+   "rowsPerCreate": 4,
+   "fillMs": 780,
+   "sizeMB": 25,
+   "save": {
+    "ms": {
+     "middle": 2.6,
+     "slowest": 17.1
+    },
+    "rowsMean": 5,
+    "rowsMost": 5
+   },
+   "sizeAfterSavesMB": 27.4
+  },
+  "index2": {
+   "rowsPerCreate": 5,
+   "fillMs": 978,
+   "sizeMB": 27.5,
+   "save": {
+    "ms": {
+     "middle": 2.6,
+     "slowest": 17.7
+    },
+    "rowsMean": 6,
+    "rowsMost": 6
+   },
+   "sizeAfterSavesMB": 30
+  }
+ },
+ "search": {
+  "echo": {
+   "middle": 2.6,
+   "slowest": 10
+  },
+  "ways": {
+   "scan": {
+    "p": {
+     "ms": {
+      "middle": 89.3,
+      "slowest": 171.6
+     },
+     "found": 5000,
+     "wanted": 5000,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 312.2
+    },
+    "pe": {
+     "ms": {
+      "middle": 91.6,
+      "slowest": 133.5
+     },
+     "found": 4998,
+     "wanted": 4998,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 312.1
+    },
+    "pea": {
+     "ms": {
+      "middle": 80.1,
+      "slowest": 84.3
+     },
+     "found": 3251,
+     "wanted": 3251,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 245.8
+    },
+    "peach": {
+     "ms": {
+      "middle": 40.3,
+      "slowest": 43.6
+     },
+     "found": 10,
+     "wanted": 10,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5010,
+     "answerKB": 23.6
+    },
+    "butter": {
+     "ms": {
+      "middle": 79.6,
+      "slowest": 95
+     },
+     "found": 3289,
+     "wanted": 3289,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 247.5
+    },
+    "berries": {
+     "ms": {
+      "middle": 79.3,
+      "slowest": 85.3
+     },
+     "found": 3213,
+     "wanted": 3213,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 243.3
+    },
+    "title": {
+     "ms": {
+      "middle": 102.9,
+      "slowest": 108.3
+     },
+     "found": 142,
+     "wanted": 142,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 122.9
+    },
+    "xylophone": {
+     "ms": {
+      "middle": 35.5,
+      "slowest": 40.1
+     },
+     "found": 0,
+     "wanted": 0,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5000,
+     "answerKB": 0
+    },
+    "afterRestart": {
+     "middle": 43.1,
+     "slowest": 44.4
+    }
+   },
+   "scanRough": {
+    "p": {
+     "ms": {
+      "middle": 40.9,
+      "slowest": 42.8
+     },
+     "found": 5000,
+     "wanted": 5000,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 312.2
+    },
+    "pe": {
+     "ms": {
+      "middle": 41.7,
+      "slowest": 45.2
+     },
+     "found": 5000,
+     "wanted": 4998,
+     "missed": 0,
+     "extra": 2,
+     "rowsRead": 5050,
+     "answerKB": 312.2
+    },
+    "pea": {
+     "ms": {
+      "middle": 44.8,
+      "slowest": 61.8
+     },
+     "found": 3251,
+     "wanted": 3251,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 245.8
+    },
+    "peach": {
+     "ms": {
+      "middle": 39.7,
+      "slowest": 44.7
+     },
+     "found": 10,
+     "wanted": 10,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5010,
+     "answerKB": 23.6
+    },
+    "butter": {
+     "ms": {
+      "middle": 43,
+      "slowest": 47.5
+     },
+     "found": 3289,
+     "wanted": 3289,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 247.5
+    },
+    "berries": {
+     "ms": {
+      "middle": 42.8,
+      "slowest": 46.6
+     },
+     "found": 3213,
+     "wanted": 3213,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 243.3
+    },
+    "title": {
+     "ms": {
+      "middle": 41.5,
+      "slowest": 45.9
+     },
+     "found": 5000,
+     "wanted": 142,
+     "missed": 0,
+     "extra": 4858,
+     "rowsRead": 5050,
+     "answerKB": 312.2
+    },
+    "xylophone": {
+     "ms": {
+      "middle": 35.1,
+      "slowest": 49.8
+     },
+     "found": 0,
+     "wanted": 0,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5000,
+     "answerKB": 0
+    },
+    "afterRestart": {
+     "middle": 42.8,
+     "slowest": 46.1
+    }
+   },
+   "copy": {
+    "p": {
+     "ms": {
+      "middle": 19.2,
+      "slowest": 22.7
+     },
+     "found": 5000,
+     "wanted": 5000,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 312.2
+    },
+    "pe": {
+     "ms": {
+      "middle": 19.8,
+      "slowest": 23.3
+     },
+     "found": 4998,
+     "wanted": 4998,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 312.1
+    },
+    "pea": {
+     "ms": {
+      "middle": 21.5,
+      "slowest": 32
+     },
+     "found": 3251,
+     "wanted": 3251,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 245.8
+    },
+    "peach": {
+     "ms": {
+      "middle": 16.8,
+      "slowest": 20.7
+     },
+     "found": 10,
+     "wanted": 10,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5010,
+     "answerKB": 23.6
+    },
+    "butter": {
+     "ms": {
+      "middle": 20.1,
+      "slowest": 25.8
+     },
+     "found": 3289,
+     "wanted": 3289,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 247.5
+    },
+    "berries": {
+     "ms": {
+      "middle": 19.7,
+      "slowest": 21.7
+     },
+     "found": 3213,
+     "wanted": 3213,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 243.3
+    },
+    "title": {
+     "ms": {
+      "middle": 25.3,
+      "slowest": 27.3
+     },
+     "found": 142,
+     "wanted": 142,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 122.9
+    },
+    "xylophone": {
+     "ms": {
+      "middle": 12.5,
+      "slowest": 13.6
+     },
+     "found": 0,
+     "wanted": 0,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5000,
+     "answerKB": 0
+    },
+    "afterRestart": {
+     "middle": 18,
+     "slowest": 18.4
+    }
+   },
+   "words": {
+    "p": {
+     "ms": {
+      "middle": 25.8,
+      "slowest": 40.3
+     },
+     "found": 5000,
+     "wanted": 5000,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 20049,
+     "answerKB": 308
+    },
+    "pe": {
+     "ms": {
+      "middle": 18.3,
+      "slowest": 19.1
+     },
+     "found": 4920,
+     "wanted": 4998,
+     "missed": 78,
+     "extra": 0,
+     "rowsRead": 19729,
+     "answerKB": 304.9
+    },
+    "pea": {
+     "ms": {
+      "middle": 12.6,
+      "slowest": 24.4
+     },
+     "found": 2719,
+     "wanted": 3251,
+     "missed": 532,
+     "extra": 0,
+     "rowsRead": 10925,
+     "answerKB": 222.1
+    },
+    "peach": {
+     "ms": {
+      "middle": 3.8,
+      "slowest": 8.4
+     },
+     "found": 10,
+     "wanted": 10,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 50,
+     "answerKB": 23.6
+    },
+    "butter": {
+     "ms": {
+      "middle": 13.7,
+      "slowest": 16.5
+     },
+     "found": 3289,
+     "wanted": 3289,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 13206,
+     "answerKB": 244.3
+    },
+    "berries": {
+     "ms": {
+      "middle": 2.6,
+      "slowest": 4.2
+     },
+     "found": 0,
+     "wanted": 3213,
+     "missed": 3213,
+     "extra": 0,
+     "rowsRead": 0,
+     "answerKB": 0
+    },
+    "title": {
+     "ms": {
+      "middle": 6.8,
+      "slowest": 10.8
+     },
+     "found": 93,
+     "wanted": 142,
+     "missed": 49,
+     "extra": 0,
+     "rowsRead": 422,
+     "answerKB": 120
+    },
+    "xylophone": {
+     "ms": {
+      "middle": 2.4,
+      "slowest": 7.1
+     },
+     "found": 0,
+     "wanted": 0,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 0,
+     "answerKB": 0
+    },
+    "afterRestart": {
+     "middle": 4.9,
+     "slowest": 8.9
+    }
+   },
+   "wordsLean": {
+    "p": {
+     "ms": {
+      "middle": 20.7,
+      "slowest": 26.1
+     },
+     "found": 5000,
+     "wanted": 5000,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 20049,
+     "answerKB": 308
+    },
+    "pe": {
+     "ms": {
+      "middle": 18.3,
+      "slowest": 25.3
+     },
+     "found": 4920,
+     "wanted": 4998,
+     "missed": 78,
+     "extra": 0,
+     "rowsRead": 19729,
+     "answerKB": 304.9
+    },
+    "pea": {
+     "ms": {
+      "middle": 12.8,
+      "slowest": 16.4
+     },
+     "found": 2719,
+     "wanted": 3251,
+     "missed": 532,
+     "extra": 0,
+     "rowsRead": 10925,
+     "answerKB": 222.1
+    },
+    "peach": {
+     "ms": {
+      "middle": 3.6,
+      "slowest": 8.4
+     },
+     "found": 10,
+     "wanted": 10,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 50,
+     "answerKB": 23.6
+    },
+    "butter": {
+     "ms": {
+      "middle": 13.9,
+      "slowest": 22
+     },
+     "found": 3289,
+     "wanted": 3289,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 13206,
+     "answerKB": 244.3
+    },
+    "berries": {
+     "ms": {
+      "middle": 2.5,
+      "slowest": 6.7
+     },
+     "found": 0,
+     "wanted": 3213,
+     "missed": 3213,
+     "extra": 0,
+     "rowsRead": 0,
+     "answerKB": 0
+    },
+    "title": {
+     "ms": {
+      "middle": 6.8,
+      "slowest": 8.2
+     },
+     "found": 93,
+     "wanted": 142,
+     "missed": 49,
+     "extra": 0,
+     "rowsRead": 422,
+     "answerKB": 120
+    },
+    "xylophone": {
+     "ms": {
+      "middle": 2.4,
+      "slowest": 6.3
+     },
+     "found": 0,
+     "wanted": 0,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 0,
+     "answerKB": 0
+    },
+    "afterRestart": {
+     "middle": 4.8,
+     "slowest": 4.9
+    }
+   },
+   "inside": {
+    "p": {
+     "ms": {
+      "middle": 93.5,
+      "slowest": 99.8
+     },
+     "found": 5000,
+     "wanted": 5000,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 312.2
+    },
+    "pe": {
+     "ms": {
+      "middle": 93.7,
+      "slowest": 100.5
+     },
+     "found": 4998,
+     "wanted": 4998,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 5050,
+     "answerKB": 312.1
+    },
+    "pea": {
+     "ms": {
+      "middle": 14.9,
+      "slowest": 26.8
+     },
+     "found": 3251,
+     "wanted": 3251,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 13053,
+     "answerKB": 243.2
+    },
+    "peach": {
+     "ms": {
+      "middle": 4.5,
+      "slowest": 8.6
+     },
+     "found": 10,
+     "wanted": 10,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 50,
+     "answerKB": 23.6
+    },
+    "butter": {
+     "ms": {
+      "middle": 14.6,
+      "slowest": 18.2
+     },
+     "found": 3289,
+     "wanted": 3289,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 13206,
+     "answerKB": 244.3
+    },
+    "berries": {
+     "ms": {
+      "middle": 15.1,
+      "slowest": 30.9
+     },
+     "found": 3213,
+     "wanted": 3213,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 12901,
+     "answerKB": 242.5
+    },
+    "title": {
+     "ms": {
+      "middle": 7.3,
+      "slowest": 11.2
+     },
+     "found": 142,
+     "wanted": 142,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 618,
+     "answerKB": 122.9
+    },
+    "xylophone": {
+     "ms": {
+      "middle": 2.5,
+      "slowest": 7.6
+     },
+     "found": 0,
+     "wanted": 0,
+     "missed": 0,
+     "extra": 0,
+     "rowsRead": 0,
+     "answerKB": 0
+    },
+    "afterRestart": {
+     "middle": 4.9,
+     "slowest": 5.1
+    }
+   }
+  }
+ },
+ "odd": {
+  "scan": {
+   "\"crème\" in \"CRÈME BRÛLÉE\"": false,
+   "\"creme\" in \"CRÈME BRÛLÉE\"": false,
+   "\"9\" pan\" in \"a 9\" pan\"": true,
+   "\"each\" in \"a peach\"": true,
+   "\"peach cobbler\" in \"peach and basil cobbler\"": false,
+   "\"peach\" in \"two peaches\"": true,
+   "\"タルト\" in \"桃のタルト\"": true
+  },
+  "scanRough": {
+   "\"crème\" in \"CRÈME BRÛLÉE\"": false,
+   "\"creme\" in \"CRÈME BRÛLÉE\"": false,
+   "\"9\" pan\" in \"a 9\" pan\"": true,
+   "\"each\" in \"a peach\"": true,
+   "\"peach cobbler\" in \"peach and basil cobbler\"": false,
+   "\"peach\" in \"two peaches\"": true,
+   "\"タルト\" in \"桃のタルト\"": true
+  },
+  "copy": {
+   "\"crème\" in \"CRÈME BRÛLÉE\"": true,
+   "\"creme\" in \"CRÈME BRÛLÉE\"": false,
+   "\"9\" pan\" in \"a 9\" pan\"": true,
+   "\"each\" in \"a peach\"": true,
+   "\"peach cobbler\" in \"peach and basil cobbler\"": false,
+   "\"peach\" in \"two peaches\"": true,
+   "\"タルト\" in \"桃のタルト\"": true
+  },
+  "words": {
+   "\"crème\" in \"CRÈME BRÛLÉE\"": true,
+   "\"creme\" in \"CRÈME BRÛLÉE\"": true,
+   "\"9\" pan\" in \"a 9\" pan\"": true,
+   "\"each\" in \"a peach\"": false,
+   "\"peach cobbler\" in \"peach and basil cobbler\"": true,
+   "\"peach\" in \"two peaches\"": true,
+   "\"タルト\" in \"桃のタルト\"": false
+  },
+  "wordsLean": {
+   "\"crème\" in \"CRÈME BRÛLÉE\"": true,
+   "\"creme\" in \"CRÈME BRÛLÉE\"": true,
+   "\"9\" pan\" in \"a 9\" pan\"": true,
+   "\"each\" in \"a peach\"": false,
+   "\"peach cobbler\" in \"peach and basil cobbler\"": true,
+   "\"peach\" in \"two peaches\"": true,
+   "\"タルト\" in \"桃のタルト\"": false
+  },
+  "inside": {
+   "\"crème\" in \"CRÈME BRÛLÉE\"": true,
+   "\"creme\" in \"CRÈME BRÛLÉE\"": false,
+   "\"9\" pan\" in \"a 9\" pan\"": true,
+   "\"each\" in \"a peach\"": true,
+   "\"peach cobbler\" in \"peach and basil cobbler\"": false,
+   "\"peach\" in \"two peaches\"": true,
+   "\"タルト\" in \"桃のタルト\"": true
+  }
+ }
+}

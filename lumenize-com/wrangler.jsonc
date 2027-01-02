@@ -1,0 +1,18 @@
+{
+  // lumenize.com. The older docs and blog are on legacy.lumenize.com, from `legacy/`.
+  "name": "lumenize-com",
+  // The Cloudflare account `lumenize.com` is in: the test one, until the zone moves to production's.
+  // `wrangler` would otherwise use whichever account it remembers.
+  "account_id": "6c2517e636c90da5abf4e8d2a8eab42f",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-01",
+  "routes": [{ "pattern": "lumenize.com", "custom_domain": true }],
+  // A path with a file in `public/` is served without running the Worker. Every other path runs it.
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  // Each request for an invitation, under `invite:<when>:<id>`.
+  "kv_namespaces": [{ "binding": "INVITES", "id": "2186eb63b0f140b2a0ad43d76c2d797c" }],
+  // Tells Larry about each request. Cloudflare delivers only to an address he has verified.
+  "send_email": [{ "name": "NOTIFY", "destination_address": "larry@lumenize.com" }],
+  "ratelimits": [{ "name": "INVITE_LIMIT", "namespace_id": "1101", "simple": { "limit": 5, "period": 60 } }],
+  "observability": { "enabled": true }
+}

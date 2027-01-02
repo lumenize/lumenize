@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
+import type { PrimaryDO } from './test-worker-and-dos';
 
 const SIMPLE_TYPES = `
 interface Todo {
@@ -111,5 +112,26 @@ interface User {
     const paths = bad.errors!.map((e) => e.path);
     expect(paths.some((p) => p.includes('role'))).toBe(true);
     expect(paths.some((p) => p.includes('tags'))).toBe(true);
+  });
+});
+
+describe('a facet that workerd resets', () => {
+  const primary = () => env.PRIMARY_DO.get(env.PRIMARY_DO.idFromName('resets')) as unknown as PrimaryDO;
+
+  it('leaves a validator the caller has kept working', async () => {
+    const result = await primary().parseAfterReset(SIMPLE_TYPES, 'Todo', { title: 'Fix bug', done: 'no' });
+    expect(result.valid, 'the kept validator still checks').toBe(false);
+  });
+
+  it('is asked again when it goes in the middle of a call', async () => {
+    const { result, calls } = await primary().parseThroughResets(1);
+    expect(result, 'the call was made again').toEqual({ valid: true, data: 'eggs' });
+    expect(calls, 'once more and no oftener').toBe(2);
+  });
+
+  it('throws when it goes again', async () => {
+    const { error, calls } = await primary().parseThroughResets(5);
+    expect(error, 'the second reset is thrown').toContain('reset under the call');
+    expect(calls, 'two calls and no more').toBe(2);
   });
 });

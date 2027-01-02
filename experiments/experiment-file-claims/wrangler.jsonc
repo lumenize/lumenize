@@ -1,0 +1,9 @@
+{
+  "name": "experiment-file-claims",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "ai": { "binding": "AI" },
+  "observability": { "logs": { "enabled": true, "invocation_logs": true } }
+}

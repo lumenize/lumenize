@@ -1,0 +1,14 @@
+{
+  "name": "experiment-facet-callback",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "observability": { "logs": { "enabled": true, "invocation_logs": true } },
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "durable_objects": {
+    "bindings": [{ "name": "PROBE", "class_name": "Probe" }]
+  },
+  "exports": {
+    "Probe": { "type": "durable-object", "storage": "sqlite" }
+  }
+}

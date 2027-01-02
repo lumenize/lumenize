@@ -1,46 +1,31 @@
 /**
- * Reconnect re-subscribe — Phase 5.3.4a
+ * What a reconnect restores. Every new connection sends a batch naming what the tab holds, so a
+ * row the host dropped comes back, and a row the host kept stays as it was. Two angles:
  *
- * On WebSocket reconnect (a `reconnecting → connected` state transition),
- * NebulaClient walks its `#subscriptionRegistry` and re-issues `Star.subscribe`
- * for every entry. Star's `INSERT OR REPLACE` makes this idempotent and pushes
- * a fresh initial snapshot back via `handleResourceUpdate`.
+ *   - **The batch itself**: a test-only `_batchForTest()` hook sends one batch as a new connection
+ *     does, so the test can assert what it restores — registry → Star → a fresh row — without
+ *     first dropping the socket.
  *
- * Two angles:
+ *   - **A supersede**: a second client with the same `instanceName` and `accessToken` makes the
+ *     host node close the first one's socket with 4409. The first reconnects while the second is
+ *     still connected, so it supersedes in turn — this project's grace period is 100 ms, so a
+ *     supersede is how a reconnect here keeps its record. Its batch leaves the one row as it was,
+ *     and the row keeps delivering.
  *
- *   - **Direct unit-of-behavior**: a test-only `_resubscribeAllForTest()` hook
- *     on `NebulaClient` invokes the same internal walk that the state-machine
- *     wiring calls in production. Lets us verify resubscribe semantics
- *     (registry → Star → snapshot push → write-through) without depending on
- *     unsolicited WS-close machinery in the test harness.
- *
- *   - **Integration smoke**: trigger a real `reconnecting → connected`
- *     transition by abusing the Gateway's supersede mechanism — construct a
- *     second client with the same `instanceName` + `accessToken`, the Gateway
- *     closes the first client's socket with `WS_CLOSE_SUPERSEDED` (4409), the
- *     first client schedules a reconnect, and the resubscribe walk fires
- *     automatically when it lands. Dispose of the second client immediately
- *     to avoid ping-pong on the first client's reconnect.
- *
- * The state-machine wiring itself (the `prev === 'reconnecting' && state ===
- * 'connected'` check in the constructor's `onConnectionStateChange` callback)
- * is small and visually obvious; the connection-state transitions are
- * separately covered by mesh-level tests at
- * `packages/mesh/test/lumenize-client.test.ts`.
+ * The 4408 and grace-expiry paths are driven live by `resubscribe-when-lost`.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { generateUuid } from '@lumenize/auth';
-import { ROOT_NODE_ID } from '@lumenize/nebula';
-import type { TransactionResult, SubscriberRow } from '@lumenize/nebula';
-import { createAuthenticatedClient, ORIGIN } from '../../test-helpers';
+import { ROOT_NODE_ID } from '@lumenize/resources';
+import type { TransactionResult, SubscriberRow } from '@lumenize/resources';
+import { adminClientAt, ORIGIN, pageOf } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const ONTOLOGY_VERSION = 'v1';
 const TEST_TYPES = `interface TestResource { title: string; }`;
 
 function uniqueStar(): string {
-  return `acme-${generateUuid().slice(0, 8)}.app.tenant-a`;
+  return `acme-${crypto.randomUUID().slice(0, 8)}.app.tenant-a`;
 }
 
 async function waitForResult(client: NebulaClientTest) {
@@ -64,33 +49,32 @@ async function createResource(
   });
   const result = await waitForSuccess(client) as TransactionResult;
   if (!result.ok) throw new Error('Expected create ok');
-  return result.eTags[resourceId];
+  return result.validFrom;
 }
 
 async function setupSubscribedClient(star: string) {
-  const a = await createAuthenticatedClient(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
+  const a = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
 
   const galaxyName = star.split('.').slice(0, 2).join('.');
-  a.client.callStarApplyOntology(star, { version: ONTOLOGY_VERSION, types: TEST_TYPES });
+  a.client.callStarInstallOntology(star, { version: ONTOLOGY_VERSION, types: TEST_TYPES });
   await waitForResult(a.client);
 
-  const resourceId = generateUuid();
+  const resourceId = crypto.randomUUID();
   await createResource(a.client, star, resourceId);
 
-  // Subscribe via the public API so #subscriptionRegistry is populated —
-  // that's what #resubscribeAll() walks. (The test-initiator
-  // `callStarSubscribe` bypasses the registry by calling lmz directly.)
+  // Subscribe via the public API so the tab's list holds the resource —
+  // that's what a batch names.
   await a.client.resources.subscribe('TestResource', resourceId).snapshot;
   // resourceUpdateCount is incremented inside the NebulaClientTest override
-  // of handleResourceUpdate, which fires once on the initial-snapshot push.
+  // of applyResourceUpdate, which the batch's answer calls once.
   expect(a.client.resourceUpdateCount).toBeGreaterThanOrEqual(1);
 
   return { a, resourceId };
 }
 
-describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
+describe('nebula-client reconnect re-subscribe', () => {
 
-  it('_resubscribeAllForTest re-issues subscribe for every registry entry', async () => {
+  it('_batchForTest writes again the row the host dropped, by its batch', async () => {
     const star = uniqueStar();
     const { a, resourceId } = await setupSubscribedClient(star);
 
@@ -99,9 +83,8 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
     const rowsBefore = await waitForSuccess(a.client) as SubscriberRow[];
     expect(rowsBefore).toHaveLength(1);
     expect(rowsBefore[0].resourceId).toBe(resourceId);
-    const subscribedAtBefore = rowsBefore[0].subscribedAt;
 
-    // Drop the Subscribers table — without our resubscribe walk, the row
+    // Delete the resource rows — without a batch, the row
     // stays gone and no fanouts would reach a.client.
     a.client.callStarClearSubscribersForTest(star);
     await waitForResult(a.client);
@@ -110,46 +93,35 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
     const rowsAfterClear = await waitForSuccess(a.client) as SubscriberRow[];
     expect(rowsAfterClear).toHaveLength(0);
 
-    // Capture the baseline AFTER the inspect calls — each test initiator on
-    // NebulaClientTest calls `resetResults()` which zeroes resourceUpdateCount.
-    // The signal we care about is "did Star push another snapshot back?", so
-    // we read the count just before triggering the walk.
-    const countBeforeResubscribe = a.client.resourceUpdateCount;
+    // Send a batch, as a new connection does. It names the resource with the version the tab
+    // holds, and the Star writes the row it no longer has. The resource did not change, so no
+    // snapshot comes back: the row is the signal.
+    a.client._batchForTest();
 
-    // Invoke the resubscribe walk — same logic that fires on a real
-    // `reconnecting → connected` transition.
-    a.client._resubscribeAllForTest();
-
-    // Star receives the subscribe, INSERTs the row, and pushes the current
-    // snapshot back via handleResourceUpdate. resourceUpdateCount increments.
-    await vi.waitFor(() => {
-      expect(a.client.resourceUpdateCount).toBeGreaterThan(countBeforeResubscribe);
+    let rowsAfter: SubscriberRow[] = [];
+    await vi.waitFor(async () => {
+      a.client.callStarInspectSubscribers(star);
+      rowsAfter = await waitForSuccess(a.client) as SubscriberRow[];
+      expect(rowsAfter).toHaveLength(1);
     });
-
-    a.client.callStarInspectSubscribers(star);
-    const rowsAfter = await waitForSuccess(a.client) as SubscriberRow[];
-    expect(rowsAfter).toHaveLength(1);
     expect(rowsAfter[0].resourceId).toBe(resourceId);
-    // INSERT OR REPLACE sets a fresh subscribedAt — proof Star processed the call.
-    expect(rowsAfter[0].subscribedAt).not.toBe(subscribedAtBefore);
   });
 
-  it('supersede-triggered reconnect resubscribes automatically', async () => {
+  it('a reconnect that supersedes an open socket leaves the one row as it was, and the row keeps delivering', async () => {
     const star = uniqueStar();
-    const { a } = await setupSubscribedClient(star);
-    const initialUpdateCount = a.client.resourceUpdateCount;
+    const { a, resourceId } = await setupSubscribedClient(star);
+    a.client.callStarInspectSubscribers(star);
+    const [rowBefore] = await waitForSuccess(a.client) as SubscriberRow[];
 
     // Construct a second client with the same instanceName + accessToken.
-    // Gateway sees an existing socket for this instanceName, closes it with
+    // The host node sees an existing socket for this instanceName, closes it with
     // WS_CLOSE_SUPERSEDED (4409). a.client's #handleClose routes that to
     // #scheduleReconnect → state → 'reconnecting' → 1s backoff → reconnect.
     const aInstanceName = a.client.lmz.instanceName;
     const browserB = new Browser();
     const b = new NebulaClientTest({
-      baseUrl: ORIGIN,
-      authScope: star,
-      activeScope: star,
-      appVersion: ONTOLOGY_VERSION,
+      baseUrl: pageOf(star), platformOrigin: ORIGIN,
+      ontologyVersion: ONTOLOGY_VERSION,
       instanceName: aInstanceName,
       accessToken: a.accessToken,
       fetch: browserB.fetch,
@@ -159,21 +131,28 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
     // a.client should observe the supersede close and enter 'reconnecting'.
     await vi.waitFor(() => { expect(a.client.connectionState).toBe('reconnecting'); });
 
-    // Dispose b before its connect-and-supersede cycle can ping-pong with
-    // a.client's pending reconnect. disconnect() nulls b's WS handlers
-    // synchronously, so even if Gateway closes b's socket later, b doesn't
-    // try to reconnect.
+    // a.client's reconnect timer (1s backoff) fires while b is still connected, so a supersedes b.
+    // Then b is disposed, before its own reconnect timer can ping-pong: disconnect() clears it and
+    // nulls b's handlers.
+    await vi.waitFor(() => { expect(a.client.connectionState).toBe('connected'); });
     b.disconnect();
 
-    // a.client's reconnect timer (1s backoff) fires, a.client reconnects.
-    // The `reconnecting → connected` transition triggers #resubscribeAll(),
-    // which lmz.calls STAR.subscribe for the registered (rt, rid). Star
-    // pushes the current snapshot back via handleResourceUpdate →
-    // resourceUpdateCount increments.
-    await vi.waitFor(() => { expect(a.client.connectionState).toBe('connected'); });
-    await vi.waitFor(() => {
-      expect(a.client.resourceUpdateCount).toBeGreaterThan(initialUpdateCount);
-    });
-  });
+    // The reconnect's batch names the row the host kept, and leaves it as it was, with no second row.
+    a.client.callStarInspectSubscribers(star);
+    const rowsAfter = await waitForSuccess(a.client) as SubscriberRow[];
+    expect(rowsAfter).toEqual([rowBefore]);
 
+    // The row still delivers: another tab's write reaches this one as a push. (A writer's own tab
+    // is excluded from its write's fan-out, so the write comes from a second client.)
+    const writer = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
+    const snapshot = await writer.client.resources.read('TestResource', resourceId);
+    writer.client.callStarTransaction(star, ONTOLOGY_VERSION, {
+      [resourceId]: { op: 'update', ifUnchangedSince: snapshot!.meta.validFrom, value: { title: 'After the supersede' } },
+    });
+    await waitForSuccess(writer.client);
+    await vi.waitFor(() => {
+      expect(a.client.lastResourceUpdate?.snapshot?.value).toEqual({ title: 'After the supersede' });
+    });
+    writer.client[Symbol.dispose]();
+  });
 });

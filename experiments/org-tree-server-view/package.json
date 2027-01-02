@@ -1,0 +1,10 @@
+{
+  "name": "experiment-org-tree-server-view",
+  "private": true,
+  "type": "module",
+  "//": "What the plane's in-memory org tree view buys, and what rebuilding it costs once the tree lives in Snapshots. See RESULTS.md. Deploys with the wrangler another experiment installed, so it is not a workspace and needs no npm install.",
+  "scripts": {
+    "deploy": "../asof-index-cost/node_modules/.bin/wrangler deploy",
+    "types": "../asof-index-cost/node_modules/.bin/wrangler types"
+  }
+}

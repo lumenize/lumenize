@@ -1,0 +1,10 @@
+{
+  "name": "experiment-values-sketch",
+  "private": true,
+  "type": "module",
+  "//": "Which mergeable structure holds a cube cell's `values`: DDSketch, t-digest, or exact counts. See RESULTS.md. Deploys with the wrangler another experiment installed, so it is not a workspace and needs no npm install.",
+  "scripts": {
+    "deploy": "../asof-index-cost/node_modules/.bin/wrangler deploy",
+    "types": "../asof-index-cost/node_modules/.bin/wrangler types"
+  }
+}

@@ -1,9 +1,13 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
+    // `vitest.config.js` loads `test/chromium/paper/open-paper.ts`, and vite's `native` loader, soon its
+    // default, finds a `.ts` file only by its whole name.
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
     "types": [
       "vitest/globals",
-      "@cloudflare/vitest-pool-workers"
+      "@cloudflare/vitest-plugin"
     ]
   },
   "include": [
