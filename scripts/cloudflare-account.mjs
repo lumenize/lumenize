@@ -10,7 +10,9 @@
  * A Claude Code cloud session has no `.dev.vars`. There the key is a network secret of the cloud
  * environment: Anthropic's proxy adds it to each request for `api.cloudflare.com` after the request
  * leaves the session, so the session sends no `authorization` header and never holds the key. That
- * key is production's alone, so a cloud session reads only production.
+ * key is production's alone, so a cloud session reads only production. Node's `fetch` uses the proxy
+ * only when `NODE_USE_ENV_PROXY=1` is set as Node starts, so a run without it is refused here. It
+ * would otherwise fail as a name lookup that says nothing of the proxy.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -50,6 +52,7 @@ export function accountOf(worker) {
   const label = production ? 'production' : 'test';
   if (process.env.CLAUDE_CODE_REMOTE === 'true' && !existsSync(DEV_VARS)) {
     if (!production) throw new Error(`a cloud session reads only production's Workers, and ${worker} is in the test account`);
+    if (process.env.NODE_USE_ENV_PROXY !== '1') throw new Error('in a cloud session, put NODE_USE_ENV_PROXY=1 in front of this command');
     return { label, account: deployedAccountId(), headers: {}, redact: (text) => text };
   }
   const prefix = production ? 'CLOUDFLARE_LUMENIZE_' : 'CLOUDFLARE_';
