@@ -126,8 +126,9 @@ because it was deliberately made false.** What is actually present:
 - **What failed deployed, readable afterward.** `node scripts/issues.mjs --worker <name> --since <time>`
   lists the Workers Issues a Worker raised, each with its latest Error and stack. The
   Worker's name decides which Cloudflare account it reads, and `scripts/cloudflare-account.mjs` hands over
-  that account's id and token. The same token queries Workers Logs through
-  `POST …/workers/observability/telemetry/query`.
+  that account's id and the headers to send. The same headers query Workers Logs through
+  `POST …/workers/observability/telemetry/query`. In a cloud session with no `.dev.vars` it reads
+  production only, with a key the session never holds.
 
 ⇒ Before writing *"this can't be tested live"*, run the check that would falsify it. Bit 2026-08-04
 three separate times in one session: the harness's default login path was already rung 1, `.dev.vars`

@@ -69,11 +69,11 @@ function sinceMs(since) {
   return ms;
 }
 
-let args, since, label, account, token;
+let args, since, label, account, headers, redact;
 try {
   args = parseArgs(process.argv.slice(2));
   since = sinceMs(args.since);
-  ({ label, account, token } = accountOf(args.worker));
+  ({ label, account, headers, redact } = accountOf(args.worker));
 } catch (e) {
   console.error(`do-queries.mjs: ${e.message}`);
   process.exit(2);
@@ -92,7 +92,7 @@ if (args.deploy) scope.push(eq('cloudflare.script_version.id', args.deploy));
 async function calculate(filters, groupBys, calculations, orderBy, limit) {
   const response = await fetch(`${API}/accounts/${account}/workers/observability/telemetry/query`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({
       // The group count is `parameters.limit`. The top-level `limit` alone leaves it at 10.
       queryId: 'do-queries', view: 'calculations', timeframe: { from: since, to: Date.now() }, limit,
@@ -101,7 +101,7 @@ async function calculate(filters, groupBys, calculations, orderBy, limit) {
   });
   const body = await response.json();
   if (!response.ok || !body.success) {
-    throw new Error(`telemetry query answered ${response.status}: ${JSON.stringify(body.errors ?? body).replaceAll(token, '[token]')}`);
+    throw new Error(`telemetry query answered ${response.status}: ${redact(JSON.stringify(body.errors ?? body))}`);
   }
   const rows = new Map();
   for (const calculation of body.result.calculations ?? []) {

@@ -17,6 +17,9 @@ export interface LogsLine { key: string; text: string }
 
 export interface LogsBackfill { stop: () => void }
 
+/** What a query needs of `accountOf`'s answer. */
+interface Account { account: string; headers: Record<string, string> }
+
 /** How often a poll runs. Ingestion lag is the wait, so polling faster buys little. */
 const POLL_MS = 30_000;
 /** How far back each poll looks: past the longest lag measured, so a late line is still found. */
@@ -71,10 +74,10 @@ function eventKey(event: LogsEvent): string | undefined {
 }
 
 /** One page of `worker`'s events in `[from, to]`, newest first. */
-async function query(account: string, token: string, worker: string, from: number, to: number): Promise<LogsEvent[]> {
+async function query({ account, headers }: Account, worker: string, from: number, to: number): Promise<LogsEvent[]> {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/workers/observability/telemetry/query`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({
       queryId: `harness-${crypto.randomUUID()}`, view: 'events', limit: PAGE, timeframe: { from, to },
       // Our lines are `cf-worker` events. With traces on, spans are about nine in ten of a Worker's
@@ -95,9 +98,9 @@ async function query(account: string, token: string, worker: string, from: numbe
  * window up to its oldest event's millisecond, which it repeats in part, so a reader drops repeats by
  * {@link eventKey}; paging by an event's id would skip events sharing it.
  */
-async function* pages(account: string, token: string, worker: string, from: number, to: number): AsyncGenerator<LogsEvent[]> {
+async function* pages(target: Account, worker: string, from: number, to: number): AsyncGenerator<LogsEvent[]> {
   for (let page = 0; page < 50; page++) {
-    const events = await query(account, token, worker, from, to);
+    const events = await query(target, worker, from, to);
     yield events;
     const oldest = events.at(-1)?.timestamp;
     // A page one millisecond deep cannot be narrowed further; what it leaves out stays out.
@@ -115,8 +118,8 @@ async function* pages(account: string, token: string, worker: string, from: numb
 export async function objectIdOf(
   worker: string, sinceMs: number, matches: (line: Record<string, any>) => boolean,
 ): Promise<string | undefined> {
-  const { account, token } = accountOf(worker);
-  for await (const events of pages(account, token, worker, sinceMs, Date.now())) {
+  const target = accountOf(worker);
+  for await (const events of pages(target, worker, sinceMs, Date.now())) {
     for (const event of events) {
       const id = event.$workers?.durableObjectId;
       if (id && event.source && typeof event.source === 'object' && matches(event.source as Record<string, any>)) return id;
@@ -135,7 +138,7 @@ export async function objectIdOf(
 export async function startLogsBackfill(
   worker: string, sinceMs: number, onLine: (line: LogsLine) => void, onNote: (note: string) => void,
 ): Promise<LogsBackfill> {
-  const { account, token } = accountOf(worker);
+  const target = accountOf(worker);
   const seen = new Set<string>();
   let polling = false;
   let stopped = false;
@@ -143,7 +146,7 @@ export async function startLogsBackfill(
   const poll = async () => {
     const to = Date.now();
     if (stopped) return;
-    for await (const events of pages(account, token, worker, Math.max(sinceMs, to - WINDOW_MS), to)) {
+    for await (const events of pages(target, worker, Math.max(sinceMs, to - WINDOW_MS), to)) {
       for (const event of events) {
         const id = eventKey(event);
         if (id === undefined || seen.has(id)) continue;

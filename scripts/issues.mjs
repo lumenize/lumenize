@@ -63,21 +63,21 @@ function sinceMs(since) {
   return ms;
 }
 
-async function get(token, path) {
-  const response = await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${token}` } });
+async function get(path) {
+  const response = await fetch(`${API}${path}`, { headers });
   const body = await response.json();
   if (!response.ok || !body.success) {
-    throw new Error(`GET ${path.split('?')[0]} answered ${response.status}: ${JSON.stringify(body.errors ?? body).replaceAll(token, '[token]')}`);
+    throw new Error(`GET ${path.split('?')[0]} answered ${response.status}: ${redact(JSON.stringify(body.errors ?? body))}`);
   }
   return body;
 }
 
 // A bad argument or a missing key is the caller's to fix, so it gets one line, not a stack.
-let args, since, label, account, token;
+let args, since, label, account, headers, redact;
 try {
   args = parseArgs(process.argv.slice(2));
   since = sinceMs(args.since);
-  ({ label, account, token } = accountOf(args.worker));
+  ({ label, account, headers, redact } = accountOf(args.worker));
 } catch (e) {
   console.error(`issues.mjs: ${e.message}`);
   process.exit(2);
@@ -89,7 +89,7 @@ const base = `/accounts/${account}/workers/observability/issues`;
 const seen = [];
 for (let page = 1; ; page++) {
   const query = new URLSearchParams({ page: String(page), perPage: String(PAGE_SIZE), orderBy: 'lastObserved', order: 'desc', service: args.worker });
-  const { result, result_info: info } = await get(token, `${base}?${query}`);
+  const { result, result_info: info } = await get(`${base}?${query}`);
   const recent = result.filter((issue) => issue.lastObserved >= since);
   seen.push(...recent);
   if (recent.length < result.length || page >= (info?.total_pages ?? page)) break;
@@ -97,7 +97,7 @@ for (let page = 1; ; page++) {
 
 const issues = seen.filter((issue) => !types || types.has(issue.type));
 for (const issue of issues) {
-  const { result } = await get(token, `${base}/${issue.id}/occurrences?page=1&perPage=1`);
+  const { result } = await get(`${base}/${issue.id}/occurrences?page=1&perPage=1`);
   issue.latest = result[0];
 }
 

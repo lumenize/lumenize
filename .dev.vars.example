@@ -144,7 +144,8 @@ JWT_PUBLIC_KEY_GREEN="-----BEGIN PUBLIC KEY-----\nMCow...\n-----END PUBLIC KEY--
 # Worker's CERTIFICATE_API_TOKEN secret, and what the coding agent reads its certificate packs with.
 # CLOUDFLARE_LUMENIZE_CERTIFICATE_API_TOKEN=
 # A token for that account alone, with the permissions of the test account's
-# CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN above.
+# CLOUDFLARE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN above. A Claude Code cloud session reads production
+# with a read-only key of its own instead (scripts/cloudflare-account.mjs says how).
 # CLOUDFLARE_LUMENIZE_NOTIFICATIONS_AND_OBSERVABILITY_TOKEN=
 
 # A deployed `https` Worker's own certificate token, set as its secret, never here: an `http` local
