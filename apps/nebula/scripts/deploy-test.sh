@@ -100,10 +100,12 @@ node "$SCRIPT_DIR/audit-migrations.mjs"
 
 # The test target's config (see the header): every value that would reach production, swapped. Each
 # wrangler command below names it, since one that does not reads wrangler.jsonc, whose account is
-# production's.
+# production's. The variable is for `r2 bucket list`, which reads no config at all.
 TEST_CONFIG="$APP_DIR/.wrangler-deploy-test.jsonc"
 trap 'rm -f "$TEST_CONFIG"' EXIT
 node "$SCRIPT_DIR/test-deploy-config.mjs" "$WORKER_NAME" "$TEST_KV_ID" "$TEST_CONFIG" "$TEST_ZONE_ID"
+CLOUDFLARE_ACCOUNT_ID="$(node -e "import('$SCRIPT_DIR/test-deploy-config.mjs').then((m) => console.log(m.TEST_ACCOUNT_ID))")"
+export CLOUDFLARE_ACCOUNT_ID
 
 echo "▸ Preflight: required secrets on '${WORKER_NAME}'"
 SECRET_LIST="$(wrangler secret list --config "$TEST_CONFIG" --name "$WORKER_NAME" 2>/dev/null || echo '[]')"

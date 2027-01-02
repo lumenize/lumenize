@@ -18,6 +18,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$APP_DIR"
 
+# Every wrangler command below acts on the account wrangler.jsonc names. Most read it from there, but
+# `r2 bucket list` reads no config: without this variable it lists the buckets of whichever account
+# wrangler last remembered, which is the test one.
+CLOUDFLARE_ACCOUNT_ID="$(node -e "import('$SCRIPT_DIR/test-deploy-config.mjs').then((m) => console.log(m.parseJsonc(require('fs').readFileSync('$APP_DIR/wrangler.jsonc', 'utf8')).account_id))")"
+export CLOUDFLARE_ACCOUNT_ID
+
 # The post-deploy self-check reads the platform host, the one host every deployment has — or a URL
 # forced via NEBULA_PROD_URL.
 PROD_URL_FALLBACK="https://platform.lumenize.dev"
@@ -45,7 +51,8 @@ echo "▸ Preflight: required deployed secrets are set"
 # surrounding quotes, as .dev.vars stores its own pair for dotenv, makes the key's base64 decode
 # (atob) throw → 500 on /refresh-token + a silent login-loop (root-caused 2026-07-02 after a
 # wipe+restore).
-SECRET_LIST="$(wrangler secret list 2>/dev/null)"
+# Listing fails while the Worker does not exist, which counts as every secret missing.
+SECRET_LIST="$(wrangler secret list 2>/dev/null || echo '[]')"
 # RESEND_API_KEY: prod SENDS via Resend (the --var below selects it), so a deploy without the key
 # would throw "provider 'resend' selected but RESEND_API_KEY is not set" on the first email.
 # CERTIFICATE_API_TOKEN: an https origin orders a certificate pack per galaxy (src/certificate.ts).

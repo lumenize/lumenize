@@ -2,7 +2,8 @@
   "name": "nebula",
   // Production's Cloudflare account, named Lumenize. An id is not a secret. A `wrangler` command run
   // in this folder uses this account, whatever `CLOUDFLARE_ACCOUNT_ID` says. So one meant for the test
-  // target passes `--config`, or runs at the repo root with that variable set.
+  // target passes `--config`, or runs at the repo root with that variable set. A few commands, such as
+  // `wrangler r2 bucket list`, read no config and need the variable for either account.
   // `scripts/test-deploy-config.mjs` and `scripts/local-config.mjs` swap in the test account.
   "account_id": "c15a94ca94fddefa570540e69c3b9d08",
   "main": "src/worker.ts",
