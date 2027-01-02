@@ -131,7 +131,7 @@ Larry's steps, before the redeploy:
 2. Done 2026-12-29: [the registration's move](https://developers.cloudflare.com/registrar/account-options/inter-account-transfer/). The domain is locked to the new account for 30 days.
 3. Done 2026-12-29: two new tokens for the account, in `.dev.vars` beside its ids, each named with the prefix `CLOUDFLARE_LUMENIZE_`. `…CERTIFICATE_API_TOKEN` is for `lumenize.dev`'s certificates, and `…NOTIFICATIONS_AND_OBSERVABILITY_TOKEN` reads the account's logs and Issues. Each was checked to read the new account and be refused on the old one. They are two tokens, since the first is a secret of the production Worker, which has no use for the logs.
 4. Done by 2027-01-01: this Mac's `wrangler` login lists both accounts.
-5. Done 2027-01-02: R2 is on in the Lumenize account, with no bucket yet.
+5. Done 2027-01-02: R2 is on in the Lumenize account, with no bucket yet. The account also lists both models the deployed code calls, `STUDIO_MODEL` and `CLEF_MODEL`.
 
 Claude's steps:
 
@@ -142,8 +142,8 @@ Claude's steps:
 
 **At the wipe:**
 
-- **The old Worker is `nebula` in the test account, beside `test-nebula`, which holds real people's apps.** Delete only `nebula`. The Lumenize account has no Worker of that name yet, so the deploy there starts with empty databases either way.
-- **Secrets.** `deploy.sh`'s preflight refuses to deploy without `AUTH_BOOTSTRAP_EMAIL`, the JWT key pair, `RESEND_API_KEY` and `CERTIFICATE_API_TOKEN`, and prints the command for each. They can be set before the wipe, since setting the first makes an empty `nebula` Worker in the new account. `AUTH_BOOTSTRAP_EMAIL=larry@lumenize.com, claude@lumenize.io` seeds the superusers: Larry, and Claude acting as itself (Larry, 2026-10-03). Claude acting on Larry's behalf waits for the consent-gated support session in [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*.
+- **The old Worker is `nebula` in the test account, beside `test-nebula`, which holds real people's apps.** Delete only `nebula`, and only in the test account. Since 2027-01-02 the Lumenize account has a `nebula` too, which holds production's secrets and nothing else. The deploy there starts with empty databases whether or not the old one is gone.
+- **Secrets: done 2027-01-02.** Larry set all five in the Lumenize account: `AUTH_BOOTSTRAP_EMAIL`, the JWT key pair, `RESEND_API_KEY` and `CERTIFICATE_API_TOKEN`. `deploy.sh`'s preflight, which refuses to deploy without them, passes. A second wipe from the dashboard would delete them. `AUTH_BOOTSTRAP_EMAIL=larry@lumenize.com, claude@lumenize.io` seeds the superusers: Larry, and Claude acting as itself (Larry, 2026-10-03). Claude acting on Larry's behalf waits for the consent-gated support session in [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*.
 - **Production's JWT pair is its own, set only as its secrets and never copied from `.dev.vars`.** A shared key pair would let an admin token minted on the test target or a local stack verify in production.
 - **Production's `CERTIFICATE_API_TOKEN` secret takes the value of `CLOUDFLARE_LUMENIZE_CERTIFICATE_API_TOKEN` in `.dev.vars`.** `TEST_CERTIFICATE_API_TOKEN` is the test zone's, which would order packs on the wrong zone ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md) § *Decisions*). Every other value still comes from `.dev.vars`. What stays open on email is in [roadmap-backlog.md](roadmap-backlog.md) § *Nebula Auth*, the Resend rows.
 - **DNS and certificates.** The proxied `*.lumenize.dev` record and a `p=reject` DMARC record are there already. The deploy adds the rest: the Worker's custom domain makes the apex record, and turning on Email Routing adds the MX and SPF records. So neither an apex record nor a null SPF is added by hand, since each would collide with the deploy's own.
